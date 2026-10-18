@@ -1,15 +1,10 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-use tauri_specta::{Builder, collect_commands};
-
-#[tauri::command]
-#[specta::specta]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+mod commands;
+mod error;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = Builder::<tauri::Wry>::new().commands(collect_commands![greet]);
+    let builder = tauri_specta::Builder::<tauri::Wry>::new().commands(commands::all_commands());
 
     #[cfg(debug_assertions)]
     builder
