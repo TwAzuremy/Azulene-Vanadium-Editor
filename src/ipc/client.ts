@@ -1,15 +1,16 @@
-import { IpcError, normalizeError } from "./error";
+import {IpcError, normalizeError} from "./error";
 
-/** IPC 调用选项；`silent` 当前不会改变错误处理行为。 */
+/** IPC call options; `silent` doesn’t change error handling behavior right now. */
 type Options = { silent?: boolean };
 
 /**
- * 执行 IPC 调用并返回成功结果；若调用失败或返回错误状态，则抛出规范化后的 IpcError。
+ * Perform an IPC call and return a successful result;
+ * if the call fails or returns an error status, throw a normalized IpcError.
  *
- * @param fn 执行 IPC 命令并返回带状态结果的函数
- * @param opts 调用选项
- * @returns IPC 命令返回的数据
- * @throws {IpcError} 命令返回错误，或 IPC 调用过程本身失败时
+ * @param fn Function that executes an IPC command and returns the result with status
+ * @param opts Call Options
+ * @returns IPC Data returned by the command
+ * @throws {IpcError} When the command returns an error, or the IPC call itself fails
  */
 export async function call<T>(
     fn: () => Promise<{ status: "ok"; data: T } | { status: "error"; error: unknown }>,
@@ -27,6 +28,8 @@ export async function call<T>(
 
     if (res.status === "error") {
         const err = normalizeError(res.error);
+        // TODO: 接入 toast
+        if (!opts.silent) console.error(err.message);
 
         throw err;
     }
