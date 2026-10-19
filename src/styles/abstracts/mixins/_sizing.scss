@@ -1,0 +1,21 @@
+@mixin lock-width($width) {
+    width: $width;
+    min-width: $width;
+    max-width: $width;
+}
+
+@mixin lock-height($height) {
+    height: $height;
+    min-height: $height;
+    max-height: $height;
+}
+
+@mixin lock-size($width, $height: $width) {
+    @include lock-width($width);
+    @include lock-height($height);
+}
+
+@mixin square-size($size) {
+    width: $size;
+    height: $size;
+}
