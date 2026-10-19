@@ -1,7 +1,8 @@
 import { useState } from "react";
-import reactLogo from "../assets/react.svg";
+import reactLogo from "@assets/react.svg";
 import "./App.scss";
-import { userApi } from "../api/user";
+import { userApi } from "@api/user";
+import AveIcon from "@ui/icon/AveIcon";
 
 function App() {
     const [greetMsg, setGreetMsg] = useState("");
@@ -16,6 +17,7 @@ function App() {
     return (
         <main className="container">
             <h1>Welcome to Tauri + React</h1>
+            <AveIcon name="close" />
 
             <div className="row">
                 <a href="https://vite.dev" target="_blank">
