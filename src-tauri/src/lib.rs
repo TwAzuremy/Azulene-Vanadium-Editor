@@ -1,10 +1,20 @@
+use tauri::Wry;
+use tauri_specta::Builder;
+
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 mod commands;
 mod error;
 
+pub fn make_builder() -> Builder<Wry> {
+    let builder = Builder::<Wry>::new();
+    let builder = commands::register_all(builder);
+
+    builder
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri_specta::Builder::<tauri::Wry>::new().commands(commands::all_commands());
+    let builder = make_builder();
 
     #[cfg(debug_assertions)]
     builder

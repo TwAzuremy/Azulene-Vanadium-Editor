@@ -8,7 +8,7 @@ export const commands = {
 };
 
 /* Types */
-export type AppError = { kind: "NotFound"; message: string } | { kind: "Io"; message: string } | { kind: "Forbidden" };
+export type AppError = { kind: "NotFound"; message: string } | { kind: "Validation"; message: string } | { kind: "Internal"; message: string };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

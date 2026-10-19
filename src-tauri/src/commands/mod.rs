@@ -1,12 +1,10 @@
-// src/commands/mod.rs
-use tauri_specta::Commands;
+use tauri::Wry;
+use tauri_specta::{Builder, Commands};
 
 pub mod user;
 
-pub fn all_commands() -> Commands<tauri::Wry> {
-    let cmds = user::commands();
+pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
+    let builder = user::register(builder);
 
-    // cmds += new commands
-
-    cmds
+    builder
 }

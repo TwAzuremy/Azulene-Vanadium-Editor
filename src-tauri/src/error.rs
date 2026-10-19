@@ -3,8 +3,8 @@
 pub enum AppError {
     #[error("not found: {0}")]
     NotFound(String),
-    #[error("io: {0}")]
-    Io(String),
-    #[error("permission denied")]
-    Forbidden,
+    #[error("validation failed: {0}")]
+    Validation(String),
+    #[error("internal: {0}")]
+    Internal(String),
 }
