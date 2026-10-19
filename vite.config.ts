@@ -33,4 +33,16 @@ export default defineConfig(() => ({
     build: {
         target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13'
     },
+    resolve: {
+        alias: {
+            "@": "/src",
+            "@api": "/src/api",
+            "@ui": "/src/components/ui",
+            "@layout": "/src/components/layout",
+            "@styles": "/src/styles",
+            "@assets": "/src/assets",
+            "@features": "/src/features",
+            "@icons": "/src/assets/icons",
+        }
+    }
 }));
