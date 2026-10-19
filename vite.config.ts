@@ -1,8 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-// @ts-expect-error type error without @types/node package
 import process from "node:process";
 import svgr from "vite-plugin-svgr";
+import { fileURLToPath } from "node:url";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
@@ -45,6 +45,15 @@ export default defineConfig(() => ({
             "@features": "/src/features",
             "@icons": "/src/assets/icons",
             "@types": "/src/types"
+        }
+    },
+    css: {
+        preprocessorOptions: {
+            scss: {
+                loadPaths: [
+                    fileURLToPath(new URL("./src/styles", import.meta.url)),
+                ],
+            }
         }
     }
 }));
