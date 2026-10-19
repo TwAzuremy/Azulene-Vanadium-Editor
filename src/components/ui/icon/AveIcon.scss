@@ -1,0 +1,31 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-icon {
+    color: var(--theme-color-text-secondary);
+
+    &__size {
+        &--small {
+            @include mx.square-size(var(--size-svg--sm));
+
+            &[data-lock-size=true] {
+                @include mx.lock-size(var(--size-svg--sm));
+            }
+        }
+
+        &--medium {
+            @include mx.square-size(var(--size-svg--md));
+
+            &[data-lock-size=true] {
+                @include mx.lock-size(var(--size-svg--md));
+            }
+        }
+
+        &--large {
+            @include mx.square-size(var(--size-svg--lg));
+
+            &[data-lock-size=true] {
+                @include mx.lock-size(var(--size-svg--lg));
+            }
+        }
+    }
+}
