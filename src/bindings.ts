@@ -8,6 +8,7 @@ export const commands = {
 	getConfig: () => typedError<AppConfig, AppError>(__TAURI_INVOKE("get_config")),
 	setConfig: (config: AppConfig) => typedError<null, AppError>(__TAURI_INVOKE("set_config", { config })),
 	updateConfig: (patch: ConfigPatch) => typedError<AppConfig, AppError>(__TAURI_INVOKE("update_config", { patch })),
+	readLang: (code: string) => typedError<{ [key in string]: string }, AppError>(__TAURI_INVOKE("read_lang", { code })),
 };
 
 /* Types */
@@ -15,7 +16,7 @@ export type AppConfig = {
 	test: string,
 };
 
-export type AppError = { kind: "NotFound"; message: string } | { kind: "Validation"; message: string } | { kind: "Internal"; message: string };
+export type AppError = { kind: "NotFound"; message: string } | { kind: "Validation"; message: string } | { kind: "Internal"; message: string } | { kind: "Forbidden"; message: string } | { kind: "Io"; message: string } | { kind: "Parse"; message: string };
 
 export type ConfigPatch = {
 	test: string | null,
