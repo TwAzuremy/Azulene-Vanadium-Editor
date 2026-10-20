@@ -4,8 +4,8 @@ use tauri_specta::Builder;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 mod commands;
-mod error;
 mod config;
+mod error;
 mod utils;
 
 pub fn make_builder() -> Builder<Wry> {
@@ -28,6 +28,11 @@ pub fn run() {
         .expect("Failed to export typescript bindings");
 
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(tauri_plugin_log::log::LevelFilter::Info)
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
