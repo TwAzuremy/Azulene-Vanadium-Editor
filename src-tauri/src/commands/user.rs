@@ -1,6 +1,4 @@
-use tauri::{Wry};
 use crate::error::AppError;
-use tauri_specta::{Builder, collect_commands};
 
 #[tauri::command]
 #[specta::specta]
@@ -10,8 +8,4 @@ pub fn greet(name: String) -> Result<String, AppError> {
     }
 
     Ok(format!("Hello, {name}! You've been greeted from Rust!"))
-}
-
-pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
-    builder.commands(collect_commands![greet])
 }

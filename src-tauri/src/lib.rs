@@ -1,9 +1,11 @@
-use tauri::Wry;
+use std::sync::Mutex;
+use tauri::{Manager, Wry};
 use tauri_specta::Builder;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 mod commands;
 mod error;
+mod config;
 
 pub fn make_builder() -> Builder<Wry> {
     let builder = Builder::<Wry>::new();
@@ -28,6 +30,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            let cfg = config::load(app.handle());
+            app.manage(config::ConfigState(Mutex::new(cfg)));
+
             builder.mount_events(app);
             Ok(())
         })
