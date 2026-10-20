@@ -4,12 +4,15 @@ import "./App.scss";
 import { userApi } from "@api/user";
 import AveIcon from "@ui/icon/AveIcon";
 import {configApi} from "@api/config.ts";
+import {useTranslation} from "react-i18next";
+import {switchLang} from "@/i18n/index.ts";
 
 function App() {
     const [greetMsg, setGreetMsg] = useState("");
     const [name, setName] = useState("");
 
     const [cfg, setCfg] = useState("");
+    const {t} = useTranslation();
 
     async function greet() {
         // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -49,6 +52,10 @@ function App() {
             <button onClick={setConfig}>
                 Config Test
             </button>
+
+            <p>{t("test")}</p>
+            <button onClick={() => switchLang('zh_cn')}>中文</button>
+            <button onClick={() => switchLang('en_us')}>EN</button>
 
             <div className="row">
                 <a href="https://vite.dev" target="_blank">
