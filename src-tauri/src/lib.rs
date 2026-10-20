@@ -34,6 +34,9 @@ pub fn run() {
             let cfg = config::load(app.handle());
             app.manage(config::ConfigState(Mutex::new(cfg)));
 
+            let fs = utils::layered_fs::LayeredFs::new(app.handle().clone());
+            app.manage(commands::lang::FsState(fs));
+
             builder.mount_events(app);
             Ok(())
         })
