@@ -1,12 +1,15 @@
-import { useState } from "react";
+import {useState, useEffect} from "react";
 import reactLogo from "@assets/react.svg";
 import "./App.scss";
 import { userApi } from "@api/user";
 import AveIcon from "@ui/icon/AveIcon";
+import {configApi} from "@api/config.ts";
 
 function App() {
     const [greetMsg, setGreetMsg] = useState("");
     const [name, setName] = useState("");
+
+    const [cfg, setCfg] = useState("");
 
     async function greet() {
         // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -14,10 +17,38 @@ function App() {
         setGreetMsg(result);
     }
 
+    async function getConfig() {
+        const result = await configApi.get();
+        setCfg(result.test);
+    }
+
+    function random() {
+        return (Math.floor(Math.random() * Math.floor(100))).toString();
+    }
+
+    async function setConfig() {
+        const str = random();
+
+        const result = await configApi.update({
+            test: str
+        });
+
+        getConfig();
+    }
+
+    useEffect(() => {
+        getConfig();
+    }, [])
+
     return (
         <main className="container">
             <h1>Welcome to Tauri + React</h1>
             <AveIcon name="close" />
+            <p>{cfg}</p>
+
+            <button onClick={setConfig}>
+                Config Test
+            </button>
 
             <div className="row">
                 <a href="https://vite.dev" target="_blank">
