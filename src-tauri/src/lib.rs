@@ -6,6 +6,7 @@ use tauri_specta::Builder;
 mod commands;
 mod error;
 mod config;
+mod utils;
 
 pub fn make_builder() -> Builder<Wry> {
     let builder = Builder::<Wry>::new();
