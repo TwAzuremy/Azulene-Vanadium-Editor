@@ -1,6 +1,7 @@
+use chrono::Local;
 use std::sync::Mutex;
 use tauri::{Manager, Wry};
-use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind, log};
 use tauri_specta::Builder;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -19,6 +20,7 @@ pub fn make_builder() -> Builder<Wry> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = make_builder();
+    let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S");
 
     #[cfg(debug_assertions)]
     builder
@@ -34,10 +36,10 @@ pub fn run() {
                 .targets([
                     Target::new(TargetKind::Stdout),
                     Target::new(TargetKind::LogDir {
-                        file_name: Some("app".into())
+                        file_name: Some(format!("{timestamp}")),
                     }),
                     // Forward to webview console
-                    Target::new(TargetKind::Webview)
+                    Target::new(TargetKind::Webview),
                 ])
                 .level(tauri_plugin_log::log::LevelFilter::Info)
                 // 50 KB
@@ -48,6 +50,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            log::info!(
+                "App starting! version = {}, os = {}",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS
+            );
+
             let cfg = config::load(app.handle());
             app.manage(config::ConfigState(Mutex::new(cfg)));
 
