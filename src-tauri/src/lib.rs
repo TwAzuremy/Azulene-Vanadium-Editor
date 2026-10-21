@@ -32,6 +32,10 @@ fn log_level() -> log::LevelFilter {
     }
 }
 
+fn short_target(target: &str) -> &str {
+    if target.starts_with("webview::") { "webview" } else { target }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = make_builder();
@@ -57,6 +61,16 @@ pub fn run() {
                     // Forward to webview console
                     Target::new(TargetKind::Webview),
                 ])
+                .format(|out, message, record| {
+                    out.finish(format_args!(
+                        "[{}][{}][{}][{}] {}",
+                        Local::now().format("%Y-%m-%d"),
+                        Local::now().format("%H:%M:%S"),
+                        short_target(record.target()),
+                        record.level(),
+                        message
+                    ))
+                })
                 .level(level)
                 .level_for("tauri::ipc", log::LevelFilter::Info)
                 // 50 KB
