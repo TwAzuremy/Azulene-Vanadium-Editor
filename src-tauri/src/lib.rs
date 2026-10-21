@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 use tauri::{Manager, Wry};
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_specta::Builder;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -30,7 +31,18 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()
+                .targets([
+                    Target::new(TargetKind::Stdout),
+                    Target::new(TargetKind::LogDir {
+                        file_name: Some("app".into())
+                    }),
+                    // Forward to webview console
+                    Target::new(TargetKind::Webview)
+                ])
                 .level(tauri_plugin_log::log::LevelFilter::Info)
+                // 50 KB
+                .max_file_size(50_000)
+                .rotation_strategy(RotationStrategy::KeepAll)
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
