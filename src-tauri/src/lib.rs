@@ -17,10 +17,26 @@ pub fn make_builder() -> Builder<Wry> {
     builder
 }
 
+fn log_level() -> log::LevelFilter {
+    // Allow environment variables to be overridden for easy temporary checks online
+    if let Ok(v) = std::env::var("APP_LOG_LEVEL") {
+        if let Ok(l) = v.parse::<log::LevelFilter>() {
+            return l;
+        }
+    }
+    // Compile-time check: use Debug for dev, Info for release
+    if cfg!(debug_assertions) {
+        log::LevelFilter::Debug
+    } else {
+        log::LevelFilter::Info
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = make_builder();
     let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S");
+    let level = log_level();
 
     #[cfg(debug_assertions)]
     builder
@@ -41,7 +57,8 @@ pub fn run() {
                     // Forward to webview console
                     Target::new(TargetKind::Webview),
                 ])
-                .level(tauri_plugin_log::log::LevelFilter::Info)
+                .level(level)
+                .level_for("tauri::ipc", log::LevelFilter::Info)
                 // 50 KB
                 .max_file_size(50_000)
                 .rotation_strategy(RotationStrategy::KeepAll)
