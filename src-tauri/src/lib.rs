@@ -50,8 +50,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            log::info!("App starting!");
             log::info!(
-                "App starting! version = {}, os = {}",
+                "version = {}, os = {}",
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS
             );
@@ -65,6 +66,14 @@ pub fn run() {
             builder.mount_events(app);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app_handle, event| match event {
+            tauri::RunEvent::Exit => {
+                log::info!("App exited! Thank you.");
+                log::logger().flush();
+            }
+
+            _ => {}
+        });
 }
