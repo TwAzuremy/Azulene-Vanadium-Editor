@@ -1,17 +1,22 @@
 import "./App.scss";
-import {useTranslation} from "react-i18next";
+import AveTopbar from "@layout/topbar/AveTopbar.tsx";
+import AveSidebar from "@layout/sidebar/AveSidebar.tsx";
+import AveContent from "@layout/content/AveContent.tsx";
+import AveFooter from "@layout/footer/AveFooter.tsx";
+
 // import {selectConfig, useConfigStore} from "@/stores/config.ts";
 
 function App() {
     // const cfg = useConfigStore(selectConfig);
     // update config: `useConfigStore.getState().update({ key: value });`
 
-    const {t} = useTranslation();
-
     return (
-        <main className="container">
-            <span>{t("app.name")}</span>
-        </main>
+        <div className="app">
+            <AveTopbar/>
+            <AveSidebar/>
+            <AveContent/>
+            <AveFooter/>
+        </div>
     );
 }
 

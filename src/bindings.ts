@@ -90,7 +90,12 @@ export const commands = {
 /* Types */
 /**  Full configuration snapshot persisted to disk. */
 export type AppConfig = {
-	/**  A configurable setting exposed to the frontend. */
+	/**
+	 *  Whether the UI is currently in dark mode.
+	 * 
+	 *  Defaults to `false` (light mode) so first launches and configs that
+	 *  predate this setting both render the light theme.
+	 */
 	is_dark?: boolean,
 };
 
@@ -147,13 +152,23 @@ export type ConfigPatch = ConfigPatch_Serialize | ConfigPatch_Deserialize;
 
 /**  Partial update applied on top of an existing [`AppConfig`]. */
 export type ConfigPatch_Deserialize = {
-	/**  A configurable setting exposed to the frontend. */
+	/**
+	 *  Whether the UI is currently in dark mode.
+	 * 
+	 *  Defaults to `false` (light mode) so first launches and configs that
+	 *  predate this setting both render the light theme.
+	 */
 	is_dark?: boolean | null,
 };
 
 /**  Partial update applied on top of an existing [`AppConfig`]. */
 export type ConfigPatch_Serialize = {
-	/**  A configurable setting exposed to the frontend. */
+	/**
+	 *  Whether the UI is currently in dark mode.
+	 * 
+	 *  Defaults to `false` (light mode) so first launches and configs that
+	 *  predate this setting both render the light theme.
+	 */
 	is_dark?: boolean | null,
 };
 

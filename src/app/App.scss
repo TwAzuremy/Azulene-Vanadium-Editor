@@ -1,0 +1,9 @@
+.app {
+    width: 100vw;
+    height: 100vh;
+
+    display: grid;
+    grid-template-columns: var(--layout-sidebar) auto;
+    grid-template-rows: var(--layout-top-bar) auto var(--layout-footer);
+    grid-gap: 0;
+}
