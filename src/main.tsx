@@ -6,6 +6,8 @@ import "@styles/index.scss";
 import {setupI18n} from "@/i18n";
 import {useConfigStore} from "@/stores/config.ts";
 import {log} from "@/log/log.ts";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
 
 (async () => {
     // Fire-and-forget on purpose — see "Ordering & concurrency" above. The
@@ -22,6 +24,8 @@ import {log} from "@/log/log.ts";
 // component also calls `load()` on mount, this top-level call and the
 // component's call share a single IPC request.
 useConfigStore.getState().load().catch((err) => log.error(err));
+
+gsap.registerPlugin(useGSAP);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
