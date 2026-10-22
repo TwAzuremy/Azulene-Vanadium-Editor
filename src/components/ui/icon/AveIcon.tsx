@@ -1,6 +1,6 @@
-import { combinedClassName } from "@/features/element/idProcessing";
-import { ComponentSize } from "@/types/components/component.type";
-import { ForwardedRef, forwardRef, lazy, memo, Suspense, SVGProps, useCallback, useMemo, useRef } from "react";
+import {combinedClassName} from "@/features/element/idProcessing";
+import {ComponentSize} from "@/types/components/component.type";
+import React, {ForwardedRef, forwardRef, lazy, memo, Suspense, SVGProps, useCallback, useMemo, useRef} from "react";
 
 import "./AveIcon.scss";
 
@@ -41,7 +41,7 @@ type LazySvgComponent = React.LazyExoticComponent<SvgComponent>;
  *
  * Maps an icon name to its cached lazy component. Because `React.lazy` identity must
  * remain stable across renders (a new `lazy()` on every render would remount and
- * refetch the icon), resolved lazy components are cached here by name.
+ * refetch the icon), name caches resolved lazy components here.
  */
 type IconCache = Record<string, LazySvgComponent>;
 
@@ -58,7 +58,7 @@ type IconCache = Record<string, LazySvgComponent>;
  *    own location.
  *  - `query: "?react"` instructs `vite-plugin-svgr` to transform each SVG into a
  *    React component.
- *  - `import: "default"` makes each dynamic import resolve directly to the
+ *  - `import: "default"` makes each dynamic import resolved directly to the
  *    component (its default export) rather than the whole module namespace.
  *  - Each value is a lazy loader (`() => Promise<SvgComponent>`), so icons are
  *    only fetched when actually rendered.
@@ -86,14 +86,14 @@ const ICON_CACHE: IconCache = {};
  * A React component that lazily renders an SVG icon selected by the `name` prop.
  * The icon is resolved from the build-time `ICON_MODULES` registry, wrapped in
  * `React.lazy`, and rendered inside `Suspense` so the download happens only on
- * first use. Resolved lazy components are memoised in `ICON_CACHE` to keep their
+ * first use. Resolved lazy components are memorised in `ICON_CACHE` to keep their
  * identity stable.
  *
  * @param {string} name - The icon name, matching a file under `src/assets/icons/`
  *   without the `.svg` extension. Case-sensitive on Linux/macOS.
  * @param {componentSize} [size='medium'] - Icon size; drives the
  *   `ave-icon__size--{size}` class. One of `'small' | 'medium' | 'large'`.
- * @param {boolean} [lockSize=false] - When set to `true`, it will render `data-lock-size`, 
+ * @param {boolean} [lockSize=false] - When set to `true`, it will render `data-lock-size`,
  *   so CSS can lock the icon size. This is a fallback solution.
  * @param {function} [onRender] - Invoked with the `<svg>` element after mount.
  *   Should be idempotent (StrictMode may call it twice).
@@ -116,7 +116,7 @@ const ICON_CACHE: IconCache = {};
 const AveIcon: React.FC<AveIconProps> = memo(
     forwardRef(
         (
-            { name, size = "medium", lockSize = false, className, onRender, ...props },
+            {name, size = "medium", lockSize = false, className, onRender, ...props},
             ref
         ) => {
             // Internal ref kept in sync alongside the forwarded ref, so consumers can
@@ -149,9 +149,9 @@ const AveIcon: React.FC<AveIconProps> = memo(
             /**
              * Resolve (or lazily create + cache) the component for `name`.
              *
-             * Memoised on `name` so that:
+             * Memorised on `name` so that:
              *  - the same `lazy()` wrapper is reused across renders (stable identity),
-             *  - repeated icons across the app share a single lazily-loaded chunk.
+             *  - repeated icons across the app share a single lazily loaded chunk.
              *
              * Returns `null` when no matching SVG exists in `ICON_MODULES`; callers
              * then render nothing rather than throwing.
@@ -175,7 +175,7 @@ const AveIcon: React.FC<AveIconProps> = memo(
                 // `import: "default"` in the glob already gives us the component, so
                 // re-wrap it into the required module shape.
                 const load = ICON_MODULES[key];
-                const Imported = lazy(() => load().then((Comp) => ({ default: Comp })));
+                const Imported = lazy(() => load().then((Comp) => ({default: Comp})));
 
                 ICON_CACHE[name] = Imported;
 
