@@ -1,3 +1,7 @@
 {
-    "app.name": "Azulene Vanadium"
+    "app.name": "Azulene Vanadium",
+    "window-control.minimize": "minimize",
+    "window-control.maximize": "maximize",
+    "window-control.unmaximize": "restore",
+    "window-control.close": "close"
 }

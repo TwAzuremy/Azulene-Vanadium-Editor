@@ -1,0 +1,16 @@
+.window-control {
+    display: flex;
+    align-items: center;
+
+    padding: 8px;
+
+    .ave-button .icon--stack {
+        position: relative;
+
+        svg {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+    }
+}

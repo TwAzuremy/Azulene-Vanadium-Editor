@@ -23,12 +23,12 @@
         padding: var(--button-padding) calc(var(--button-padding) * 2);
     }
 
-    & > .ave-text {
+    & .ave-text {
         color: var(--theme-color-text-primary);
         transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
     }
 
-    & > .ave-icon {
+    & .ave-icon {
         color: var(--theme-color-text-secondary);
         transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
     }
@@ -49,13 +49,13 @@
         }
     }
 
-    &:hover>.ave-text,
-    &:hover>.ave-icon {
+    &:hover .ave-text,
+    &:hover .ave-icon {
         color: var(--button-hover-color);
     }
 
-    &[disabled]>.ave-text,
-    &[disabled]>.ave-icon {
+    &[disabled] .ave-text,
+    &[disabled] .ave-icon {
         color: var(--theme-color-text-placeholder);
     }
 }

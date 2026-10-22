@@ -124,6 +124,15 @@ pub fn run() {
             );
 
             let cfg = config::load(app.handle());
+            if let Some(window) = app.get_webview_window("main") {
+                if cfg.is_maximized {
+                    // If the configuration requires maximizing the window on startup, call maximize()
+                    let _ = window.maximize();
+                }
+
+                let _ = window.show();
+            }
+
             app.manage(config::ConfigState(Mutex::new(cfg)));
 
             let fs = utils::layered_fs::LayeredFs::new(app.handle().clone());

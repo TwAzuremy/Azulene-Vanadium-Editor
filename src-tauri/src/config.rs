@@ -178,11 +178,8 @@ config_pair! {
     /// Partial update applied on top of an existing [`AppConfig`].
     pub struct ConfigPatch;
     {
-        /// Whether the UI is currently in dark mode.
-        ///
-        /// Defaults to `false` (light mode) so first launches and configs that
-        /// predate this setting both render the light theme.
         is_dark: bool = false;
+        is_maximized: bool = false;
     }
 }
 

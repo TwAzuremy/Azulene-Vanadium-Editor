@@ -15,7 +15,10 @@
                 "title": "azulene-vanadium",
                 "width": 1280,
                 "height": 720,
-                "center": true
+                "center": true,
+                "decorations": false,
+                "visible": false,
+                "maximized": false
             }
         ],
         "security": {
