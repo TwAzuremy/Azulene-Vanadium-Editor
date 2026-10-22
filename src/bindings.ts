@@ -68,7 +68,7 @@ export const commands = {
 	 * 
 	 *  [`AppConfig::apply`]: crate::config::AppConfig::apply
 	 */
-	updateConfig: (patch: ConfigPatch) => typedError<AppConfig, AppError>(__TAURI_INVOKE("update_config", { patch })),
+	updateConfig: (patch: ConfigPatch_Deserialize) => typedError<AppConfig, AppError>(__TAURI_INVOKE("update_config", { patch })),
 	/**
 	 *  Reads the language pack for `code` and returns it as a [`LangPack`].
 	 * 
@@ -88,16 +88,10 @@ export const commands = {
 };
 
 /* Types */
-/**
- *  Full configuration snapshot persisted to disk.
- * 
- *  This is the type serialized to `config.json` and stored in
- *  [`ConfigState`]. It derives `Clone` so snapshots can be handed out from
- *  behind the [`Mutex`] without holding the lock longer than necessary.
- */
+/**  Full configuration snapshot persisted to disk. */
 export type AppConfig = {
 	/**  A configurable setting exposed to the frontend. */
-	test: string,
+	is_dark?: boolean,
 };
 
 /**
@@ -148,16 +142,19 @@ export type AppError =
  */
 { kind: "Parse"; message: string };
 
-/**
- *  Partial update applied on top of an existing [`AppConfig`].
- * 
- *  Every field is `Option<T>`: `Some(v)` overwrites the current value,
- *  `None` leaves it untouched. This makes it safe for the frontend to send
- *  only the fields it actually changed. See [`AppConfig::apply`].
- */
-export type ConfigPatch = {
-	/**  Optional replacement for the corresponding field on [`AppConfig`]. */
-	test: string | null,
+/**  Partial update applied on top of an existing [`AppConfig`]. */
+export type ConfigPatch = ConfigPatch_Serialize | ConfigPatch_Deserialize;
+
+/**  Partial update applied on top of an existing [`AppConfig`]. */
+export type ConfigPatch_Deserialize = {
+	/**  A configurable setting exposed to the frontend. */
+	is_dark?: boolean | null,
+};
+
+/**  Partial update applied on top of an existing [`AppConfig`]. */
+export type ConfigPatch_Serialize = {
+	/**  A configurable setting exposed to the frontend. */
+	is_dark?: boolean | null,
 };
 
 /* Tauri Specta runtime */
