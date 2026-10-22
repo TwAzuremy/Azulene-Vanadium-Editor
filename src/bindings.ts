@@ -4,7 +4,6 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	greet: (name: string) => typedError<string, AppError>(__TAURI_INVOKE("greet", { name })),
 	/**
 	 *  Returns a clone of the current in-memory configuration.
 	 * 

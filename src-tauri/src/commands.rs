@@ -19,7 +19,6 @@ use tauri_specta::{Builder, collect_commands};
 
 mod config;
 pub(crate) mod lang;
-mod user;
 
 /// Registers every frontend-callable command on `builder`.
 ///
@@ -35,7 +34,6 @@ mod user;
 /// obvious place to go.
 pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
     builder.commands(collect_commands![
-        user::greet,
         config::get_config,
         config::set_config,
         config::update_config,
