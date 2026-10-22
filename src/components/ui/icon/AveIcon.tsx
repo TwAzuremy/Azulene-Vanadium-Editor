@@ -11,7 +11,7 @@ import "./AveIcon.scss";
  * The properties include the name of the icon, its size, an optional render callback, and other configuration options.
  *
  * @property {string} name - The name of the SVG icon to render. This should correspond to the icon file.
- * @property {componentSize} [size] - The size of the icon. Can be one of `'small'`, `'medium'`, or `'large'`. If not provided, defaults to a standard size.
+ * @property {ComponentSize} [size] - The size of the icon. Can be one of `'small'`, `'medium'`, or `'large'`. If not provided, defaults to a standard size.
  * @property {boolean} [lockSize] - FForce the icon to stay at a fixed size, unaffected by any external styles.
  * @property {function} [onRender] - A callback function that is invoked once the icon is rendered. This is useful for triggering actions or events after rendering.
  */
@@ -91,7 +91,7 @@ const ICON_CACHE: IconCache = {};
  *
  * @param {string} name - The icon name, matching a file under `src/assets/icons/`
  *   without the `.svg` extension. Case-sensitive on Linux/macOS.
- * @param {componentSize} [size='medium'] - Icon size; drives the
+ * @param {ComponentSize} [size='medium'] - Icon size; drives the
  *   `ave-icon__size--{size}` class. One of `'small' | 'medium' | 'large'`.
  * @param {boolean} [lockSize=false] - When set to `true`, it will render `data-lock-size`,
  *   so CSS can lock the icon size. This is a fallback solution.
