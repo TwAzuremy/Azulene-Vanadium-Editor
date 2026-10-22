@@ -19,16 +19,16 @@
 
     cursor: pointer;
 
-    &:has(.mde-text) {
+    &:has(.ave-text) {
         padding: var(--button-padding) calc(var(--button-padding) * 2);
     }
 
-    & > .mde-text {
+    & > .ave-text {
         color: var(--theme-color-text-primary);
         transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
     }
 
-    & > .mde-icon {
+    & > .ave-icon {
         color: var(--theme-color-text-secondary);
         transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
     }
@@ -49,13 +49,13 @@
         }
     }
 
-    &:hover>.mde-text,
-    &:hover>.mde-icon {
+    &:hover>.ave-text,
+    &:hover>.ave-icon {
         color: var(--button-hover-color);
     }
 
-    &[disabled]>.mde-text,
-    &[disabled]>.mde-icon {
+    &[disabled]>.ave-text,
+    &[disabled]>.ave-icon {
         color: var(--theme-color-text-placeholder);
     }
 }
