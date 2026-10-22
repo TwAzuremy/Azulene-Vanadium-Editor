@@ -10,6 +10,15 @@ mod config;
 mod error;
 mod utils;
 
+/// Creates the `tauri-specta` builder and registers all IPC commands on it.
+///
+/// Kept separate from [`run`] so that **bindings generation** (which runs in
+/// debug builds via [`Builder::export`]) and **runtime registration** (via
+/// [`Builder::invoke_handler`]) are guaranteed to use the exact same command
+/// list. If a command is added to [`commands::register_all`], both the
+/// exported TypeScript and the running app pick it up automatically.
+///
+/// See [`commands::register_all`] for the list itself.
 pub fn make_builder() -> Builder<Wry> {
     let builder = Builder::<Wry>::new();
     let builder = commands::register_all(builder);
@@ -17,6 +26,20 @@ pub fn make_builder() -> Builder<Wry> {
     builder
 }
 
+/// Resolves the active log level for the app.
+///
+/// Precedence:
+/// 1. `APP_LOG_LEVEL` environment variable, if set and parseable as a
+///    [`log::LevelFilter`] (`error`, `warn`, `info`, `debug`, `trace`, `off`).
+///    This allows raising or lowering verbosity for a single run without a
+///    rebuild — useful for temporary diagnostics on a user's machine.
+/// 2. `Debug` in debug builds, `Info` in release builds. The `cfg!` form is
+///    used (rather than `#[cfg]` blocks) so both branches stay type-checked
+///    in every build.
+///
+/// An invalid `APP_LOG_LEVEL` value is silently ignored and falls through to
+/// the compile-time default — logging must never prevent the app from
+/// starting.
 fn log_level() -> log::LevelFilter {
     // Allow environment variables to be overridden for easy temporary checks online
     if let Ok(v) = std::env::var("APP_LOG_LEVEL") {
@@ -32,6 +55,12 @@ fn log_level() -> log::LevelFilter {
     }
 }
 
+/// Collapses verbose module paths in log output.
+///
+/// `webview::*` targets are emitted by the Tauri webview internals and are
+/// numerous; mapping them all to `webview` keeps the `[target]` column
+/// readable. Every other target is returned unchanged (zero-cost: the same
+/// `&str` is passed through).
 fn short_target(target: &str) -> &str {
     if target.starts_with("webview::") { "webview" } else { target }
 }
@@ -55,12 +84,18 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .targets([
                     Target::new(TargetKind::Stdout),
+                    // One file per launch, named by startup timestamp, so
+                    // successive runs never overwrite each other's logs.
                     Target::new(TargetKind::LogDir {
                         file_name: Some(format!("{timestamp}")),
                     }),
-                    // Forward to webview console
+                    // Forward to webview console so frontend devtools show
+                    // the same lines as the terminal.
                     Target::new(TargetKind::Webview),
                 ])
+                // Custom format: date, time, short target, level, message.
+                // Both `Local::now()` calls are cheap relative to I/O; kept
+                // inline for clarity over micro-optimization.
                 .format(|out, message, record| {
                     out.finish(format_args!(
                         "[{}][{}][{}][{}] {}",
