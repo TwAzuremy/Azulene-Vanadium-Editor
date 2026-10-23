@@ -3,6 +3,7 @@ import {ComponentSize} from "@/types/components/component.type";
 import React, {ForwardedRef, forwardRef, lazy, memo, Suspense, SVGProps, useCallback, useMemo, useRef} from "react";
 
 import "./AveIcon.scss";
+import { log } from "@/log/log.ts";
 
 /**
  * `AveIconProps` Interface
@@ -165,7 +166,7 @@ const AveIcon: React.FC<AveIconProps> = memo(
                 // Unknown icon: degrade gracefully instead of crashing the tree.
                 if (!key) {
                     if (import.meta.env.DEV) {
-                        console.warn(`Icon "${name}" not found.`);
+                        log.warn(`Icon "${name}" not found.`);
                     }
 
                     return null;

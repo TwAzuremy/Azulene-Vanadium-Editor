@@ -82,9 +82,6 @@ export async function call<T>(
         // Command-level failure: the IPC round-trip succeeded but the
         // backend reported an error (e.g. AppError from `error.rs`).
         const err = normalizeError(res.error);
-        // TODO: wire up a toast notification here — the console log is a
-        // temporary stand-in and should be removed once the UI surfaces
-        // errors itself.
         if (!opts.silent) log.error(err.message);
 
         throw err;

@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { selectConfig, useConfigStore } from "@/stores/config.ts";
+import { log } from "@/log/log.ts";
 
 /**
  * The current webview's OS window handle.
@@ -50,7 +51,10 @@ const syncMaximized = (maximized: boolean) => {
     // before the initial `load()` has populated the store.
     if ((store.config?.is_maximized ?? false) === maximized) return;
     store.update({ is_maximized: maximized })
-        .catch((e) => console.error("Failed to sync maximized state:", e));
+        .catch((e) => {
+            log.error("Failed to sync maximized state:");
+            log.error(e);
+        });
 };
 
 function WindowControl() {
@@ -163,12 +167,12 @@ function WindowControl() {
     //   store (see the effect above);
     // - minimize/close: no state to observe — minimize is transient and
     //   close terminates the app.
-    const minimize = () => appWindow.minimize().catch(console.error);
-    const close = () => appWindow.close().catch(console.error);
+    const minimize = () => appWindow.minimize().catch(log.error);
+    const close = () => appWindow.close().catch(log.error);
     // Note: do NOT write to the store here. The button triggers the OS state
     // change; the resize listener is the single writer. Writing directly
     // would race with the listener and could double-write.
-    const toggleMaximize = () => appWindow.toggleMaximize().catch(console.error);
+    const toggleMaximize = () => appWindow.toggleMaximize().catch(log.error);
 
     return (
         <div className="window-control">
