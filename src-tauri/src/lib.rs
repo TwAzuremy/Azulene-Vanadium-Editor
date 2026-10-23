@@ -62,13 +62,16 @@ fn log_level() -> log::LevelFilter {
 /// readable. Every other target is returned unchanged (zero-cost: the same
 /// `&str` is passed through).
 fn short_target(target: &str) -> &str {
-    if target.starts_with("webview::") { "webview" } else { target }
+    if target.starts_with("webview::") {
+        "webview"
+    } else {
+        target
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = make_builder();
-    let timestamp = Local::now().format("%Y-%m-%d_%H-%M-%S");
     let level = log_level();
 
     #[cfg(debug_assertions)]
@@ -84,10 +87,13 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .targets([
                     Target::new(TargetKind::Stdout),
-                    // One file per launch, named by startup timestamp, so
-                    // successive runs never overwrite each other's logs.
+                    // A single fixed-name file in the platform log directory.
+                    // Using a stable name ("latest") rather than a timestamp
+                    // is what makes the truncate-on-start logic in `setup`
+                    // straightforward: there is always exactly one current
+                    // log file to clear.
                     Target::new(TargetKind::LogDir {
-                        file_name: Some(format!("{timestamp}")),
+                        file_name: Some("latest".to_string()),
                     }),
                     // Forward to webview console so frontend devtools show
                     // the same lines as the terminal.
@@ -116,6 +122,40 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            // `tauri_plugin_log`'s file target is opened in append mode and
+            // offers no truncate-on-start option. To achieve "overwrite on
+            // start" semantics, clear any existing `latest*` file here,
+            // before the plugin writes its first line.
+            //
+            // All errors are ignored on purpose: log-file housekeeping must
+            // never prevent the app from starting. A failure here only means
+            // the previous run's lines remain in the file — noisy, but
+            // harmless.
+            if let Ok(dir) = app.path().app_log_dir() {
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        let name = entry.file_name();
+                        let name = name.to_string_lossy();
+
+                        // Matches the base file ("latest.log") and any
+                        // rotated siblings ("latest.1.log", …) so the whole
+                        // previous run's history is cleared, not just the
+                        // current file.
+                        if name.starts_with("latest") {
+                            // `truncate(true)` sets the file length to 0; the
+                            // plugin's subsequent appends then start from
+                            // offset 0, giving the appearance of a fresh
+                            // file. `write(true)` is required for truncation
+                            // to be permitted.
+                            let _ = std::fs::OpenOptions::new()
+                                .write(true)
+                                .truncate(true)
+                                .open(entry.path());
+                        }
+                    }
+                }
+            }
+
             log::info!("App starting!");
             log::info!(
                 "version = {}, os = {}",
@@ -123,6 +163,9 @@ pub fn run() {
                 std::env::consts::OS
             );
 
+            // `config::load` never fails — it falls back to defaults on any
+            // read/parse error (see its docs). Any write-back of defaults to
+            // disk also happens inside `load`, so no extra handling here.
             let cfg = config::load(app.handle());
             if let Some(window) = app.get_webview_window("main") {
                 if cfg.is_maximized {
@@ -135,6 +178,9 @@ pub fn run() {
 
             app.manage(config::ConfigState(Mutex::new(cfg)));
 
+            // One shared `LayeredFs` per process, injected as `FsState` so
+            // every command reads through the same layered view. A clone of
+            // the `AppHandle` is used because the closure consumes it.
             let fs = utils::layered_fs::LayeredFs::new(app.handle().clone());
             app.manage(commands::lang::FsState(fs));
 
@@ -146,6 +192,11 @@ pub fn run() {
         .run(|_app_handle, event| match event {
             tauri::RunEvent::Exit => {
                 log::info!("App exited! Thank you.");
+
+                // Explicit flush: the log plugin's file target buffers
+                // writes, and the process is about to terminate. Without
+                // this the last lines (including the one just above) may be
+                // lost.
                 log::logger().flush();
             }
 
