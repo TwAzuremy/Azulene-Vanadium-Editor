@@ -1,0 +1,42 @@
+.ave-divider {
+    --divider-width: 1px;
+    --divider-margin: 8px;
+    --divider-padding: 8px;
+
+    border: none;
+    background-color: transparent;
+
+    display: flex;
+    justify-content: center;
+
+    &::after {
+        content: "";
+        height: var(--divider-width);
+    }
+
+    &.ave-divider__contrast--default::after {
+        background: var(--theme-color-divider);
+    }
+
+    &.ave-divider__contrast--strong::after {
+        background: var(--theme-color-divider-strong);
+    }
+
+    &.ave-divider__direction--horizontal {
+        padding: var(--divider-margin) 0;
+        flex-direction: row;
+
+        &::after {
+            width: calc(100% - var(--divider-padding) * 2);
+        }
+    }
+
+    &.ave-divider__direction--vertical {
+        padding: 0 var(--divider-margin);
+        flex-direction: column;
+
+        &::after {
+            height: calc(100% - var(--divider-padding) * 2);
+        }
+    }
+}

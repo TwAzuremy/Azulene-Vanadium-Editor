@@ -3,8 +3,17 @@
 .ave-sidebar {
     grid-area: 1 / 1 / 4 / 2;
 
+    --sidebar-padding: 12px;
+
+    display: flex;
+    flex-direction: column;
+
+    .__flex--blank {
+        flex: 1;
+    }
+
     .ave--title {
-        padding: 12px;
+        padding: var(--sidebar-padding);
 
         display: flex;
         align-items: center;
@@ -20,5 +29,9 @@
             color: var(--theme-color-primary);
             font-size: 1.5rem;
         }
+    }
+
+    > .ave-divider.ave-divider__direction--horizontal {
+        padding: var(--divider-margin) var(--sidebar-padding);
     }
 }
