@@ -13,4 +13,8 @@
             transform: translateY(-50%);
         }
     }
+
+    .button--close:hover .ave-icon {
+        color: var(--theme-color-error);
+    }
 }

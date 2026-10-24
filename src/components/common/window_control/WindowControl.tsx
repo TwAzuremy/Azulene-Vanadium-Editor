@@ -213,6 +213,7 @@ function WindowControl() {
             />
 
             <AveButton
+                className={"button--close"}
                 icon={ <AveIcon name="close"/> }
                 title={ t("window-control.close") }
                 onClick={ close }
