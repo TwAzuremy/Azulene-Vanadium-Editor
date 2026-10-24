@@ -1,3 +1,24 @@
+@use "@styles/abstracts/_mixins" as mx;
+
 .ave-sidebar {
     grid-area: 1 / 1 / 4 / 2;
+
+    .ave--title {
+        padding: 12px;
+
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        user-select: none;
+
+        &__logo {
+            @include mx.square-size(40px);
+        }
+
+        &__text {
+            color: var(--theme-color-primary);
+            font-size: 1.5rem;
+        }
+    }
 }
