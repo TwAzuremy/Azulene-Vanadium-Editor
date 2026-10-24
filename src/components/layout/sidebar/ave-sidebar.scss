@@ -7,6 +7,9 @@
 
     display: flex;
     flex-direction: column;
+    background: var(--theme-bg-component);
+    border-radius: 0 24px 24px 0;
+    box-shadow: 4px 0 8px 0 var(--theme-color-shadow);
 
     .__flex--blank {
         flex: 1;
@@ -32,7 +35,9 @@
     }
 
     > .ave-divider.ave-divider__direction--horizontal {
-        padding: var(--divider-margin) var(--sidebar-padding);
+        --divider-padding: var(--sidebar-padding);
+
+        padding: var(--padding-2) 0;
     }
 
     &__footer {
@@ -43,7 +48,7 @@
         align-items: center;
 
         .version-icon,
-        .ave-version{
+        .ave-version {
             color: var(--theme-color-text-placeholder);
         }
 
