@@ -3,7 +3,7 @@
 .ave-sidebar {
     grid-area: 1 / 1 / 4 / 2;
 
-    --sidebar-padding: 12px;
+    --sidebar-padding: var(--padding-3);
 
     display: flex;
     flex-direction: column;
@@ -12,12 +12,12 @@
         flex: 1;
     }
 
-    .ave--title {
+    .ave-title {
         padding: var(--sidebar-padding);
 
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--padding-2);
 
         user-select: none;
 
@@ -33,5 +33,28 @@
 
     > .ave-divider.ave-divider__direction--horizontal {
         padding: var(--divider-margin) var(--sidebar-padding);
+    }
+
+    &__footer {
+        padding: var(--sidebar-padding);
+        padding-top: 0;
+
+        display: flex;
+        align-items: center;
+
+        .version-icon,
+        .ave-version{
+            color: var(--theme-color-text-placeholder);
+        }
+
+        .version-icon {
+            margin-left: var(--padding-2);
+        }
+
+        .ave-version {
+            margin-left: var(--padding-1);
+            font-size: var(--size-font--md);
+            height: 1rem;
+        }
     }
 }
