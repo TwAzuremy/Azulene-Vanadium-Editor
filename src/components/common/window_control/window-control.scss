@@ -2,7 +2,7 @@
     display: flex;
     align-items: center;
 
-    padding: 8px;
+    padding: var(--padding-2);
 
     .ave-button .icon--stack {
         position: relative;
