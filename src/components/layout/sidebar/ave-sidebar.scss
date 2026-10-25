@@ -22,15 +22,16 @@
         align-items: center;
         gap: var(--padding-2);
 
-        user-select: none;
-
         &__logo {
+            user-select: none;
+
             @include mx.square-size(40px);
         }
 
-        &__text {
+        &__text .ave-text {
             color: var(--theme-color-primary);
             font-size: 1.5rem;
+            line-height: 1.5em;
         }
     }
 
@@ -59,7 +60,7 @@
         .ave-version {
             margin-left: var(--padding-1);
             font-size: var(--size-font--md);
-            height: 1rem;
+            line-height: 1rem;
         }
 
         .ave-icon-toggle-button {

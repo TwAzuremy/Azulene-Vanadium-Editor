@@ -1,0 +1,8 @@
+.ave-text {
+    line-height: var(--size-line-height);
+    color: var(--theme-color-text-primary);
+
+    &[data-select=false] {
+        user-select: none;
+    }
+}

@@ -1,5 +1,4 @@
 import "./ave-sidebar.scss";
-import { useTranslation } from "react-i18next";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import React, { useEffect, useRef } from "react";
@@ -11,6 +10,7 @@ import { log } from "@/log/log.ts";
 import { getRootVar } from "@features/element/cssUtils.ts";
 import { stringToMilliseconds } from "@features/convert/stringTo.ts";
 import { getElementCenter } from "@features/element/elementCalc.ts";
+import AveText from "@ui/text/AveText.tsx";
 
 const LOGO = `${ import.meta.env.BASE_URL }azulene.svg`;
 
@@ -91,7 +91,6 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
 }
 
 function AveSidebar() {
-    const { t } = useTranslation();
     const cfg = useConfigStore(selectConfig);
     const [ version, setVersion ] = React.useState<string>("");
     // Ref to the toggle button — used as the animation origin. Explicitly
@@ -163,7 +162,9 @@ function AveSidebar() {
         <aside className={ "ave-sidebar" }>
             <header className={ "ave-title" }>
                 <img className={ "ave-title__logo" } src={ LOGO } alt="LOGO" draggable={ false }/>
-                <h2 className={ "ave-title__text" }>{ t("app.name") }</h2>
+                <h2 className={ "ave-title__text" }>
+                    <AveText tKey={ "app.name" } canSelect={ false }/>
+                </h2>
             </header>
             <div className={ "__flex--blank" }>
                 {/* TODO: File Explorer */ }
@@ -171,7 +172,7 @@ function AveSidebar() {
             <AveDivider/>
             <footer className={ "ave-sidebar__footer" }>
                 <AveIcon className={ "version-icon" } name={ "version" } size={ "small" }/>
-                <span className={ "ave-version" }>{ version }</span>
+                <AveText className={"ave-version"} tKey={ version } noTranslate={ true }/>
                 <div className={ "__flex--blank" }></div>
                 <AveIconToggleButton
                     size={ "small" }
