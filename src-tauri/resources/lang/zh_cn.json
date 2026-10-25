@@ -3,5 +3,8 @@
     "window-control.minimize": "最小化",
     "window-control.maximize": "最大化",
     "window-control.unmaximize": "还原",
-    "window-control.close": "关闭"
+    "window-control.close": "关闭",
+    "app.settings": "设置",
+    "app.switch-theme.2light": "浅色模式",
+    "app.switch-theme.2dark": "深色模式"
 }

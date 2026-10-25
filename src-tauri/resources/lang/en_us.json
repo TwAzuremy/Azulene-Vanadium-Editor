@@ -3,5 +3,8 @@
     "window-control.minimize": "minimize",
     "window-control.maximize": "maximize",
     "window-control.unmaximize": "restore",
-    "window-control.close": "close"
+    "window-control.close": "close",
+    "app.settings": "Settings",
+    "app.switch-theme.2light": "To Light Mode",
+    "app.switch-theme.2dark": "To Dark Mode"
 }

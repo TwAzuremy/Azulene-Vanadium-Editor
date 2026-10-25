@@ -1,0 +1,49 @@
+/// Maps a tooltip placement to its primary axis.
+///
+/// Used to pick the axis a placement moves along, so callers can write
+/// axis-agnostic code (e.g. `translate#{$axis}(…)`, `margin-#{$axis}`, or
+/// `calc()` against the correct dimension) instead of branching on all four
+/// placements themselves.
+///
+/// - `top` / `bottom` → `Y`
+/// - `left` / `right` → `X`
+///
+/// Returns the axis as an **unquoted identifier**, not a string, so it can be
+/// interpolated directly into property names and function names:
+///
+/// ```scss
+/// $axis: axis($placement);        // Y
+/// transform: translate#{$axis}(10px);
+/// ```
+///
+/// @param {String} $placement - One of `top`, `bottom`, `left`, `right`
+///   (matching `AveTooltipPlacement` on the TS side).
+/// @return {Ident} `Y` for vertical placements, `X` for horizontal ones, or
+///   `null` when `$placement` is not one of the four known values — see the
+///   note below.
+///
+/// @example
+/// ```scss
+/// .ave-tooltip__placement--top    { --axis: #{axis("top")};    } // Y
+/// .ave-tooltip__placement--left   { --axis: #{axis("left")};   } // X
+/// ```
+///
+/// @remarks
+/// **No fallback branch.** There is no `@else` and no trailing `@return`, so
+/// an unrecognised `$placement` (typo, new placement added on the TS side but
+/// not here, or a `null` argument) makes the function return `null`. That
+/// `null` then silently drops out of interpolation — `translate#{$axis}(…)`
+/// becomes `translate(…)`, which is invalid CSS and gets discarded by the
+/// browser rather than producing a build error. If a new placement is ever
+/// added to `AveTooltipPlacement`, it must be added here too; otherwise the
+/// affected tooltips will simply lose their positioning instead of failing
+/// loudly.
+@function axis($placement) {
+    @if $placement == "top" or $placement == "bottom" {
+        @return Y;
+    }
+
+    @if $placement == "left" or $placement == "right" {
+        @return X;
+    }
+}

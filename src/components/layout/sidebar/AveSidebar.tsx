@@ -11,6 +11,7 @@ import { getRootVar } from "@features/element/cssUtils.ts";
 import { stringToMilliseconds } from "@features/convert/stringTo.ts";
 import { getElementCenter } from "@features/element/elementCalc.ts";
 import AveText from "@ui/text/AveText.tsx";
+import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 
 const LOGO = `${ import.meta.env.BASE_URL }azulene.svg`;
 
@@ -172,22 +173,26 @@ function AveSidebar() {
             <AveDivider/>
             <footer className={ "ave-sidebar__footer" }>
                 <AveIcon className={ "version-icon" } name={ "version" } size={ "small" }/>
-                <AveText className={"ave-version"} tKey={ version } noTranslate={ true }/>
+                <AveText className={ "ave-version" } tKey={ version } noTranslate={ true }/>
                 <div className={ "__flex--blank" }></div>
-                <AveIconToggleButton
-                    size={ "small" }
-                    icon={ <AveIcon name={ "moon" } size={ "small" }/> }
-                    activeIcon={ <AveIcon name={ "sun" } size={ "small" }/> }
-                    isActive={ isDark }
-                    onChecked={ syncTheme }
-                    ref={ themeButtonRef }
-                />
-                <AveButton
-                    className={ "ave-button__settings" }
-                    icon={ <AveIcon name={ "settings" } size={ "small" }/> }
-                    variant={ "primary" }
-                    size={ "small" }
-                />
+                <AveTooltip tip={ <AveText tKey={ isDark ? "app.switch-theme.2light" : "app.switch-theme.2dark" }/> }>
+                    <AveIconToggleButton
+                        size={ "small" }
+                        icon={ <AveIcon name={ "moon" } size={ "small" }/> }
+                        activeIcon={ <AveIcon name={ "sun" } size={ "small" }/> }
+                        isActive={ isDark }
+                        onChecked={ syncTheme }
+                        ref={ themeButtonRef }
+                    />
+                </AveTooltip>
+                <AveTooltip tip={ <AveText tKey={ "app.settings" }/> }>
+                    <AveButton
+                        className={ "ave-button__settings" }
+                        icon={ <AveIcon name={ "settings" } size={ "small" }/> }
+                        variant={ "primary" }
+                        size={ "small" }
+                    />
+                </AveTooltip>
             </footer>
         </aside>
     );

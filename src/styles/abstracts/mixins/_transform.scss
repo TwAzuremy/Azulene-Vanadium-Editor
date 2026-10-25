@@ -1,0 +1,113 @@
+@use "../_variables" as v;
+@use "sass:map";
+
+/// Centers an element along one axis and applies an optional compensating
+/// transform.
+///
+/// Emits a `transform` of `translate<axis>(-50%) <attributes>`, and optionally
+/// the anchor declaration (`top: 50%` / `left: 50%`) for the *perpendicular*
+/// axis.
+///
+/// ## The `$axis` argument
+///
+/// `$axis` is the axis the **tooltip placement** runs along — **not** the
+/// axis being centered. The mapping is:
+///
+/// | `$axis` | Placement is | Centered axis | Emitted anchor | Emitted transform |
+/// |---------|--------------|---------------|----------------|-------------------|
+/// | `Y`     | `top` / `bottom` | X (horizontal) | `left: 50%` | `translateX(-50%)` |
+/// | `X`     | `left` / `right` | Y (vertical)   | `top: 50%`  | `translateY(-50%)` |
+///
+/// This inversion is easy to get wrong: `@include axis-center(Y)` centers
+/// **horizontally**. See [`$axis-center-map`](#variable-axis-center-map) for
+/// the underlying data.
+///
+/// ## `$need-other`
+///
+/// Controls whether the perpendicular anchor (`left: 50%` or `top: 50%`) is
+/// emitted alongside the transform.
+///
+/// - `false` (default) — emit only the `transform`. Use this when the caller
+///   already sets the anchor itself (e.g. `left: 50%` written by hand before
+///   the mixin), so the mixin does not duplicate it.
+/// - `true` — also emit `#{placement}: 50%`, producing a complete
+///   "anchor + compensate" pair. This is the usual mode for a full centering
+///   block.
+///
+/// Because the transform is emitted **unconditionally**, the compensating
+/// `-50%` translation is always present. Pairing `$need-other: false` with a
+/// caller-supplied `50%` anchor is required — omitting both leaves the
+/// element visually off by half its size.
+///
+/// ## `$attributes`
+///
+/// An optional **raw transform fragment** appended after the centering
+/// translate. It is inserted verbatim, so it must be a valid transform
+/// function list — typically used for small offsets:
+///
+/// ```scss
+/// @include axis-center(Y, translateY(-8px), true);
+/// // → transform: translateX(-50%) translateY(-8px);
+/// ```
+///
+/// When `null` (default), the emitted `transform` is just
+/// `translate<axis>(-50%)` (with a harmless trailing space). The fragment is
+/// **not** parsed or validated — a malformed string produces invalid CSS that
+/// the browser discards silently.
+///
+/// ## Unknown `$axis`
+///
+/// Passing an axis not present in [`$axis-center-map`](#variable-axis-center-map)
+/// makes `map.get` return `null`, and the subsequent `map.get($data, …)`
+/// calls will fail (or emit `null`), producing a compile error or broken
+/// output depending on the Sass version. Unlike
+/// [`axis()`](#function-axis), there is no silent `null` return here — but
+/// there is also no explicit `@error`. Add a guard if callers can pass
+/// untrusted values.
+///
+/// @param {Ident} $axis - Placement axis: `X` (left/right) or `Y` (top/bottom).
+/// @param {String|null} $attributes - Extra transform fragment appended to the
+///   centering translate. `null` for none.
+/// @param {Bool} $need-other - Emit the perpendicular 50% anchor as well.
+/// @output `transform` (always), plus `top: 50%` / `left: 50%` when
+///   `$need-other` is `true`.
+///
+/// @example
+/// ```scss
+/// // Tooltip placed above the trigger: center horizontally.
+/// .ave-tooltip__placement--top {
+///     bottom: 100%;
+///     @include axis-center(Y, null, true);
+///     // → left: 50%; transform: translateX(-50%);
+/// }
+/// ```
+///
+/// @example
+/// ```scss
+/// // Anchor already written by hand — only emit the transform.
+/// .ave-tooltip__placement--left {
+///     right: 100%;
+///     left: 50%; // manual anchor
+///     @include axis-center(X, null, false);
+///     // → transform: translateY(-50%);
+/// }
+/// ```
+///
+/// @example
+/// ```scss
+/// // Compensating offset: push the bubble a bit away from the trigger.
+/// @include axis-center(Y, translateY(-8px), true);
+/// // → left: 50%; transform: translateX(-50%) translateY(-8px);
+/// ```
+///
+/// @see $axis-center-map
+/// @see $reverse-placement-map
+@mixin axis-center($axis, $attributes: null, $need-other: false) {
+    $data: map.get(v.$axis-center-map, $axis);
+
+    @if $need-other {
+        #{map.get($data, placement)}: 50%;
+    }
+
+    transform: translate#{map.get($data, translate)}(-50%) $attributes;
+}

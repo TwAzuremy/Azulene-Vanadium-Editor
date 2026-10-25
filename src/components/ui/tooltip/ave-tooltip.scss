@@ -1,0 +1,53 @@
+@use "@styles/abstracts/functions" as fn;
+@use "@styles/abstracts/mixins" as mx;
+@use "@styles/abstracts/variables" as v;
+@use "sass:map";
+
+.ave-tooltip {
+    --tooltip-distance: var(--padding-2);
+    --tooltip-radius: 8px;
+
+    position: relative;
+    display: flex;
+
+    &__text,
+    &__text .ave-text {
+        color: var(--theme-color-primary);
+        font-size: var(--size-font--sm);
+        white-space: nowrap;
+        line-height: 1.5em;
+    }
+
+    &__text {
+        position: absolute;
+        padding: var(--padding-1) var(--padding-2);
+        border-radius: var(--tooltip-radius);
+        box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
+        background: var(--theme-bg-component);
+        opacity: 0;
+
+        user-select: none;
+        pointer-events: none;
+
+        transition: margin var(--duration-micro-interaction) var(--cb-status-indicator),
+        opacity var(--duration-micro-interaction) var(--cb-status-indicator);
+    }
+
+    $placement: (top, bottom, left, right);
+    @each $pm in $placement {
+        &.ave-tooltip__placement--#{$pm} &__text {
+            $axis: fn.axis($pm);
+            $reverse-pm: map.get(v.$reverse-placement-map, $pm);
+
+            margin-#{$reverse-pm}: calc(-1 * var(--tooltip-distance));
+            #{$reverse-pm}: calc(100% + var(--tooltip-distance));
+
+            @include mx.axis-center($axis, null, true);
+        }
+    }
+
+    & > *:hover ~ &__text {
+        opacity: 1;
+        margin: 0;
+    }
+}

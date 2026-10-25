@@ -1,20 +1,111 @@
+/// Size-locking and size-generating mixins.
+///
+/// Two unrelated concerns live here:
+///
+/// 1. **Locking** — `lock-width`, `lock-height`, `lock-size`, `square-size`
+///    pin an element's dimensions so flex/grid layouts cannot shrink or grow
+///    it. All four exist because `width: X` alone is not enough: in a flex
+///    container the default `flex-shrink: 1` will happily compress the element
+///    below `X`, and `max-width` is needed to prevent growth on the cross
+///    axis.
+/// 2. **Component sizing** — `component-size` emits the BEM `__size--*`
+///    modifier classes used by interactive components (buttons, toggles,
+///    icons), driven by the `--size-component--*` and `--size-font--*` theme
+///    tokens.
+///
+/// The two groups are intentionally separate: the locking mixins are
+/// primitive, reusable, and take concrete values, while `component-size`
+/// hard-codes the app's small/medium/large convention and its token names.
+
+/// Pins an element's width to `$width`, preventing flex/grid from resizing it.
+///
+/// Sets all three of `width`, `min-width`, and `max-width` to the same value.
+/// Any one alone is insufficient:
+///
+/// - `width` is a suggestion in a flex row (`flex-shrink: 1` can shrink it),
+/// - `min-width` alone still allows growth via `flex-grow`,
+/// - `max-width` alone does not establish a baseline size.
+///
+/// Together they make the width genuinely fixed, independent of the parent's
+/// layout mode.
+///
+/// @param {Length} $width - The width to lock, e.g. `2rem`, `48px`, `100%`.
+///
+/// @example
+/// ```scss
+/// .sidebar-icon {
+///     @include lock-width(2rem);
+/// }
+/// ```
 @mixin lock-width($width) {
     width: $width;
     min-width: $width;
     max-width: $width;
 }
 
+/// Pins an element's height to `$height`, preventing flex/grid from resizing it.
+///
+/// Sets all three of `height`, `min-height`, and `max-height` to the same
+/// value. See [`lock-width`](#mixin-lock-width) for why all three are needed —
+/// the same flex behaviour applies on the block axis.
+///
+/// @param {Length} $height - The height to lock, e.g. `2rem`, `48px`.
+///
+/// @example
+/// ```scss
+/// .toolbar-row {
+///     @include lock-height(2.5rem);
+/// }
+/// ```
 @mixin lock-height($height) {
     height: $height;
     min-height: $height;
     max-height: $height;
 }
 
+/// Pins both dimensions of an element.
+///
+/// Convenience wrapper combining [`lock-width`](#mixin-lock-width) and
+/// [`lock-height`](#mixin-lock-height). When `$height` is omitted it defaults
+/// to `$width`, so a single argument produces a fully locked square.
+///
+/// @param {Length} $width - The width to lock.
+/// @param {Length} $height - The height to lock. Defaults to `$width`.
+///
+/// @example
+/// ```scss
+/// .square-badge  { @include lock-size(24px);        } // 24 × 24
+/// .wide-banner   { @include lock-size(100%, 120px); } // full width × 120px
+/// ```
 @mixin lock-size($width, $height: $width) {
     @include lock-width($width);
     @include lock-height($height);
 }
 
+/// Sizes an element to a square of `$size`.
+///
+/// Sets `width`, `min-width`, `height`, and `min-height` — but **not**
+/// `max-width` / `max-height`. The distinction from
+/// `lock-size($size)` is deliberate and matters in flex layouts:
+///
+/// | Mixin                 | Can shrink? | Can grow? |
+/// |-----------------------|-------------|-----------|
+/// | `lock-size($size)`    | no          | no        |
+/// | `square-size($size)`  | no          | **yes**   |
+///
+/// `square-size` establishes the *minimum* footprint (so icon-only controls
+/// stay tappable) while still allowing the element to grow if its content
+/// needs more room — e.g. a button whose label is longer than the icon. Use
+/// `lock-size` when the size must be exact.
+///
+/// @param {Length} $size - The side length of the square.
+///
+/// @example
+/// ```scss
+/// .icon-button {
+///     @include square-size(2rem); // at least 2rem × 2rem, may grow
+/// }
+/// ```
 @mixin square-size($size) {
     width: $size;
     min-width: $size;
@@ -22,6 +113,65 @@
     min-height: $size;
 }
 
+/// Emits the shared `__size--small|medium|large` modifier classes for a
+/// component.
+///
+/// Must be included inside a component's block selector; `&__size--*` expands
+/// against that selector, producing e.g. `.ave-button__size--small`.
+///
+/// ```scss
+/// .ave-button {
+///     @include component-size;
+///     // → .ave-button__size--small  { … }
+///     // → .ave-button__size--medium { … }
+///     // → .ave-button__size--large  { … }
+/// }
+/// ```
+///
+/// ## Emitted properties
+///
+/// Each modifier sets:
+///
+/// - `height` — the component's fixed vertical size,
+/// - `min-width` — a floor so icon-only variants stay square and tappable,
+/// - `font-size` — the text size paired with that height.
+///
+/// `height` is fixed but `min-width` is only a floor: content (a longer label)
+/// can widen the component past the token value, which is the intended
+/// behaviour for buttons whose labels vary. If a variant must not widen, add
+/// `width` or `max-width` at the call site.
+///
+/// ## Theme tokens
+///
+/// All values come from CSS custom properties, so switching themes (or a
+/// density setting) rescales every component without recompiling:
+///
+/// - `--size-component--sm` / `--size-component--md` / `--size-component--lg`
+/// - `--size-font--sm` / `--size-font--md` / `--size-font--lg`
+///
+/// These must be defined on `:root` (or an ancestor) — the mixin does not
+/// provide fallbacks, so a missing token leaves the property invalid and the
+/// component falls back to its default size.
+///
+/// ## Usage contract
+///
+/// The names `small` / `medium` / `large` are the app-wide convention and must
+/// match the `ComponentSize` TypeScript type. Adding a size means updating
+/// both this mixin and that type; a size present in one and not the other will
+/// silently render without any of the rules below.
+///
+/// @example
+/// ```scss
+/// .ave-button {
+///     @include component-size;
+/// }
+/// // Generated:
+/// // .ave-button__size--small  { height: var(--size-component--sm); min-width: var(--size-component--sm); font-size: var(--size-font--sm); }
+/// // .ave-button__size--medium { … }
+/// // .ave-button__size--large  { … }
+/// ```
+///
+/// @see ComponentSize
 @mixin component-size {
     &__size {
         &--small {

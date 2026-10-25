@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
  * forwarded to the underlying element. The three component-specific props
  * below are consumed by the component and **not** forwarded to the DOM.
  */
-type AveTextProps = {
+export type AveTextProps = {
     /**
      * The text to render — either an i18next translation key or a literal
      * string, depending on {@link noTranslate}.
