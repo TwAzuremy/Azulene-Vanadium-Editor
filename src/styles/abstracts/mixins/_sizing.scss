@@ -17,7 +17,9 @@
 
 @mixin square-size($size) {
     width: $size;
+    min-width: $size;
     height: $size;
+    min-height: $size;
 }
 
 @mixin component-size {
