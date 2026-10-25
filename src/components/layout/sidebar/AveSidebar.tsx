@@ -5,7 +5,7 @@ import React, { useEffect, useRef } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIconToggleButton from "@ui/button/AveIconToggleButton.tsx";
-import { selectConfig, useConfigStore } from "@/stores/config.ts";
+import { useConfigStore } from "@/stores/config.ts";
 import { log } from "@/log/log.ts";
 import { getRootVar } from "@features/element/cssUtils.ts";
 import { stringToMilliseconds } from "@features/convert/stringTo.ts";
@@ -93,7 +93,7 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
 }
 
 function AveSidebar() {
-    const cfg = useConfigStore(selectConfig);
+    const cfg = useConfigStore(s => s.config?.is_dark);
     const [ version, setVersion ] = React.useState<string>("");
     // Ref to the toggle button — used as the animation origin. Explicitly
     // typed so `switchTheme` receives an `HTMLElement | null` rather than
@@ -102,7 +102,7 @@ function AveSidebar() {
     const themeButtonRef = useRef<HTMLLabelElement>(null);
     // Fallback to `false` (light) when the config is not loaded yet, so the
     // toggle renders in a defined state instead of flickering on load.
-    const isDark = cfg?.is_dark ?? false;
+    const isDark = cfg ?? false;
 
     /**
      * Persists `dark` to the store, then plays the reveal animation.
