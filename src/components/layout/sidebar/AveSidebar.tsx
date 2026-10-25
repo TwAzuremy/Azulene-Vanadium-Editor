@@ -62,14 +62,14 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
          * │      │                         │
          * └──────⨀─────────────────────────⨀ B
          * ```
+         *
+         * Farthest corner from the center: max horizontal / vertical
+         * distance on each axis, then Pythagoras. Ensures the circle
+         * covers the whole viewport at the end.
          */
-
-            // Farthest corner from the center: max horizontal / vertical
-            // distance on each axis, then Pythagoras. Ensures the circle
-            // covers the whole viewport at the end.
         const radius = Math.sqrt(
-                Math.max(x, window.innerWidth - x) ** 2 + Math.max(y, window.innerHeight - y) ** 2
-            );
+            Math.max(x, window.innerWidth - x) ** 2 + Math.max(y, window.innerHeight - y) ** 2
+        );
 
         // Animate the *new* snapshot's clip-path from nothing to the full
         // circle, producing the expanding reveal.
