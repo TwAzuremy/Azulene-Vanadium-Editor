@@ -5,6 +5,7 @@ import AveIcon from "@ui/icon/AveIcon.tsx";
 import React, { useEffect } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import AveButton from "@ui/button/AveButton.tsx";
+import AveIconToggleButton from "@ui/button/AveIconToggleButton.tsx";
 
 const LOGO = `${ import.meta.env.BASE_URL }azulene.svg`;
 
@@ -30,6 +31,11 @@ function AveSidebar() {
                 <AveIcon className={ "version-icon" } name={ "version" } size={ "small" }/>
                 <span className={ "ave-version" }>{ version }</span>
                 <div className={ "__flex--blank" }></div>
+                <AveIconToggleButton
+                    size={ "small" }
+                    icon={ <AveIcon name={ "moon" } size={ "small" }/> }
+                    activeIcon={ <AveIcon name={ "sun" } size={ "small" }/> }
+                />
                 <AveButton
                     className={ "ave-button__settings" }
                     icon={ <AveIcon name={ "settings" } size={ "small" }/> }

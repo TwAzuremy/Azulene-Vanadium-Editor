@@ -61,5 +61,13 @@
             font-size: var(--size-font--md);
             height: 1rem;
         }
+
+        .ave-icon-toggle-button {
+            margin-right: var(--padding-2);
+
+            .ave-icon {
+                min-height: var(--size-svg--sm);
+            }
+        }
     }
 }
