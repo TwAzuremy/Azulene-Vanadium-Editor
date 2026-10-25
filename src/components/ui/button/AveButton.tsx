@@ -1,6 +1,6 @@
 import "./ave-button.scss";
 import React, { ForwardedRef, forwardRef } from "react";
-import { ComponentSize } from "@/types/components/component.type";
+import { ComponentSize } from "@type/components/component.type";
 import { combinedClassName } from "@features/element/idProcessing.ts";
 
 /**
@@ -12,7 +12,7 @@ import { combinedClassName } from "@features/element/idProcessing.ts";
  * member here and a matching rule there; exporting the type without the CSS
  * would let consumers reference a variant that renders unstyled.
  */
-type AveButtonVariant = 'primary' | 'transparent';
+export type AveButtonVariant = 'primary' | 'transparent';
 
 /**
  * Props accepted by {@link AveButton}.

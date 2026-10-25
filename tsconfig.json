@@ -46,7 +46,7 @@
             "@icons/*": [
                 "./src/assets/icons/*"
             ],
-            "@types/*": [
+            "@type/*": [
                 "./src/types/*"
             ]
         }

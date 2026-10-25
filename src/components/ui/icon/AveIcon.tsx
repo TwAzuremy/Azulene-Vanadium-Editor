@@ -1,5 +1,5 @@
 import {combinedClassName} from "@/features/element/idProcessing";
-import {ComponentSize} from "@/types/components/component.type";
+import {ComponentSize} from "@type/components/component.type";
 import React, {ForwardedRef, forwardRef, lazy, memo, Suspense, SVGProps, useCallback, useMemo, useRef} from "react";
 
 import "./AveIcon.scss";
