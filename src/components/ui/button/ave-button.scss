@@ -2,7 +2,7 @@
 
 .ave-button {
     --button-radius: 12px;
-    --button-padding: 8px;
+    --button-padding: var(--padding-2);
     --button-bg-primary: var(--theme-bg-special);
     --button-hover-color: var(--theme-color-primary);
     --button-el-spacing: 8px;
