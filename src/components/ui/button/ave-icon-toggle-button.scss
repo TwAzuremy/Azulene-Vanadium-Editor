@@ -1,0 +1,56 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-icon-toggle-button {
+    --button-radius: 12px;
+    --button-bg-primary: var(--theme-bg-special);
+    --button-hover-color: var(--theme-color-primary);
+    --button-el-spacing: var(--padding-2);
+
+    padding: var(--padding-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--padding-2);
+
+    border-radius: var(--button-radius);
+    cursor: pointer;
+    overflow-y: hidden;
+
+    @include mx.component-size();
+
+    > .ave-icon {
+        color: var(--theme-color-text-secondary);
+        transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+    }
+
+    input[type=checkbox] {
+        display: none;
+
+        & ~ .ave-icon {
+            transform: translateY(0px);
+            transition: color var(--duration-micro-interaction) var(--cb-theme-switch),
+            transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
+        }
+
+        &:checked ~ .ave-icon {
+            transform: translateY(calc(-100% - var(--padding-2)));
+        }
+    }
+
+    &__variant {
+        &--primary {
+            background-color: var(--button-bg-primary);
+
+            &[disabled] {
+                background-color: var(--theme-bg-special);
+            }
+        }
+
+        &--transparent {
+            background-color: transparent;
+        }
+    }
+
+    &:hover > .ave-icon {
+        color: var(--button-hover-color);
+    }
+}
