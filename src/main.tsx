@@ -8,6 +8,13 @@ import {useConfigStore} from "@/stores/config.ts";
 import {log} from "@/log/log.ts";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
+import { scan } from "react-scan";
+
+scan({
+    enabled: true,
+    log: false,
+    showToolbar: true
+});
 
 (async () => {
     // Fire-and-forget on purpose — see "Ordering & concurrency" above. The
