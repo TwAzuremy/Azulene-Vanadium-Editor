@@ -64,7 +64,7 @@ function WindowControl() {
     // UI below is conditional on this: the icon and its title depend on a
     // value that is not yet available.
     const cfg = useConfigStore(s => s.config?.is_maximized);
-    const loaded = cfg !== null;
+    const loaded = cfg !== null && cfg !== void 0;
     const isMaximized = cfg ?? false;
 
     // Both icons are always rendered, layered in the DOM; GSAP crossfades

@@ -71,6 +71,12 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
             Math.max(x, window.innerWidth - x) ** 2 + Math.max(y, window.innerHeight - y) ** 2
         );
 
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius <= 0) {
+            log.warn("Invalid geometry, skip animation");
+
+            return;
+        }
+
         // Animate the *new* snapshot's clip-path from nothing to the full
         // circle, producing the expanding reveal.
         document.documentElement.animate(
@@ -89,7 +95,7 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
                 pseudoElement: "::view-transition-new(root)"
             }
         );
-    });
+    }).catch(log.error);
 }
 
 function AveSidebar() {
@@ -154,7 +160,7 @@ function AveSidebar() {
     // add another re-run path.
     const didInitTheme = useRef(false);
     useEffect(() => {
-        if (!cfg || didInitTheme.current) return;
+        if ((cfg === null || cfg === void 0) || didInitTheme.current) return;
         didInitTheme.current = true;
 
         document.documentElement.dataset.theme = isDark ? "dark" : "light";
@@ -163,33 +169,33 @@ function AveSidebar() {
     return (
         <aside className={ "ave-sidebar" }>
             <header className={ "ave-title" }>
-                <img className={ "ave-title__logo" } src={ LOGO } alt="LOGO" draggable={ false }/>
+                <img className={ "ave-title__logo" } src={ LOGO } alt="LOGO" draggable={ false } />
                 <h2 className={ "ave-title__text" }>
-                    <AveText tKey={ "app.name" } canSelect={ false }/>
+                    <AveText tKey={ "app.name" } canSelect={ false } />
                 </h2>
             </header>
             <div className={ "__flex--blank" }>
                 {/* TODO: File Explorer */ }
             </div>
-            <AveDivider/>
+            <AveDivider />
             <footer className={ "ave-sidebar__footer" }>
-                <AveIcon className={ "version-icon" } name={ "version" } size={ "small" }/>
-                <AveText className={ "ave-version" } tKey={ version } noTranslate={ true }/>
+                <AveIcon className={ "version-icon" } name={ "version" } size={ "small" } />
+                <AveText className={ "ave-version" } tKey={ version } noTranslate={ true } />
                 <div className={ "__flex--blank" }></div>
-                <AveTooltip tip={ <AveText tKey={ isDark ? "app.switch-theme.2light" : "app.switch-theme.2dark" }/> }>
+                <AveTooltip tip={ <AveText tKey={ isDark ? "app.switch-theme.2light" : "app.switch-theme.2dark" } /> }>
                     <AveIconToggleButton
                         size={ "small" }
-                        icon={ <AveIcon name={ "moon" } size={ "small" }/> }
-                        activeIcon={ <AveIcon name={ "sun" } size={ "small" }/> }
+                        icon={ <AveIcon name={ "moon" } size={ "small" } /> }
+                        activeIcon={ <AveIcon name={ "sun" } size={ "small" } /> }
                         isActive={ isDark }
                         onChecked={ syncTheme }
                         ref={ themeButtonRef }
                     />
                 </AveTooltip>
-                <AveTooltip tip={ <AveText tKey={ "app.settings" }/> }>
+                <AveTooltip tip={ <AveText tKey={ "app.settings" } /> }>
                     <AveButton
                         className={ "ave-button__settings" }
-                        icon={ <AveIcon name={ "settings" } size={ "small" }/> }
+                        icon={ <AveIcon name={ "settings" } size={ "small" } /> }
                         variant={ "primary" }
                         size={ "small" }
                     />
