@@ -52,7 +52,7 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
 
         /**
          * Calculate the radius of the circle (AB) for the transition animation.
-         *
+         * ```
          * ┌────────────────────────────────┐
          * │      A                         │
          * │      ⨀─────────────────────────⨀
@@ -61,6 +61,7 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
          * │      │                         │
          * │      │                         │
          * └──────⨀─────────────────────────⨀ B
+         * ```
          */
 
             // Farthest corner from the center: max horizontal / vertical
