@@ -71,12 +71,6 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
             Math.max(x, window.innerWidth - x) ** 2 + Math.max(y, window.innerHeight - y) ** 2
         );
 
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius <= 0) {
-            log.warn("Invalid geometry, skip animation");
-
-            return;
-        }
-
         // Animate the *new* snapshot's clip-path from nothing to the full
         // circle, producing the expanding reveal.
         document.documentElement.animate(
@@ -95,9 +89,6 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
                 pseudoElement: "::view-transition-new(root)"
             }
         );
-    }).catch((e) => {
-        log.error("view-transition ready rejected:");
-        log.error(e);
     });
 }
 
@@ -114,50 +105,12 @@ function AveSidebar() {
     const isDark = cfg ?? false;
 
     /**
-     * One-shot latch for the initial theme application.
-     *
-     * `false` until either (a) the initialization effect applies the persisted
-     * theme for the first time, or (b) the user toggles the theme. Once
-     * `true`, the initialization effect never runs again — the document
-     * theme is owned by {@link syncTheme} from that point on.
-     *
-     * Set in **two** places on purpose:
-     *
-     * 1. **Initialization effect** — after applying the persisted `is_dark`
-     *    on first load, so later `is_dark` changes (e.g. user toggles) do not
-     *    re-run the initialization and clobber the toggle's animation.
-     * 2. **`syncTheme`** — *before* to write is dispatched, so the
-     *    initialization effect cannot fire between the user's click and the
-     *    store update landing. Without this, a user who toggles the theme
-     *    while the config is still loading would trigger the effect on the
-     *    following render: it would see the just-updated `is_dark`, apply the
-     *    theme instantly, and then the animation would try to animate from an
-     *    already-applied state. Latching in `syncTheme` makes the user's
-     *    explicit choice win over the effect, regardless of timing.
-     */
-    const didInitTheme = useRef(false);
-
-    /**
      * Persists `dark` to the store, then plays the reveal animation.
      *
      * To write is awaited: only on success does the animation run, so a
      * failed persist leaves both the document theme and the visual state
      * unchanged. Errors are logged (not surfaced) — a failed theme write is a
      * degraded experience, not an operation the user can meaningfully retry.
-     *
-     * ## Order of operations
-     *
-     * 1. **Latch {@link didInitTheme} first.** This happens *before* to
-     *    write, deliberately: the moment the user has made an explicit choice,
-     *    the initialization effect should be disarmed, even if to write is
-     *    still in flight. See {@link didInitTheme} for the race this avoids.
-     * 2. Dispatch to write to the store (`update`). The backend persists the
-     *    value; the store updates only on success.
-     * 3. On success, run {@link switchTheme} from the toggle button. The
-     *    animation is sequenced *after* the write so the DOM is still on the
-     *    old theme when `startViewTransition` snapshots it — animating before
-     *    to write would capture the new theme as the "before" state and the
-     *    reveal would be invisible.
      *
      * Uses `getState()` rather than the render-scope store hook because this
      * is called from an event handler; subscribing here would cause an
@@ -167,10 +120,6 @@ function AveSidebar() {
      */
     function syncTheme(dark: boolean): void {
         const store = useConfigStore.getState();
-        // Disarm the initialization effect before dispatching to write — the
-        // user's explicit choice supersedes the effect, even while to write
-        // is in flight. See `didInitTheme` for the full rationale.
-        didInitTheme.current = true;
 
         store.update({ is_dark: dark })
             // Only animate after the value is persisted — see the
@@ -190,8 +139,21 @@ function AveSidebar() {
         getVersion().then(setVersion);
     }, []);
 
+    // Apply the persisted theme on first successful config load.
+    //
+    // Guarded by a ref, not by the `cfg` dependency alone: `cfg` is a new
+    // object on every store update, so an unguarded effect would re-apply the
+    // theme whenever any *other* config field changed — clobbering the
+    // document theme if the user had toggled it in the same render cycle.
+    // One-shot semantics are intentional: after the initial application, the
+    // document theme is owned by `syncTheme`.
+    //
+    // Depends only on `cfg` (the loaded/unloaded signal). `isDark` is read
+    // inside but not listed: at the moment the guard passes, `isDark` has just
+    // been derived from this same `cfg`, so listing it would be redundant and
+    // add another re-run path.
+    const didInitTheme = useRef(false);
     useEffect(() => {
-        // Skip until the config has loaded, and only ever run once.
         if (!cfg || didInitTheme.current) return;
         didInitTheme.current = true;
 
@@ -201,33 +163,33 @@ function AveSidebar() {
     return (
         <aside className={ "ave-sidebar" }>
             <header className={ "ave-title" }>
-                <img className={ "ave-title__logo" } src={ LOGO } alt="LOGO" draggable={ false } />
+                <img className={ "ave-title__logo" } src={ LOGO } alt="LOGO" draggable={ false }/>
                 <h2 className={ "ave-title__text" }>
-                    <AveText tKey={ "app.name" } canSelect={ false } />
+                    <AveText tKey={ "app.name" } canSelect={ false }/>
                 </h2>
             </header>
             <div className={ "__flex--blank" }>
                 {/* TODO: File Explorer */ }
             </div>
-            <AveDivider />
+            <AveDivider/>
             <footer className={ "ave-sidebar__footer" }>
-                <AveIcon className={ "version-icon" } name={ "version" } size={ "small" } />
-                <AveText className={ "ave-version" } tKey={ version } noTranslate={ true } />
+                <AveIcon className={ "version-icon" } name={ "version" } size={ "small" }/>
+                <AveText className={ "ave-version" } tKey={ version } noTranslate={ true }/>
                 <div className={ "__flex--blank" }></div>
-                <AveTooltip tip={ <AveText tKey={ isDark ? "app.switch-theme.2light" : "app.switch-theme.2dark" } /> }>
+                <AveTooltip tip={ <AveText tKey={ isDark ? "app.switch-theme.2light" : "app.switch-theme.2dark" }/> }>
                     <AveIconToggleButton
                         size={ "small" }
-                        icon={ <AveIcon name={ "moon" } size={ "small" } /> }
-                        activeIcon={ <AveIcon name={ "sun" } size={ "small" } /> }
+                        icon={ <AveIcon name={ "moon" } size={ "small" }/> }
+                        activeIcon={ <AveIcon name={ "sun" } size={ "small" }/> }
                         isActive={ isDark }
                         onChecked={ syncTheme }
                         ref={ themeButtonRef }
                     />
                 </AveTooltip>
-                <AveTooltip tip={ <AveText tKey={ "app.settings" } /> }>
+                <AveTooltip tip={ <AveText tKey={ "app.settings" }/> }>
                     <AveButton
                         className={ "ave-button__settings" }
-                        icon={ <AveIcon name={ "settings" } size={ "small" } /> }
+                        icon={ <AveIcon name={ "settings" } size={ "small" }/> }
                         variant={ "primary" }
                         size={ "small" }
                     />
