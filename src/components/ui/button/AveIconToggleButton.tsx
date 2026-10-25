@@ -45,7 +45,7 @@ type AveIconToggleButtonProps = {
      * Acts as **both** the initial value and a controlled override:
      * - passed once at mount → the component manages its own state afterward
      *   (uncontrolled usage),
-     * - kept in sync by the parent via {@link onToggle} → every prop change is
+     * - kept in sync by the parent via {@link onChecked} → every prop change is
      *   mirrored into the component (controlled usage).
      *
      * See the "Controlled vs. uncontrolled" section of the component docs for
@@ -63,7 +63,7 @@ type AveIconToggleButtonProps = {
      *
      * @param checked - The new checked state requested by the user.
      */
-    onToggle?: (checked: boolean) => void;
+    onChecked?: (checked: boolean) => void;
     ref?: ForwardedRef<HTMLLabelElement>;
 } & React.HTMLAttributes<HTMLLabelElement>;
 
@@ -105,13 +105,13 @@ type AveIconToggleButtonProps = {
  *
  * The internal state starts from {@link AveIconToggleButtonProps.isActive}
  * and is re-synced whenever that prop changes (via the `useEffect` below).
- * {@link AveIconToggleButtonProps.onToggle} is called on every user flip,
+ * {@link AveIconToggleButtonProps.onChecked} is called on every user flip,
  * **before** the internal state is updated. This supports two usage patterns:
  *
- * - **Uncontrolled** — pass `isActive` once as a default and omit `onToggle`.
+ * - **Uncontrolled** — pass `isActive` once as a default and omit `onChecked`.
  *   The component manages itself; the parent does not need to track the
  *   state.
- * - **Controlled** — pass `isActive` and update it in `onToggle`. The prop
+ * - **Controlled** — pass `isActive` and update it in `onChecked`. The prop
  *   change flows back in via the effect, so the component mirrors the
  *   parent's state on every render.
  *
@@ -150,7 +150,7 @@ type AveIconToggleButtonProps = {
  * pattern: the component cannot distinguish "parent accepted, prop will
  * update next render" from "parent rejected, prop will not update". If you
  * need strict controlled semantics (parent always wins), pass `isActive` and
- * do **not** rely on the internal state — or make `onToggle` throw / ignore
+ * do **not** rely on the internal state — or make `onChecked` throw / ignore
  * to communicate rejection and add an explicit reset mechanism. In practice
  * this pattern is fine for optimistic toggles and is what most UI kits use;
  * just do not assume the prop is authoritative on every render.
@@ -175,7 +175,7 @@ type AveIconToggleButtonProps = {
  *     icon={<AveIcon name="moon" />}
  *     activeIcon={<AveIcon name="sun" />}
  *     isActive={isDark}
- *     onToggle={setTheme}
+ *     onChecked={setTheme}
  * />
  * ```
  */
@@ -188,7 +188,7 @@ const AveIconToggleButton =
             activeIcon,
             isActive = false,
             disabled = false,
-            onToggle,
+            onChecked,
             className,
             ...props
         }, ref
@@ -198,7 +198,7 @@ const AveIconToggleButton =
         function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
             const checked = e.currentTarget.checked;
 
-            onToggle?.(checked);
+            onChecked?.(checked);
             setIsChecked(checked);
         }
 
