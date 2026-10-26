@@ -26,6 +26,8 @@
         background: var(--theme-bg-component);
         opacity: 0;
 
+        translate: var(--tooltip-shift-x, 0) 0;
+
         user-select: none;
         pointer-events: none;
 
