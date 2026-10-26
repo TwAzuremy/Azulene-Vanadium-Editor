@@ -61,6 +61,7 @@ function AveFooter() {
             <AveTooltip tip={ <AveText tKey={ "app.collapse.sidebar" } /> }>
                 <AveButton
                     className={ "collapse-button" }
+                    clickAnimate={ "off" }
                     icon={ <AveIcon name={ "collapse" } size={ "small" } /> }
                     size={ "small" }
                     onClick={ toggleCollapse }

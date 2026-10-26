@@ -10,6 +10,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--padding-2);
+    transition: transform var(--duration-micro-interaction) var(--cb-status-indicator);
 
     border-radius: var(--button-radius);
     cursor: pointer;
@@ -52,5 +53,13 @@
 
     &:hover > .ave-icon {
         color: var(--button-hover-color);
+    }
+
+    &[data-animate=on]:hover {
+        transform: scale(1.05);
+    }
+
+    &[data-animate=on]:active {
+        transform: scale(0.95);
     }
 }

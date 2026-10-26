@@ -16,6 +16,7 @@
 
     border-radius: var(--button-radius);
     padding: var(--button-padding);
+    transition: transform var(--duration-micro-interaction) var(--cb-status-indicator);
 
     cursor: pointer;
 
@@ -57,5 +58,13 @@
     &[disabled] .ave-text,
     &[disabled] .ave-icon {
         color: var(--theme-color-text-placeholder);
+    }
+
+    &[data-animate=on]:hover {
+        transform: scale(1.05);
+    }
+
+    &[data-animate=on]:active {
+        transform: scale(0.95);
     }
 }

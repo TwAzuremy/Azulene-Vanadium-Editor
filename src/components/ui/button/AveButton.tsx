@@ -6,23 +6,26 @@ import { combinedClassName } from "@features/element/idProcessing.ts";
 /**
  * Visual style variants supported by {@link AveButton}.
  *
- * Kept local to this module (not exported) because they only describe what
- * the SCSS under `ave-button.scss` understands — `ave-button__variant--<v>`
- * is the class the stylesheet targets. Adding a variant requires both a new
- * member here and a matching rule there; exporting the type without the CSS
- * would let consumers reference a variant that renders unstyled.
+ * Maps to the CSS modifier `ave-button__variant--<variant>` in
+ * `ave-button.scss`. **Exported** so other button-shaped components can reuse
+ * the same variant set — e.g. `AveIconToggleButton` imports it to keep its
+ * styling aligned with `AveButton` next to it. Adding a variant therefore
+ * requires both a new member here and a matching rule in every stylesheet that
+ * consumes the type; a variant present in the type but absent from a
+ * stylesheet will render unstyled in that component.
  */
 export type AveButtonVariant = 'primary' | 'transparent';
 
 /**
  * Props accepted by {@link AveButton}.
  *
- * Extends {@link React.HTMLAttributes} so every native `<button>` attribute
- * (`type`, `aria-*`, `data-*`, `onMouseEnter`, …) is passed through to the
- * underlying element. Explicit props below take precedence over the spread
- * (`...props` is applied last, so native attrs *can* still override — see the
- * render body), and the component-specific props (`size`, `variant`, …) are
- * not forwarded to the DOM at all.
+ * Extends {@link React.HTMLAttributes} for `<button>`, so native attributes
+ * (`type`, `disabled`, `aria-*`, `data-*`, `onMouseEnter`, …) are accepted and
+ * forwarded to the underlying element. Only the props destructured in the
+ * component body (`size`, `variant`, `icon`, `iconPosition`, `text`,
+ * `clickAnimate`, `className`, `onClick`) are intercepted; everything else —
+ * including `disabled` — flows through the trailing `...props` spread and
+ * reaches the native `<button>` untouched.
  */
 type AveButtonProps = {
     /**
@@ -74,14 +77,43 @@ type AveButtonProps = {
     text?: React.ReactElement;
 
     /**
-     * Disables the button.
+     * Whether to enable the button's click animation.
      *
-     * Passed to the native `<button disabled>` attribute, so the browser
-     * handles the disabled cursor, focus exclusion, and click suppression —
-     * the component does not need to intercept clicks. Combined with the
-     * CSS `:disabled` rule in `ave-button.scss`.
+     * Rendered as the `data-animate` attribute on the `<button>`
+     * (`data-animate="on"` / `data-animate="off"`), so the actual animation
+     * — what it looks like and how long it lasts — is entirely defined in
+     * `ave-button.scss`. This component only sets the flag; it contains no
+     * animation code of its own.
+     *
+     * Defaults to `'on'`, so every button animates unless explicitly opted
+     * out. Turn it off for buttons where motion would be distracting or
+     * where the surrounding layout already provides feedback — e.g. buttons
+     * inside a rapid-fire toolbar, or a button whose own visual state changes
+     * on click (a toggle, a menu trigger).
+     *
+     * ## Why `'on' | 'off'` instead of `boolean`
+     *
+     * A `boolean` prop would render as `data-animate={true}` →
+     * `data-animate="true"` in the DOM — a **truthy string** under CSS
+     * attribute selectors. Rules written as `[data-animate]` (presence) or
+     * `[data-animate="true"]` would then both match, and the "off" case
+     * (`data-animate="false"`, also truthy) would silently animate. Using
+     * explicit `'on'` / `'off'` strings makes the DOM value self-describing
+     * and lets the SCSS match exactly one literal per state. It also leaves
+     * room to add named animation variants later (`'pulse'`, `'scale'`, …)
+     * without a breaking type change.
+     *
+     * ## Interaction with `disabled`
+     *
+     * This prop only sets the flag. Whether a **disabled** button still
+     * animates is decided by the stylesheet — typically it will not, if the
+     * animation keys off `:active` (disabled buttons never enter the `:active`
+     * state). The component does not force `clickAnimate="off"` when
+     * `disabled` is set; if you rely on that combination, verify the SCSS.
+     *
+     * @default 'on'
      */
-    disabled?: boolean;
+    clickAnimate?: 'on' | 'off';
 
     /**
      * Ref forwarded to the underlying `<button>` element.
@@ -100,7 +132,8 @@ type AveButtonProps = {
 } & React.HTMLAttributes<HTMLButtonElement>;
 
 /**
- * Themed button with optional icon, text, and icon/text arrangement.
+ * Themed button with optional icon, text, icon/text arrangement, and a CSS
+ * click animation.
  *
  * ## Composition model
  *
@@ -114,6 +147,16 @@ type AveButtonProps = {
  * The consequence is that **`children` is ignored** — passing content as
  * `<AveButton>Save</AveButton>` renders an empty button. Use
  * `<AveButton text={<span>Save</span>} />` instead.
+ *
+ * ## Click animation
+ *
+ * {@link AveButtonProps.clickAnimate} is forwarded to the DOM as
+ * `data-animate="on" | "off"`, and the animation itself is implemented
+ * entirely in `ave-button.scss`. This component does not track clicks, run
+ * timers, or manage animation state — it only emits the flag. That keeps the
+ * button free of state, avoids re-renders on click, and lets the animation be
+ * restyled or disabled app-wide by editing one stylesheet rather than every
+ * call site.
  *
  * ## Ref forwarding
  *
@@ -137,42 +180,54 @@ type AveButtonProps = {
  *
  * ## Prop spread order
  *
- * `...props` is spread **last**, after `className`, `ref`, `onClick`, and
- * `disabled`. That means a caller can override `onClick` / `disabled` via the
- * spread if needed, but the values destructured explicitly (which already
- * come from the same object) win when both are present — because React uses
- * the last occurrence. In practice: destructured props win for the four
- * attributes listed above; everything else flows through untouched.
+ * The component destructures `className`, `onClick`, and the visual props,
+ * then spreads `...props` **last** onto the `<button>`. Attributes that were
+ * destructured are applied explicitly and are **not** present in the spread,
+ * so there is no double-application for them. Everything else — including
+ * `disabled`, `type`, `aria-*`, `data-*`, and native event handlers — reaches
+ * the `<button>` via the spread and behaves exactly as on a plain `<button>`.
+ *
+ * In particular, `disabled` is **not** a declared prop of this component; it
+ * is inherited from {@link React.HTMLAttributes} and forwarded through the
+ * spread, so the browser's native disabled semantics (focus exclusion, click
+ * suppression, `:disabled` styling) apply unchanged.
  *
  * @param props - See {@link AveButtonProps}.
  * @param ref - Forwarded ref to the underlying `<button>` element.
  *
  * @example
  * ```tsx
- * // Icon + label, default size and variant:
+ * // Icon + label, default size, variant, and click animation:
  * <AveButton icon={<AveIcon name="save" />} text={<span>Save</span>} />
  * ```
  *
  * @example
  * ```tsx
- * // Primary CTA with icon on the right:
+ * // Primary CTA with icon on the right, click animation disabled:
  * <AveButton
  *     variant="primary"
  *     size="large"
  *     iconPosition="right"
  *     icon={<AveIcon name="arrow-right" />}
  *     text={<span>Continue</span>}
+ *     clickAnimate="off"
  *     onClick={handleContinue}
  * />
  * ```
  *
  * @example
  * ```tsx
- * // Icon-only button with an accessible name via title / aria-label:
+ * // Icon-only button with an accessible name via aria-label:
  * <AveButton
  *     icon={<AveIcon name="close" />}
  *     aria-label="Close"
  * />
+ * ```
+ *
+ * @example
+ * ```tsx
+ * // Disabled state comes from the native attribute:
+ * <AveButton text={<span>Submit</span>} disabled />
  * ```
  */
 const AveButton: React.FC<AveButtonProps> = forwardRef<HTMLButtonElement, AveButtonProps>((
@@ -182,7 +237,7 @@ const AveButton: React.FC<AveButtonProps> = forwardRef<HTMLButtonElement, AveBut
         icon,
         iconPosition = 'left',
         text,
-        disabled,
+        clickAnimate = 'on',
         className,
         onClick,
         ...props
@@ -222,19 +277,14 @@ const AveButton: React.FC<AveButtonProps> = forwardRef<HTMLButtonElement, AveBut
 
     return (
         <button
-            // `combinedClassName` tolerates `undefined` in any position, so
-            // the omitted `className` case produces just the two base classes.
             className={ combinedClassName(
                 "ave-button",
                 `ave-button__size--${ size }`,
                 `ave-button__variant--${ variant }`,
                 className) }
+            data-animate={ clickAnimate }
             ref={ ref }
             onClick={ onClick }
-            disabled={ disabled }
-            // Native attributes (`type`, `aria-*`, `data-*`, …) pass through.
-            // Applied last, so a caller can override any of the explicit
-            // props above by setting the same key on `props`.
             { ...props }
         >
             { render() }

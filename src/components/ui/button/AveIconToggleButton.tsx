@@ -21,8 +21,25 @@ import { combinedClassName } from "@features/element/idProcessing.ts";
  * id to associate.
  */
 type AveIconToggleButtonProps = {
+    /**
+     * Size of the button (icon scale, padding, hit area).
+     *
+     * Maps to `ave-icon-toggle-button__size--<size>`. Defaults to
+     * `"medium"`; see {@link ComponentSize} for the allowed values.
+     */
     size?: ComponentSize;
+
+    /**
+     * Visual variant, shared with {@link AveButton} so a toggle placed next to
+     * a regular button matches it visually.
+     *
+     * Maps to `ave-icon-toggle-button__variant--<variant>`. Defaults to
+     * `"primary"` — unlike `AveButton`, whose default is `"transparent"` —
+     * because an icon toggle is typically the *active* control in its group,
+     * so the emphasised style is the sensible default here.
+     */
     variant?: AveButtonVariant;
+
     /**
      * Icon shown when the toggle is **off** (unchecked).
      *
@@ -31,6 +48,7 @@ type AveIconToggleButtonProps = {
      * component docs). The caller never has to swap icons manually.
      */
     icon: React.ReactElement;
+
     /**
      * Icon shown when the toggle is **on** (checked).
      *
@@ -39,6 +57,7 @@ type AveIconToggleButtonProps = {
      * color alone.
      */
     activeIcon: React.ReactElement;
+
     /**
      * Requested checked state.
      *
@@ -52,7 +71,57 @@ type AveIconToggleButtonProps = {
      * the exact semantics and the caveat about rejected toggles.
      */
     isActive?: boolean;
+
+    /**
+     * Disables the toggle.
+     *
+     * Applied to the nested `<input type="checkbox">` only. The `<label>`
+     * itself is not marked `disabled` (labels have no such attribute); the
+     * disabled *appearance* is driven by CSS selectors that key off the
+     * nested input's `:disabled` state. Clicks on the label stop propagating
+     * to the input, so the toggle cannot be flipped while disabled.
+     */
     disabled?: boolean;
+
+    /**
+     * Whether to enable the toggle's click animation.
+     *
+     * Rendered as `data-animate="on" | "off"` on the outer `<label>` — **not**
+     * on the inner `<input>`. The animation itself (what it looks like, how
+     * long it lasts, which pseudo-class triggers it) is defined entirely in
+     * `ave-icon-toggle-button.scss`; this component only sets the flag and
+     * contains no animation code.
+     *
+     * Defaults to `'on'`, matching {@link AveButton}. Turn it off where motion
+     * would be distracting or where the icon swap already provides feedback
+     * — e.g. a toggle that changes its glyph on click already signals the
+     * change visually.
+     *
+     * ## Why `'on' | 'off'` instead of `boolean`
+     *
+     * A `boolean` would render as `data-animate="true"` / `data-animate="false"`
+     * — both **truthy strings** under CSS attribute selectors. Rules written
+     * as `[data-animate]` (presence) or `[data-animate="true"]` would match
+     * both states, and the "off" case would silently animate. Explicit
+     * `'on'` / `'off'` literals let the SCSS match exactly one value per
+     * state, and leave room to add named variants (`'pulse'`, `'pop'`, …)
+     * later without a breaking type change.
+     *
+     * ## Interaction with `disabled`
+     *
+     * The flag is set on the `<label>`, but `disabled` lives on the inner
+     * `<input>`. That means CSS keying off the label's own `:active` will
+     * still match when the label is pressed while the checkbox is disabled —
+     * browsers do fire `:active` on a label even when its associated control
+     * is disabled. To suppress the animation in the disabled state, the SCSS
+     * must key off the input (`:has(input:disabled)` or a sibling
+     * combinator), not just `:active` on the label. Verify this when styling
+     * the disabled look.
+     *
+     * @default 'on'
+     */
+    clickAnimate?: 'on' | 'off';
+
     /**
      * Called when the user flips the toggle.
      *
@@ -64,11 +133,22 @@ type AveIconToggleButtonProps = {
      * @param checked - The new checked state requested by the user.
      */
     onChecked?: (checked: boolean) => void;
+
+    /**
+     * Ref forwarded to the `<label>` element (**not** the inner `<input>`).
+     *
+     * If a caller needs to focus or otherwise reach the underlying checkbox,
+     * use `labelRef.current.control` (the standard `HTMLLabelElement.control`
+     * accessor) rather than expecting this ref to expose the input directly.
+     * This is deliberate: the label is the visible, sized element the caller
+     * is most likely to need (measure, position, animate).
+     */
     ref?: ForwardedRef<HTMLLabelElement>;
 } & React.HTMLAttributes<HTMLLabelElement>;
 
 /**
- * Icon-only toggle button built from a `<label>` + hidden checkbox.
+ * Icon-only toggle button built from a `<label>` + hidden checkbox, with a
+ * CSS-driven click animation.
  *
  * ## Accessibility model
  *
@@ -101,6 +181,19 @@ type AveIconToggleButtonProps = {
  * expressions that render `null`), otherwise the CSS sibling selectors have
  * nothing to target. In practice, they are always `<AveIcon />` or similar.
  *
+ * ## Click animation
+ *
+ * {@link AveIconToggleButtonProps.clickAnimate} is forwarded to the outer
+ * `<label>` as `data-animate="on" | "off"`, and the animation itself is
+ * implemented entirely in `ave-icon-toggle-button.scss`. This component does
+ * not track clicks, run timers, or manage animation state — it only emits
+ * the flag, mirroring `AveButton`'s approach so both controls animate
+ * consistently.
+ *
+ * Note that `data-animate` lives on the **label**, while `disabled` lives on
+ * the **input**. See the `clickAnimate` prop docs for what that implies for
+ * suppressing the animation in the disabled state.
+ *
  * ## Controlled vs. uncontrolled
  *
  * The internal state starts from {@link AveIconToggleButtonProps.isActive}
@@ -123,7 +216,7 @@ type AveIconToggleButtonProps = {
  * `memo` must wrap `forwardRef` (not the other way around): `forwardRef`
  * returns a component that already accepts a ref, and `memo` needs to sit on
  * the *outside* to short-circuit renders based on props. Inverting them would
- * drop the ref on the floor. `AveIconToggleButton` is memorized because it is
+ * drop the ref on the floor. `AveIconToggleButton` is memoized because it is
  * typically used in icon toolbars / rows, where sibling re-renders are
  * frequent and each toggle's props are stable — the shallow comparison pays
  * for itself.
@@ -164,18 +257,31 @@ type AveIconToggleButtonProps = {
  * @example
  * ```tsx
  * // Uncontrolled: toggle manages its own state.
- * <AveIconToggleButton icon={<AveIcon name="moon" />} activeIcon={<AveIcon name="sun" />} />
+ * <AveIconToggleButton
+ *     icon={<AveIcon name="moon" />}
+ *     activeIcon={<AveIcon name="sun" />}
+ * />
  * ```
  *
  * @example
  * ```tsx
  * // Controlled: parent tracks the state.
- * const [theme, setTheme] = useState(false);
+ * const [isDark, setDark] = useState(false);
  * <AveIconToggleButton
  *     icon={<AveIcon name="moon" />}
  *     activeIcon={<AveIcon name="sun" />}
  *     isActive={isDark}
- *     onChecked={setTheme}
+ *     onChecked={setDark}
+ * />
+ * ```
+ *
+ * @example
+ * ```tsx
+ * // Click animation disabled — the icon swap alone signals the change.
+ * <AveIconToggleButton
+ *     icon={<AveIcon name="pin-outline" />}
+ *     activeIcon={<AveIcon name="pin-filled" />}
+ *     clickAnimate="off"
  * />
  * ```
  */
@@ -188,20 +294,33 @@ const AveIconToggleButton =
             activeIcon,
             isActive = false,
             disabled = false,
+            clickAnimate = "on",
             onChecked,
             className,
             ...props
         }, ref
     ) => {
+        // Internal mirror of the checked state. Initialised from the prop so
+        // uncontrolled usage works; kept in sync with the prop via the effect
+        // below for controlled usage. See the "Controlled vs. uncontrolled"
+        // section in the component docs.
         const [ isChecked, setIsChecked ] = useState(isActive);
 
         function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
             const checked = e.currentTarget.checked;
 
+            // Notify the parent first, so a controlling parent sees the
+            // intended value before we commit it locally. Then update local
+            // state: this is what makes uncontrolled usage work (no prop
+            // change ever arrives, but the toggle still flips).
             onChecked?.(checked);
             setIsChecked(checked);
         }
 
+        // Prop → state sync for controlled usage. Runs on mount as well, so
+        // an initial `isActive` of `true` lands correctly; and it also covers
+        // the "prop updated externally" case (e.g. a parent resetting the
+        // toggle).
         useEffect(() => {
             setIsChecked(isActive);
         }, [ isActive ]);
@@ -214,10 +333,11 @@ const AveIconToggleButton =
                     `ave-icon-toggle-button__variant--${ variant }`,
                     className
                 ) }
+                data-animate={ clickAnimate }
                 ref={ ref }
                 { ...props }
             >
-                <input type="checkbox" checked={ isChecked } onChange={ handleChange } disabled={ disabled }/>
+                <input type="checkbox" checked={ isChecked } onChange={ handleChange } disabled={ disabled } />
                 { icon }
                 { activeIcon }
             </label>

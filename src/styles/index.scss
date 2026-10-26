@@ -153,6 +153,7 @@ html {
     font-weight: var(--font-weight-regular);
     font-synthesis: none;
     text-rendering: optimizeLegibility;
+    overflow: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }

@@ -177,11 +177,11 @@ function WindowControl() {
     return (
         <div className="window-control">
             <AveButton
-                icon={ <AveIcon name="minimize"/> }
+                clickAnimate={ "off" }
+                icon={ <AveIcon name="minimize" /> }
                 title={ t("window-control.minimize") }
                 onClick={ minimize }
             />
-
             <AveButton
                 // Both icons are rendered always; the crossfade animation
                 // owns their visibility, not React. The `loaded ? ... : ...`
@@ -193,28 +193,29 @@ function WindowControl() {
                     // readers would otherwise announce both icons.
                     <span className="icon--stack" aria-hidden="true">
                         <span ref={ maxIconRef } className="icon-layer">
-                            <AveIcon name="maximize"/>
+                            <AveIcon name="maximize" />
                         </span>
                         <span ref={ unmaxIconRef } className="icon-layer">
-                            <AveIcon name="unmaximize"/>
+                            <AveIcon name="unmaximize" />
                         </span>
                     </span>
                 ) : (
                     // Placeholder during load: an empty stack at opacity 0
                     // reserves the button's layout so the title bar does not
                     // jump once the icon appears.
-                    <span className="icon--stack" style={ { opacity: 0 } }/>
+                    <span className="icon--stack" style={ { opacity: 0 } } />
                 ) }
+                clickAnimate={ "off" }
                 // Title is state-dependent: "Maximize" when the window is
                 // normal, "Restore" when it is maximized. Users get the
                 // tooltip that matches what the next click will do.
                 title={ t(isMaximized ? "window-control.unmaximize" : "window-control.maximize") }
                 onClick={ toggleMaximize }
             />
-
             <AveButton
-                className={"button--close"}
-                icon={ <AveIcon name="close"/> }
+                className={ "button--close" }
+                clickAnimate={ "off" }
+                icon={ <AveIcon name="close" /> }
                 title={ t("window-control.close") }
                 onClick={ close }
             />
