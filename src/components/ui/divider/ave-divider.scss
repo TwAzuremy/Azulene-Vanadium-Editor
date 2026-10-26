@@ -11,7 +11,6 @@
 
     &::after {
         content: "";
-        height: var(--divider-width);
     }
 
     &.ave-divider__contrast--default::after {
@@ -27,6 +26,7 @@
         flex-direction: row;
 
         &::after {
+            height: var(--divider-width);
             width: calc(100% - var(--divider-padding) * 2);
         }
     }
@@ -36,6 +36,7 @@
         flex-direction: column;
 
         &::after {
+            width: var(--divider-width);
             height: calc(100% - var(--divider-padding) * 2);
         }
     }
