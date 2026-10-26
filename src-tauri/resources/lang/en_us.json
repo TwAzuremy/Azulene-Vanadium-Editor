@@ -6,5 +6,6 @@
     "window-control.close": "close",
     "app.settings": "Settings",
     "app.switch-theme.2light": "To Light Mode",
-    "app.switch-theme.2dark": "To Dark Mode"
+    "app.switch-theme.2dark": "To Dark Mode",
+    "app.collapse.sidebar": "Collapse Sidebar"
 }

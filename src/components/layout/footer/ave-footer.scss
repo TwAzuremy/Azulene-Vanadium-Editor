@@ -1,3 +1,18 @@
 .ave-footer {
     grid-area: 3 / 2 / 4 / 3;
+
+    display: flex;
+    padding: 0 var(--padding-3) 0 var(--padding-2);
+
+    .collapse-button .ave-icon {
+        transform: rotate(0);
+        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator),
+        color var(--duration-micro-interaction) var(--cb-theme-switch);
+    }
+}
+
+html[data-collapse-sidebar=true] .ave-footer .collapse-button {
+    .ave-icon {
+        transform: rotate(180deg);
+    }
 }

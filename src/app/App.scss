@@ -3,7 +3,13 @@
     height: 100vh;
 
     display: grid;
-    grid-template-columns: var(--layout-sidebar) auto;
+    grid-template-columns: var(--layout-sidebar) 1fr;
     grid-template-rows: var(--layout-top-bar) auto var(--layout-footer);
     grid-gap: 0;
+
+    transition: grid-template-columns var(--duration-long-interaction) var(--cb-ease-spring-soft);
+}
+
+html[data-collapse-sidebar=true] .app {
+    grid-template-columns: 0 1fr;
 }

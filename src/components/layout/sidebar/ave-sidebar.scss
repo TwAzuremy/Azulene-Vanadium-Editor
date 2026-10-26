@@ -5,11 +5,20 @@
 
     --sidebar-padding: var(--padding-3);
 
+    width: var(--layout-sidebar);
     display: flex;
     flex-direction: column;
     background: var(--theme-bg-component);
     border-radius: 0 24px 24px 0;
     box-shadow: 4px 0 8px 0 var(--theme-color-shadow);
+
+    transition: width var(--duration-long-interaction) var(--cb-ease-spring-soft);
+
+    > * {
+        width: var(--layout-sidebar);
+        transform: translateX(0);
+        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator) var(--duration-micro-interaction);
+    }
 
     .__flex--blank {
         flex: 1;
@@ -66,5 +75,15 @@
         .ave-icon-toggle-button {
             margin-right: var(--padding-2);
         }
+    }
+}
+
+html[data-collapse-sidebar=true] .ave-sidebar {
+    width: 0;
+
+    > * {
+        transform: translateX(calc(-1 * var(--layout-sidebar)));
+
+        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator);
     }
 }
