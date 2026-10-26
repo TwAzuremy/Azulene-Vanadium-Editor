@@ -1,5 +1,5 @@
 import i18n from 'i18next';
-import {code} from "../types/i18n/code.type.ts";
+import {code} from "@type/i18n/code.type.ts";
 import Backend from "@/i18n/backend.ts";
 import {initReactI18next} from "react-i18next";
 import {log} from "@/log/log.ts";
