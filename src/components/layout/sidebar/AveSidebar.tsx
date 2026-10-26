@@ -7,7 +7,7 @@ import AveButton from "@ui/button/AveButton.tsx";
 import AveIconToggleButton from "@ui/button/AveIconToggleButton.tsx";
 import { useConfigStore } from "@/stores/config.ts";
 import { log } from "@/log/log.ts";
-import { getRootVar } from "@features/element/cssUtils.ts";
+import { getCssVar } from "@features/element/cssUtils.ts";
 import { stringToMilliseconds } from "@features/convert/stringTo.ts";
 import { getElementCenter } from "@features/element/elementCalc.ts";
 import AveText from "@ui/text/AveText.tsx";
@@ -89,7 +89,7 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
             },
             {
                 duration: stringToMilliseconds(
-                    getRootVar("--duration-theme-swtich")
+                    getCssVar("--duration-theme-swtich")
                 ) || 300,
                 // Target the incoming snapshot, not the outgoing one.
                 pseudoElement: "::view-transition-new(root)"
