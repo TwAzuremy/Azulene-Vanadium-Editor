@@ -8,7 +8,6 @@ import React, {
     SVGProps,
     useCallback,
     useMemo,
-    useRef,
 } from "react";
 
 import "./AveIcon.scss";
@@ -22,7 +21,7 @@ interface AveIconProps extends SVGProps<SVGSVGElement> {
     name: string;
     size?: ComponentSize;
     lockSize?: boolean;
-    onRender?: (...args: unknown[]) => void;
+    onRender?: (element: SVGSVGElement) => void;
 }
 
 /** The transformed `.svg?react` module: a plain React component. */
@@ -74,7 +73,7 @@ const ICON_CACHE: IconCache = {};
  * throwing.
  */
 const AveIcon = memo(
-    forwardRef(
+    forwardRef<SVGSVGElement, AveIconProps>(
         (
             {
                 name,
@@ -86,8 +85,6 @@ const AveIcon = memo(
             }: AveIconProps,
             ref,
         ) => {
-            const internalRef = useRef<SVGSVGElement>(null);
-
             /**
              * Bridges React's single ref slot: forwards to the consumer's `ref` and
              * captures the node internally to fire `onRender`. StrictMode runs the
@@ -99,9 +96,7 @@ const AveIcon = memo(
                     if (typeof ref === "function") ref(element);
                     else if (ref) ref.current = element;
 
-                    internalRef.current = element;
-
-                    if (element && onRender) onRender?.(element);
+                    if (element) onRender?.(element);
                 },
                 [onRender, ref],
             );
