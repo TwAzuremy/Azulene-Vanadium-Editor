@@ -17,7 +17,8 @@
     > * {
         width: var(--layout-sidebar);
         transform: translateX(0);
-        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator) var(--duration-micro-interaction);
+        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator)
+            var(--duration-micro-interaction);
     }
 
     .ave-title {
@@ -74,7 +75,7 @@
     }
 }
 
-html[data-collapse-sidebar=true] .ave-sidebar {
+html[data-collapse-sidebar="true"] .ave-sidebar {
     width: 0;
 
     > * {

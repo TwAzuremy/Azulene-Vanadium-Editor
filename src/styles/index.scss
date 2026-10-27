@@ -1,56 +1,59 @@
 /* Poppins */
 @font-face {
-    font-family: 'Poppins';
-    src: url('../assets/font/Poppins-Regular.woff2');
+    font-family: "Poppins";
+    src: url("../assets/font/Poppins-Regular.woff2");
     font-weight: 400;
     font-style: normal;
 }
 
 @font-face {
-    font-family: 'Poppins';
-    src: url('../assets/font/Poppins-SemiBold.woff2');
+    font-family: "Poppins";
+    src: url("../assets/font/Poppins-SemiBold.woff2");
     font-weight: 600;
     font-style: normal;
 }
 
 @font-face {
-    font-family: 'Poppins';
-    src: url('../assets/font/Poppins-Italic.woff2');
+    font-family: "Poppins";
+    src: url("../assets/font/Poppins-Italic.woff2");
     font-weight: 400;
     font-style: italic;
 }
 
 @font-face {
-    font-family: 'Poppins';
-    src: url('../assets/font/Poppins-SemiBoldItalic.woff2');
+    font-family: "Poppins";
+    src: url("../assets/font/Poppins-SemiBoldItalic.woff2");
     font-weight: 600;
     font-style: italic;
 }
 
 /* Jetbrains mono */
 @font-face {
-    font-family: 'Jetbrains-mono';
-    src: url('../assets/font/JetBrainsMono-VariableFont_wght.woff2');
+    font-family: "Jetbrains-mono";
+    src: url("../assets/font/JetBrainsMono-VariableFont_wght.woff2");
     font-style: normal;
+    font-weight: 100 900;
 }
 
 @font-face {
-    font-family: 'Jetbrains-mono';
-    src: url('../assets/font/JetBrainsMono-Italic-VariableFont_wght.woff2');
+    font-family: "Jetbrains-mono";
+    src: url("../assets/font/JetBrainsMono-Italic-VariableFont_wght.woff2") format("woff2");
     font-style: italic;
+    font-weight: 100 900;
 }
 
-/* Source HanSan SC */
+/* Source HanSans */
 @font-face {
-    font-family: 'Source-HanSan';
-    src: url('../assets/font/SourceHanSansSC-Regular.woff2');
+    font-family: "Source-HanSans";
+    src: url("../assets/font/SourceHanSans-VF.ttf.woff2");
+    font-display: swap;
+    font-weight: 100 900;
 }
 
 :root {
-    // base variables
     // Font family
-    --font-app: 'Poppins', 'Source-HanSan';
-    --font-editor: 'Jetbrains-mono', 'Source-HanSan';
+    --font-app: "Poppins", "Source-HanSans";
+    --font-editor: "Jetbrains-mono", "Source-HanSans";
     --font-fallback: system-ui, -apple-system;
 
     // Opacity
@@ -80,15 +83,14 @@
     // Color - text color
     --theme-color-text-primary: rgb(44, 44, 46);
     --theme-color-text-secondary: rgb(109, 109, 111);
-    /* In addition to being used as a placeholder,
-        it can also be used for the font color when disabled. */
+    /* Placeholder text, and the font color for disabled states. */
     --theme-color-text-placeholder: rgb(196, 196, 198);
     // Color - divider color
     --theme-color-divider: rgb(232, 232, 232);
-    /* Mostly used when the background is the page color. */
+    /* Strong variant: for dividers on a page-colored background. */
     --theme-color-divider-strong: rgb(224, 224, 224);
     // Color - shadow color
-    /* Recommended shadow colors for Material Design. */
+    /* Material Design's recommended shadow color. */
     --theme-color-shadow: rgba(60, 64, 67, 0.15);
 
     // Font Weight
@@ -96,18 +98,16 @@
     --font-weight-semibold: 600;
 
     // Size
-    /* default component size - the most commonly used */
-    /* Height settings for most components. */
+    /* Component height scale - `md` is the default. */
     --size-component--sm: 2rem;
     --size-component--md: 2.5rem;
     --size-component--lg: 3rem;
-    /* default svg size - the most commonly used */
+    /* Icon (svg) size scale. */
     --size-svg--sm: 1rem;
     --size-svg--md: 1.5rem;
     --size-svg--lg: 2rem;
-    /* line height */
     --size-line-height: 1.5rem;
-    /* default font size - the most commonly used */
+    /* Font size scale. */
     --size-font--sm: 0.75rem;
     --size-font--md: 0.875rem;
     --size-font--lg: 1rem;
@@ -121,15 +121,14 @@
     // Animation cubic bezier
     --cb-theme-switch: cubic-bezier(0.4, 0, 0.2, 1);
     --cb-status-indicator: ease-out;
-    --cb-ease-spring-soft: cubic-bezier(0.35, 0.10, 0.45, 1.40);
+    --cb-ease-spring-soft: cubic-bezier(0.35, 0.1, 0.45, 1.4);
 
     // Layout size
     --layout-sidebar: 260px;
     --layout-top-bar: 56px;
     --layout-footer: var(--size-component--sm, 32px);
 
-    // Commonly used padding
-    // Multiples of 4
+    // Padding scale (multiples of 4px)
     --padding-1: 4px;
     --padding-2: 8px;
     --padding-3: 12px;
@@ -150,7 +149,6 @@
 }
 
 html {
-    // default text color
     color: var(--theme-color-text-primary);
     font-size: 16px;
     font-weight: var(--font-weight-regular);
@@ -163,25 +161,17 @@ html {
 
 /* Dark mode */
 html[data-theme="dark"] {
-    // Color
-    /* Used for the page background color. */
     --theme-bg-app: rgba(18, 18, 18, var(--theme-opacity-bg-app, 1));
-    /* Used for larger containers such as sidebars and modals. */
     --theme-bg-component: rgba(30, 30, 30, var(--theme-opacity-bg-component, 1));
-    /* Used for some basic components. */
     --theme-bg-special: rgba(42, 42, 42, var(--theme-opacity-bg-special, 1));
     // Color - text color
     --theme-color-text-primary: rgb(245, 245, 247);
     --theme-color-text-secondary: rgb(152, 152, 157);
-    /* In addition to being used as a placeholder,
-        it can also be used for the font color when disabled. */
     --theme-color-text-placeholder: rgb(99, 99, 102);
     // Color - divider color
     --theme-color-divider: rgb(58, 58, 60);
-    /* Mostly used when the background is the page color. */
     --theme-color-divider-strong: rgb(64, 64, 64);
     // Color - shadow color
-    /* Recommended shadow colors for Material Design. */
     --theme-color-shadow: rgba(20, 20, 20, 0.5);
 }
 

@@ -31,8 +31,9 @@
         user-select: none;
         pointer-events: none;
 
-        transition: margin var(--duration-micro-interaction) var(--cb-status-indicator),
-        opacity var(--duration-micro-interaction) var(--cb-status-indicator);
+        transition:
+            margin var(--duration-micro-interaction) var(--cb-status-indicator),
+            opacity var(--duration-micro-interaction) var(--cb-status-indicator);
     }
 
     $placement: (top, bottom, left, right);

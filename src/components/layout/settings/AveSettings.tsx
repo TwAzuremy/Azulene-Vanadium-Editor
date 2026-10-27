@@ -7,24 +7,20 @@ type AveSettingsProps = {
     close: () => void;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-function AveSettings(
-    {
-        close
-    }: AveSettingsProps
-) {
+function AveSettings({ close }: AveSettingsProps) {
     return (
         <div className="ave-settings">
-            <header className={ "ave-settings__header" }>
-                <h2 className={ "ave-settings__header--text" }>
-                    <AveIcon name={ "settings" } />
-                    <AveText tKey={ "app.settings" } canSelect={ false } />
+            <header className={"ave-settings__header"}>
+                <h2 className={"ave-settings__header--text"}>
+                    <AveIcon name={"settings"} />
+                    <AveText tKey={"app.settings"} canSelect={false} />
                 </h2>
-                <div className={ "__flex--blank" }></div>
+                <div className={"__flex--blank"}></div>
                 <AveButton
-                    className={ "ave-settings__close" }
-                    icon={ <AveIcon name={ "close" } /> }
-                    clickAnimate={ "off" }
-                    onClick={ close }
+                    className={"ave-settings__close"}
+                    icon={<AveIcon name={"close"} />}
+                    clickAnimate={"off"}
+                    onClick={close}
                 />
             </header>
         </div>

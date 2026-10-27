@@ -60,11 +60,11 @@
         color: var(--theme-color-text-placeholder);
     }
 
-    &[data-animate=on]:hover {
+    &[data-animate="on"]:hover {
         transform: scale(1.05);
     }
 
-    &[data-animate=on]:active {
+    &[data-animate="on"]:active {
         transform: scale(0.95);
     }
 }

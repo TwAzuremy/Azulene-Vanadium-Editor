@@ -6,12 +6,13 @@
 
     .collapse-button .ave-icon {
         transform: rotate(0);
-        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator),
-        color var(--duration-micro-interaction) var(--cb-theme-switch);
+        transition:
+            transform var(--duration-micro-interaction) var(--cb-status-indicator),
+            color var(--duration-micro-interaction) var(--cb-theme-switch);
     }
 }
 
-html[data-collapse-sidebar=true] .ave-footer .collapse-button {
+html[data-collapse-sidebar="true"] .ave-footer .collapse-button {
     .ave-icon {
         transform: rotate(180deg);
     }

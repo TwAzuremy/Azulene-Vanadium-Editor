@@ -1,43 +1,21 @@
-/// Maps a tooltip placement to its primary axis.
+/// Maps a tooltip placement to its primary axis: `top` / `bottom` → `Y`,
+/// `left` / `right` → `X`.
 ///
-/// Used to pick the axis a placement moves along, so callers can write
-/// axis-agnostic code (e.g. `translate#{$axis}(…)`, `margin-#{$axis}`, or
-/// `calc()` against the correct dimension) instead of branching on all four
-/// placements themselves.
-///
-/// - `top` / `bottom` → `Y`
-/// - `left` / `right` → `X`
-///
-/// Returns the axis as an **unquoted identifier**, not a string, so it can be
-/// interpolated directly into property names and function names:
-///
-/// ```scss
-/// $axis: axis($placement);        // Y
-/// transform: translate#{$axis}(10px);
-/// ```
+/// Lets callers write axis-agnostic code (`translate#{$axis}(…)`,
+/// `margin-#{$axis}`, `calc()` against the right dimension) instead of
+/// branching on all four placements. Returns an **unquoted identifier**, not a
+/// string, so it interpolates directly into property and function names.
 ///
 /// @param {String} $placement - One of `top`, `bottom`, `left`, `right`
-///   (matching `AveTooltipPlacement` on the TS side).
-/// @return {Ident} `Y` for vertical placements, `X` for horizontal ones, or
-///   `null` when `$placement` is not one of the four known values — see the
-///   note below.
-///
-/// @example
-/// ```scss
-/// .ave-tooltip__placement--top    { --axis: #{axis("top")};    } // Y
-/// .ave-tooltip__placement--left   { --axis: #{axis("left")};   } // X
-/// ```
+///   (matching `AveTooltipPlacement` in `AveTooltip.tsx`).
+/// @return {Ident} `Y` for vertical placements, `X` for horizontal ones.
 ///
 /// @remarks
-/// **No fallback branch.** There is no `@else` and no trailing `@return`, so
-/// an unrecognised `$placement` (typo, new placement added on the TS side but
-/// not here, or a `null` argument) makes the function return `null`. That
-/// `null` then silently drops out of interpolation — `translate#{$axis}(…)`
-/// becomes `translate(…)`, which is invalid CSS and gets discarded by the
-/// browser rather than producing a build error. If a new placement is ever
-/// added to `AveTooltipPlacement`, it must be added here too; otherwise the
-/// affected tooltips will simply lose their positioning instead of failing
-/// loudly.
+/// **No fallback branch:** there is no `@else` and no trailing `@return`, so an
+/// unrecognised `$placement` (typo, or a placement added on the TS side but not
+/// here) falls off the end of the function. Embedded Dart Sass (1.105) reports
+/// that as a hard "Function finished without @return" error rather than a silent
+/// `null`; either way a new `AveTooltipPlacement` must be added here too.
 @function axis($placement) {
     @if $placement == "top" or $placement == "bottom" {
         @return Y;

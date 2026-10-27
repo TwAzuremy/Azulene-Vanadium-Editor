@@ -23,13 +23,14 @@
         transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
     }
 
-    input[type=checkbox] {
+    input[type="checkbox"] {
         display: none;
 
         & ~ .ave-icon {
             transform: translateY(0px);
-            transition: color var(--duration-micro-interaction) var(--cb-theme-switch),
-            transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
+            transition:
+                color var(--duration-micro-interaction) var(--cb-theme-switch),
+                transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
         }
 
         &:checked ~ .ave-icon {
@@ -41,7 +42,7 @@
         &--primary {
             background-color: var(--button-bg-primary);
 
-            &[disabled] {
+            &:has(input:disabled) {
                 background-color: var(--theme-bg-special);
             }
         }
@@ -55,11 +56,11 @@
         color: var(--button-hover-color);
     }
 
-    &[data-animate=on]:hover {
+    &[data-animate="on"]:hover {
         transform: scale(1.05);
     }
 
-    &[data-animate=on]:active {
+    &[data-animate="on"]:active {
         transform: scale(0.95);
     }
 }

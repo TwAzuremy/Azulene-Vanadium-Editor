@@ -1,46 +1,33 @@
-/// Maps a **placement axis** to the pieces needed to center a tooltip along
-/// the perpendicular axis.
+/// Maps a **placement axis** to the pieces needed to center a tooltip along the
+/// perpendicular axis.
 ///
-/// Each entry has two fields:
-///
-/// - `placement` — the CSS property name on which the 50% anchor is set
-///   (`top` or `left`). Despite the name, this is **not** a tooltip
-///   placement — it is the property emitted as `#{placement}: 50%`.
-/// - `translate` — the axis used for the `-50%` compensating transform
-///   (`X` or `Y`).
-///
-/// The keys are the axis the *tooltip placement* runs along, not the axis
-/// being centered:
-///
-/// | Key | Tooltip sits on | Centered on | Emits |
-/// |-----|-----------------|-------------|-------|
-/// | `X` | `left` / `right` | Y (vertical) | `top: 50%` + `translateY(-50%)` |
-/// | `Y` | `top` / `bottom` | X (horizontal) | `left: 50%` + `translateX(-50%)` |
-///
-/// Read this table carefully: `$axis: X` produces **vertical** centering.
-/// The key names the placement's own axis, not the axis you want to center.
+/// The key is the axis the *tooltip placement* runs along, not the axis being
+/// centered: `X` (left / right) emits `top: 50%` + `translateY(-50%)`, `Y`
+/// (top / bottom) emits `left: 50%` + `translateX(-50%)`. `placement` is the
+/// emitted CSS property name, not a tooltip placement.
 ///
 /// @type Map
 $axis-center-map: (
-        X: (placement: top, translate: Y),
-        Y: (placement: left, translate: X)
+    X: (
+        placement: top,
+        translate: Y,
+    ),
+    Y: (
+        placement: left,
+        translate: X,
+    ),
 );
 
-/// Maps each tooltip placement to its opposite.
-///
-/// - `top` ↔ `bottom`
-/// - `left` ↔ `right`
-///
-/// Typical use is placing an arrow on the opposite side of the bubble from
-/// the trigger: a tooltip placed `top` has its arrow at `bottom`, and vice
-/// versa. Not referenced by [`axis-center`](#mixin-axis-center) — this map is
-/// for callers that need the opposite-placement lookup (arrow positioning,
-/// adjacency checks, etc.).
+/// Maps each tooltip placement to its opposite: `top` ↔ `bottom`, `left` ↔
+/// `right`. `ave-tooltip.scss` uses it to offset the bubble from the side
+/// opposite the placement. Not referenced by
+/// [`axis-center`](#mixin-axis-center) — this is for callers that need the
+/// opposite-placement lookup.
 ///
 /// @type Map
 $reverse-placement-map: (
-        top: bottom,
-        bottom: top,
-        left: right,
-        right: left
+    top: bottom,
+    bottom: top,
+    left: right,
+    right: left,
 );

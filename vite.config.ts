@@ -20,19 +20,19 @@ export default defineConfig(() => ({
         host: host || false,
         hmr: host
             ? {
-                protocol: "ws",
-                host,
-                port: 1421,
-            }
+                  protocol: "ws",
+                  host,
+                  port: 1421,
+              }
             : undefined,
         watch: {
             // 3. tell Vite to ignore watching `src-tauri`
             ignored: ["**/src-tauri/**"],
         },
     },
-    envPrefix: ['VITE_', 'TAURI_ENV_'],
+    envPrefix: ["VITE_", "TAURI_ENV_"],
     build: {
-        target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13'
+        target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari14.1",
     },
     resolve: {
         alias: {
@@ -44,16 +44,14 @@ export default defineConfig(() => ({
             "@assets": "/src/assets",
             "@features": "/src/features",
             "@icons": "/src/assets/icons",
-            "@type": "/src/types"
-        }
+            "@type": "/src/types",
+        },
     },
     css: {
         preprocessorOptions: {
             scss: {
-                loadPaths: [
-                    fileURLToPath(new URL("./src/styles", import.meta.url)),
-                ],
-            }
-        }
-    }
+                loadPaths: [fileURLToPath(new URL("./src/styles", import.meta.url))],
+            },
+        },
+    },
 }));

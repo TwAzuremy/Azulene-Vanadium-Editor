@@ -10,6 +10,6 @@
     transition: grid-template-columns var(--duration-long-interaction) var(--cb-ease-spring-soft);
 }
 
-html[data-collapse-sidebar=true] .app {
+html[data-collapse-sidebar="true"] .app {
     grid-template-columns: 0 1fr;
 }
