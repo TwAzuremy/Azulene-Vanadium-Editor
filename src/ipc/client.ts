@@ -18,7 +18,8 @@ type Options = { silent?: boolean };
  * callers never branch on `res.status`:
  *
  * - thunk rejects (IPC unavailable, serialization crash, missing command, …) →
- *   `"Transport"`, the original value kept as `cause`;
+ *   `"Transport"`, the original value kept as `cause` — unless the rejection is
+ *   already an `IpcError`, which is rethrown unchanged so its `kind` survives;
  * - resolves with `status: "error"` → the embedded `{kind, message}` is
  *   normalized and thrown, its message also logged via `log.error` unless
  *   `opts.silent`.
@@ -36,6 +37,12 @@ export async function call<T>(
     try {
         res = await fn();
     } catch (e) {
+        // If the rejection is already an `IpcError`, its `kind` is authoritative —
+        // rethrowing it unchanged preserves e.g. a `"Command"`/`"Validation"` tag
+        // that re-tagging as `"Transport"` would silently destroy. This also keeps
+        // the original `cause` intact.
+        if (e instanceof IpcError) throw e;
+
         // Transport-level failure: normalize whatever the thunk threw (string,
         // Error, arbitrary rejection value) and tag it `"Transport"`.
         const err = normalizeError(e);
