@@ -210,12 +210,12 @@ export const useDialogStore =
         show: false,
         content: null,
         maskClosable: true,
-        _resolve: undefined,
+        _resolve: void 0,
 
         showModal: <T, >(opts: DialogOptions) => {
             // Last time we didn't close it,
             // so showModal → use undefined to end the old Promise and avoid it hanging
-            get()._resolve?.(undefined);
+            get()._resolve?.(void 0);
 
             const id = ++seq;
             return new Promise<T>((resolve) => {
@@ -239,7 +239,7 @@ export const useDialogStore =
             setTimeout(() => {
                 const s = get();
                 if (s.id === id && !s.show) {
-                    set({ content: null, _resolve: undefined });
+                    set({ content: null, _resolve: void 0 });
                 }
             }, 300); // Keep it consistent with the exit transition duration in scss
         },
