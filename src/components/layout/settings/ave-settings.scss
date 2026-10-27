@@ -8,11 +8,11 @@
     background: var(--theme-bg-app);
     box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
 
-    animation: in var(--duration-medium-interaction) var(--cb-ease-spring-soft) forwards;
+    animation: in var(--duration-long-interaction) var(--cb-ease-spring-soft) forwards;
 
     @keyframes in {
         0% {
-            transform: translateY(-110%);
+            transform: translateY(-100%);
         }
 
         100% {
