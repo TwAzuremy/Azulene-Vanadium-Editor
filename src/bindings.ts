@@ -7,82 +7,61 @@ export const commands = {
 	/**
 	 *  Returns a clone of the current in-memory configuration.
 	 * 
-	 *  The guard is released before this function returns: the value is cloned
-	 *  out under the lock and the lock is dropped at the end of the statement, so
-	 *  callers never hold it across IPC serialisation or any later work.
+	 *  The guard is dropped before returning, so callers never hold it across IPC
+	 *  serialisation.
 	 * 
 	 *  # Errors
-	 *  Currently infallible; the `Result` exists so the signature stays stable if
-	 *  future validation (e.g. schema migration on read) needs to fail.
+	 *  Currently infallible; the `Result` exists so the signature stays stable if a
+	 *  future read-time migration needs to fail.
 	 */
 	getConfig: () => typedError<AppConfig, AppError>(__TAURI_INVOKE("get_config")),
 	/**
 	 *  Replaces the whole configuration with `config`.
 	 * 
-	 *  Ordering matters: the file is written **before** the in-memory state is
-	 *  updated. If [`crate::config::save`] fails, the error is propagated and the
-	 *  in-memory configuration is left untouched, keeping the two layers
-	 *  consistent from the caller's perspective.
-	 * 
-	 *  Use [`update_config`] instead when the frontend only wants to change a
-	 *  subset of fields — this command overwrites everything, so any field the
-	 *  caller omits will be reset to whatever `config` contains.
+	 *  Persists before committing in memory, so a failed save leaves disk and memory
+	 *  consistent. Use [`update_config`] when only a subset of fields should change —
+	 *  this command replaces everything, so a field the caller omits is reset to its
+	 *  serde default.
 	 * 
 	 *  # Errors
-	 *  - Propagates any [`AppError`] from [`crate::config::save`] (typically
-	 *    [`AppError::Internal`] on a write failure).
+	 *  Propagates any [`AppError`] from [`crate::config::save`] (typically
+	 *  [`AppError::Internal`]).
 	 * 
 	 *  # Concurrency
-	 *  The lock is acquired *after* the save completes, so a concurrent
-	 *  [`get_config`] during to write observes the pre-update value. That is
-	 *  acceptable because the disk write is the slow part; the brief window
-	 *  between save and commit is what makes "persist, then commit" possible
-	 *  without holding the mutex across I/O.
+	 *  The lock is acquired *after* the save, so a concurrent [`get_config`] sees
+	 *  the pre-update value. That window is what lets "persist, then commit" keep
+	 *  the slow disk write outside the critical section.
 	 */
 	setConfig: (config: AppConfig) => typedError<null, AppError>(__TAURI_INVOKE("set_config", { config })),
 	/**
-	 *  Applies `patch` to the current configuration and returns the merged
-	 *  result.
+	 *  Applies `patch` to the current configuration and returns the merged result.
 	 * 
-	 *  Unlike [`set_config`], fields not present in the patch (`None`) are left
-	 *  unchanged. The merge itself is performed by [`AppConfig::apply`].
+	 *  Fields absent from the patch (`None`) are left unchanged; the merge is
+	 *  performed by [`AppConfig::apply`].
 	 * 
 	 *  # Errors
-	 *  - Propagates any [`AppError`] from [`crate::config::save`]. On failure the
-	 *    in-memory configuration is **not** modified, so the patch is effectively
-	 *    rolled back from the caller's perspective.
+	 *  Propagates any [`AppError`] from [`crate::config::save`]. On failure the
+	 *  in-memory configuration is **not** modified, so the patch is effectively
+	 *  rolled back from the caller's perspective.
 	 * 
 	 *  # Concurrency
-	 *  This command deliberately holds the lock across the save. That deviates
-	 *  from the general "release before I/O" guideline documented on
-	 *  [`ConfigState`], and the reason is correctness: read-modify-write must be
-	 *  atomic with respect to other writers, otherwise two concurrent patches
-	 *  could each read the same base, produce different `next` values, and the
-	 *  later save would silently clobber the earlier one (a classic lost-update).
-	 * 
-	 *  The alternative — snapshot, release, save, re-lock, verify, retry — is
-	 *  more code and more failure modes for a low-frequency operation. Holding
-	 *  the lock here keeps [`update_config`] straightforwardly atomic at the cost
-	 *  of blocking other config readers/writers for the duration of one file
-	 *  write.
+	 *  Deliberately holds the lock across the save, unlike the general "release
+	 *  before I/O" rule on [`ConfigState`]: read-modify-write must be atomic with
+	 *  respect to other writers, or two concurrent patches could each read the same
+	 *  base and the later save would silently clobber the earlier one (lost update).
+	 *  The snapshot / release / re-lock / retry alternative is more code and more
+	 *  failure modes for a low-frequency operation.
 	 * 
 	 *  [`AppConfig::apply`]: crate::config::AppConfig::apply
 	 */
 	updateConfig: (patch: ConfigPatch_Deserialize) => typedError<AppConfig, AppError>(__TAURI_INVOKE("update_config", { patch })),
 	/**
-	 *  Reads the language pack for `code` and returns it as a [`LangPack`].
-	 * 
-	 *  Resolution follows the usual layered-filesystem rules: the user layer
-	 *  (`$APPDATA/lang/<code>.json`) takes precedence, falling back to a bundled
-	 *  resource of the same relative path if no user copy exists.
+	 *  Reads the language pack for `code`; the user layer takes precedence over a
+	 *  bundled resource with the same relative path.
 	 * 
 	 *  # Errors
-	 *  - [`AppError::Forbidden`] if `code` produces an unsafe relative path
-	 *    (traversal, absolute path, drive letter, …).
-	 *  - [`AppError::NotFound`] if no pack exists in either layer.
-	 *  - [`AppError::Io`] if the file exists but cannot be read.
-	 *  - [`AppError::Parse`] if the file is not valid JSON matching
-	 *    [`LangPack`].
+	 *  [`AppError::Forbidden`] for an unsafe `code`, otherwise `NotFound` / `Io` /
+	 *  `Parse` from the underlying read.
 	 */
 	readLang: (code: string) => typedError<{ [key in string]: string }, AppError>(__TAURI_INVOKE("read_lang", { code })),
 };
@@ -97,48 +76,32 @@ export type AppConfig = {
 /**
  *  Public error returned from Tauri commands.
  * 
- *  Each variant carries a human-readable string. The `kind` tag lets the
- *  frontend switch on the category without string-matching the message, while
- *  `message` is meant for display/logging.
- * 
- *  # Variants
- *  - [`AppError::NotFound`] — a requested entity does not exist.
- *  - [`AppError::Validation`] — user-supplied input failed validation.
- *  - [`AppError::Internal`] — unexpected internal failure.
- *  - [`AppError::Forbidden`] — the operation or path is not permitted.
- *  - [`AppError::Io`] — a filesystem / OS operation failed.
- *  - [`AppError::Parse`] — text could not be parsed (e.g. malformed JSON).
- * 
- *  # Derives
- *  - `Debug` — for `dbg!` / logging.
- *  - `thiserror::Error` — provides `Display` via the `#[error(...)]` attrs.
- *  - `serde::Serialize` — lets it cross the Tauri IPC boundary.
- *  - `specta::Type` — exports the shape to TypeScript.
+ *  `kind` lets the frontend switch on the category without string-matching the
+ *  message, which is for display/logging.
  */
 export type AppError = 
 /**  The requested item (file, record, …) was not found. */
 { kind: "NotFound"; message: string } | 
 /**
- *  Input failed validation. Prefer specific, actionable messages here —
- *  they are shown to the user.
+ *  Input failed validation. Prefer specific, actionable messages — they are
+ *  shown to the user.
  */
 { kind: "Validation"; message: string } | 
 /**
- *  An unexpected internal failure. Avoid leaking secrets in the message;
- *  log the details and return something terse to the frontend.
+ *  An unexpected internal failure. Avoid leaking secrets; log the details
+ *  and return something terse.
  */
 { kind: "Internal"; message: string } | 
 /**  The caller is not allowed to perform the operation (e.g. unsafe path). */
 { kind: "Forbidden"; message: string } | 
 /**
- *  An I/O operation failed. Usually wraps an [`std::io::Error`], but the
- *  underlying type is flattened to a `String` so the enum stays `Clone`-
- *  friendly and serializable.
+ *  An I/O operation failed. The underlying [`std::io::Error`] is flattened
+ *  to a `String` so the enum stays serializable.
  */
 { kind: "Io"; message: string } | 
 /**
- *  Parsing failed (JSON, config file, …). The underlying error is
- *  flattened to a `String` for the same reason as [`AppError::Io`].
+ *  Parsing failed (JSON, config file, …); flattened to a `String` for the
+ *  same reason as [`AppError::Io`].
  */
 { kind: "Parse"; message: string };
 

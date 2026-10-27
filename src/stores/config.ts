@@ -110,6 +110,13 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         const prev = get().config;
 
         const next = await configApi.update(patch);
+
+        // Staleness guard: if another write (a concurrent `load()` / `set()` /
+        // `update()`) landed during this round-trip, `next` is already stale —
+        // committing it would clobber the newer value. Drop the store write and
+        // still resolve with the backend's result for the caller.
+        if (get().config !== prev) return next;
+
         // Skip `set` when the backend's result equals the current value, so no
         // subscriber is notified. Unreachable when `prev === null`.
         if (prev && shallow(prev, next)) return next;
@@ -122,7 +129,10 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         const prev = get().config;
         await configApi.set(cfg);
 
-        // Same short-circuit as `update`; `prev === null` must notify.
+        // Same staleness guard as `update`.
+        if (get().config !== prev) return;
+
+        // `prev === null` must notify.
         if (prev && shallow(prev, cfg)) return;
 
         set({ config: cfg });
