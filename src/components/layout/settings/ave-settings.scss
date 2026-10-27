@@ -1,0 +1,53 @@
+.ave-settings {
+    --page-inset: 68px;
+
+    position: absolute;
+    inset: var(--page-inset);
+
+    border-radius: 12px;
+    background: var(--theme-bg-app);
+    box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
+
+    animation: in var(--duration-medium-interaction) var(--cb-ease-spring-soft) forwards;
+
+    @keyframes in {
+        0% {
+            transform: translateY(-110%);
+        }
+
+        100% {
+            transform: translateY(0);
+        }
+    }
+
+    &__header {
+        height: calc(var(--size-component--md) + (var(--padding-2) + var(--padding-3)) * 2);
+
+        display: flex;
+        align-items: center;
+
+        padding: 0 20px;
+
+        &--text {
+            display: flex;
+            align-items: center;
+
+            font-size: var(--size-font--lg);
+
+            .ave-icon,
+            .ave-text {
+                color: var(--theme-color-text-primary);
+            }
+
+            .ave-text {
+                margin-left: var(--padding-3);
+            }
+        }
+    }
+
+    &__close {
+        &:hover .ave-icon {
+            color: var(--theme-color-error);
+        }
+    }
+}

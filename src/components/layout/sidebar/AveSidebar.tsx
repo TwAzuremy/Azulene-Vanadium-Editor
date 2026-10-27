@@ -12,6 +12,8 @@ import { stringToMilliseconds } from "@features/convert/stringTo.ts";
 import { getElementCenter } from "@features/element/elementCalc.ts";
 import AveText from "@ui/text/AveText.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
+import { dialog } from "@/stores/dialog.ts";
+import AveSettings from "@layout/settings/AveSettings.tsx";
 
 const LOGO = `${ import.meta.env.BASE_URL }azulene.svg`;
 
@@ -166,6 +168,43 @@ function AveSidebar() {
         document.documentElement.dataset.theme = isDark ? "dark" : "light";
     }, [ cfg ]);
 
+    /**
+     * Opens the settings dialog and awaits the user's decision.
+     *
+     * Uses {@link dialog} (the non-React facade) rather than the hook because
+     * this is an event handler — no subscription or re-render is needed here.
+     *
+     * The `<boolean>` type argument is a **claim about the content**, not a
+     * guarantee: `dialog.showModal<T>` just casts whatever the dialog closes
+     * with to `T`. `ok` is `true`/`false` only if `AveSettings`'s `close` prop is
+     * actually invoked with a boolean (`close(true)` on save, `close(false)` on
+     * cancel). If it calls bare `close()` — or the user dismisses via ESC/mask,
+     * which call `close()` with no argument (see `AveDialog.tsx`'s
+     * "Dismiss paths") — `ok` will be `undefined` at runtime while typed as
+     * `boolean`. `if (ok)` then silently falls through.
+     *
+     * For that reason the `T` here should be treated as `boolean | undefined`
+     * in practice, or the content's `close` prop should be typed to force a
+     * boolean (with a default for dismissal).
+     */
+    async function openSettings() {
+        const ok = await dialog.showModal<boolean>({
+            // `content` is a DialogRender (not a ReactNode) specifically so that
+            // `close` can be handed to AveSettings — the settings form commits
+            // its result through it.
+            content: ({ close }) => <AveSettings close={ close } />,
+        });
+
+        // TODO: Used as a placeholder, will decide later.
+        //
+        // Note `ok` is `boolean | undefined` at runtime (see the docs above):
+        // `ok === undefined` means the dialog was dismissed (ESC / mask / a
+        // subsequent showModal superseding it), not "user chose false". If the
+        // eventual behaviour needs to distinguish those, branch on `ok === true`
+        // / `ok === false` / `ok === undefined` rather than truthiness.
+        if (ok) void 0;
+    }
+
     return (
         <aside className={ "ave-sidebar" }>
             <header className={ "ave-title" }>
@@ -198,6 +237,7 @@ function AveSidebar() {
                         icon={ <AveIcon name={ "settings" } size={ "small" } /> }
                         variant={ "primary" }
                         size={ "small" }
+                        onClick={ openSettings }
                     />
                 </AveTooltip>
             </footer>
