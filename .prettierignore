@@ -1,0 +1,13 @@
+node_modules
+dist
+build
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+src-tauri/target
+src-tauri/gen
+src-tauri/Cargo.lock
+src-tauri/icons
+
+src/bindings.ts
