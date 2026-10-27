@@ -11,6 +11,15 @@ import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveText from "@ui/text/AveText.tsx";
 
 /**
+ * Minimum gap between two `isMaximized()` reads during a resize burst.
+ *
+ * The state only changes when the window is snapped or dragged, so sampling
+ * ~8×/s instead of once per `resize` event (which fires per frame) loses
+ * nothing, while dropping the IPC traffic to a trickle.
+ */
+const RESIZE_SYNC_INTERVAL_MS = 120;
+
+/**
  * The current webview's OS window handle, resolved once at module scope: the
  * calling webview's label is stable for the page's lifetime, so a per-render
  * lookup is wasted. All methods are async and reject if the window is already
@@ -38,11 +47,31 @@ const syncMaximized = (maximized: boolean) => {
     });
 };
 
+/**
+ * Reads the OS maximize state and forwards it to {@link syncMaximized}.
+ *
+ * The caller throttles: `resize` fires per frame while dragging. `seq` guards
+ * ordering — a slow read that resolves after a newer one is dropped instead of
+ * flickering the icon back to the previous state.
+ */
+let maximizeReadSeq = 0;
+
+function readMaximized(): void {
+    const seq = ++maximizeReadSeq;
+
+    void appWindow
+        .isMaximized()
+        .then((maximized) => {
+            if (seq === maximizeReadSeq) syncMaximized(maximized);
+        })
+        .catch(log.error);
+}
+
 function WindowControl() {
     // `undefined` until the config store finishes loading; the icon and its
     // tooltip text both depend on it.
     const cfg = useConfigStore((s) => s.config?.is_maximized);
-    const loaded = cfg !== null && cfg !== void 0;
+    const loaded = cfg !== void 0;
     const isMaximized = cfg ?? false;
 
     // Both icons always render, layered in the DOM, and GSAP crossfades between
@@ -66,25 +95,57 @@ function WindowControl() {
         let disposed = false;
         let unlisten: (() => void) | undefined;
 
+        let trailing: ReturnType<typeof setTimeout> | undefined;
+        let lastRead = 0;
+
+        /**
+         * Leading + trailing throttle: the first event of a burst reads at once,
+         * so a double click maximize flips the icon immediately; subsequent
+         * frames collapse into one read per interval, and the burst's final
+         * state is read once more after it settles.
+         */
+        const requestRead = () => {
+            const elapsed = performance.now() - lastRead;
+
+            if (elapsed >= RESIZE_SYNC_INTERVAL_MS) {
+                lastRead = performance.now();
+                readMaximized();
+                return;
+            }
+
+            if (trailing !== undefined) clearTimeout(trailing);
+            trailing = setTimeout(() => {
+                trailing = undefined;
+                lastRead = performance.now();
+                readMaximized();
+            }, RESIZE_SYNC_INTERVAL_MS - elapsed);
+        };
+
         void (async () => {
             // Order matters: register the listener **first**, then query the
             // current state. Any event between "page loads" and "listener
             // registered" would otherwise be lost; events arriving *during*
             // registration are caught by the listener, and a duplicate query is
             // a no-op through `syncMaximized`.
-            const stop = await appWindow.onResized(
-                () => void appWindow.isMaximized().then(syncMaximized),
-            );
+            const stop = await appWindow.onResized(requestRead);
             // Unmounted while waiting: the listener must not outlive the component.
             if (disposed) return stop();
+
             unlisten = stop;
-            // Reconcile with the real window state.
-            void appWindow.isMaximized().then(syncMaximized);
+            // Reconcile with the real window state; also starts the throttle
+            // window so an immediate post-mount resize does not double-read.
+            lastRead = performance.now();
+            readMaximized();
         })();
 
         return () => {
             disposed = true;
             unlisten?.();
+
+            if (trailing !== undefined) {
+                clearTimeout(trailing);
+                trailing = undefined;
+            }
         };
     }, [loaded]);
 
@@ -112,7 +173,7 @@ function WindowControl() {
                 return;
             }
 
-            // Later state changes: crossfade, both tweens starting at 0 so they run
+            // Later state changes: crossfade, both teens starting at 0 so they run
             // in parallel; `back.out(1.5)` gives the appearing icon a slight
             // overshoot.
             gsap.timeline()

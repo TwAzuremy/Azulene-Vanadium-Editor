@@ -26,31 +26,53 @@ type AveTooltipProps = {
 const VIEWPORT_EDGE_PADDING = 8;
 
 /**
- * Module-level fan-out so N mounted tooltips share one `window` resize listener; attached on the
- * first subscriber, detached when the last one leaves.
+ * Module-level fan-out so N mounted tooltips share one `window` resize listener;
+ * attached on the first subscriber, detached when the last one leaves.
  */
 const resizeSubscribers = new Set<() => void>();
 
-/** Snapshots the set, so a subscriber that unsubscribes mid-dispatch cannot skip a sibling. */
-function notifyResizeSubscribers() {
-    for (const notify of Array.from(resizeSubscribers)) {
-        notify();
-    }
-}
+/** Pending animation frame for a batched dispatch; `0` when idle. */
+let resizeFrame = 0;
 
 /**
- * Adds `notify` to the shared resize listener and returns its unsubscribe; touches `window`.
+ * Dispatches at most once per animation frame.
+ *
+ * `resize` can fire several times per frame, and every subscriber reads layout
+ * (`getBoundingClientRect`, `offsetWidth`) and then writes `--tooltip-shift-x`.
+ * The write invalidates style, so the next subscriber's read forces a reflow —
+ * coalescing bounds that to one pass per frame instead of one per event.
  */
+function scheduleResizeDispatch() {
+    if (resizeFrame !== 0) return;
+
+    resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = 0;
+
+        // Snapshot: a subscriber that unsubscribes during this pass must not
+        // skip a sibling, and one that subscribes mid-pass waits for the next.
+        for (const notify of Array.from(resizeSubscribers)) {
+            notify();
+        }
+    });
+}
+
+/** Adds `notify` to the shared listener and returns its unsubscribe. */
 function subscribeToWindowResize(notify: () => void): () => void {
     if (resizeSubscribers.size === 0) {
-        window.addEventListener("resize", notifyResizeSubscribers);
+        window.addEventListener("resize", scheduleResizeDispatch);
     }
     resizeSubscribers.add(notify);
 
     return () => {
         resizeSubscribers.delete(notify);
-        if (resizeSubscribers.size === 0) {
-            window.removeEventListener("resize", notifyResizeSubscribers);
+        if (resizeSubscribers.size > 0) return;
+
+        window.removeEventListener("resize", scheduleResizeDispatch);
+
+        // Drop a dispatch that is already queued for this — now empty — batch.
+        if (resizeFrame !== 0) {
+            cancelAnimationFrame(resizeFrame);
+            resizeFrame = 0;
         }
     };
 }
@@ -72,14 +94,14 @@ function subscribeToWindowResize(notify: () => void): () => void {
  * handler.
  */
 function AveTooltip({
-    tip,
-    placement = "top",
-    className,
-    children,
-    onMouseEnter,
-    onMouseLeave,
-    ...props
-}: AveTooltipProps) {
+                        tip,
+                        placement = "top",
+                        className,
+                        children,
+                        onMouseEnter,
+                        onMouseLeave,
+                        ...props
+                    }: AveTooltipProps) {
     const wrapperRef = useRef<HTMLDivElement>(null);
     const textRef = useRef<HTMLParagraphElement>(null);
 
