@@ -38,9 +38,14 @@ pub fn get_config(state: State<'_, ConfigState>) -> Result<AppConfig, AppError> 
 /// [`AppError::Internal`]).
 ///
 /// # Concurrency
-/// The lock is acquired *after* the save, so a concurrent [`get_config`] sees
-/// the pre-update value. That window is what lets "persist, then commit" keep
-/// the slow disk write outside the critical section.
+/// The lock is held across the save, matching [`update_config`]. Saving outside
+/// the lock would let a concurrent [`update_config`] interleave between this
+/// command's save and its commit, leaving disk and memory with different values:
+/// this command saves B, `update_config` reads A, computes A', saves and commits
+/// A', then this command commits B — disk holds A' while memory holds B. A
+/// plain read can tolerate that window because "persist, then commit" is
+/// idempotent there; a write pair cannot, so both steps must be atomic with
+/// respect to other writers.
 #[tauri::command]
 #[specta::specta]
 pub fn set_config(
@@ -48,9 +53,13 @@ pub fn set_config(
     state: State<'_, ConfigState>,
     config: AppConfig,
 ) -> Result<(), AppError> {
+    // Hold the guard across the save so a concurrent `update_config` (which
+    // also holds the guard) cannot land its save + commit between ours.
+    let mut guard = state.lock();
+
     // Persist first: on failure `?` returns before the in-memory state changes.
     crate::config::save(&app, &config)?;
-    *state.lock() = config;
+    *guard = config;
 
     Ok(())
 }
