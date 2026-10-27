@@ -20,10 +20,6 @@
         transition: transform var(--duration-micro-interaction) var(--cb-status-indicator) var(--duration-micro-interaction);
     }
 
-    .__flex--blank {
-        flex: 1;
-    }
-
     .ave-title {
         padding: var(--sidebar-padding);
 

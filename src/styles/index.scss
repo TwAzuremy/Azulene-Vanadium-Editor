@@ -56,6 +56,7 @@
     // Opacity
     --theme-opacity-bg-app: 1;
     --theme-opacity-bg-component: 1;
+    --theme-opacity-bg-modal: 0.5;
     --theme-opacity-bg-special: 1;
     --theme-opacity-primary: 1;
 
@@ -64,6 +65,8 @@
     --theme-bg-app: rgba(248, 249, 250, var(--theme-opacity-bg-app, 1));
     /* Used for larger containers such as sidebars and modals. */
     --theme-bg-component: rgba(255, 255, 255, var(--theme-opacity-bg-component, 1));
+    /* Used for the dialog / modal background color. */
+    --theme-bg-modal: rgba(11, 11, 11, var(--theme-opacity-bg-modal, 0.5));
     /* Used for some basic components. */
     --theme-bg-special: rgba(245, 245, 245, var(--theme-opacity-bg-special, 1));
     // Color - base color
@@ -187,4 +190,8 @@ body {
     background: var(--theme-bg-app);
 
     font-family: var(--font-app), var(--font-fallback), sans-serif;
+}
+
+.__flex--blank {
+    flex: 1;
 }
