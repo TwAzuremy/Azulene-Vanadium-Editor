@@ -57,23 +57,26 @@ pub enum AppError {
 /// Keeps the offending path and the underlying error apart so intermediate
 /// layers can inspect or log them. Not `Serialize` — convert via [`From`] at the
 /// IPC boundary.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum FsError {
     /// Invalid path: absolute path, traversal (`..`), forbidden prefix, NUL
     /// byte, drive letter, or otherwise unsafe relative path.
     ///
     /// Payload is the offending path as provided by the caller.
+    #[error("forbidden path: {0}")]
     Forbidden(String),
 
     /// Absent from both the user layer and the resource layer.
     ///
     /// Payload is the relative path that was looked up.
+    #[error("file not found (user or resource): {0}")]
     NotFound(String),
 
     /// The file was found but could not be read/written (permissions, hardware
     /// error, invalid UTF-8, …).
     ///
     /// Payload is `(path, source error)`.
+    #[error("io error at {0}: {1}")]
     Io(String, std::io::Error),
 
     /// The file was read but its contents are not valid for the expected
@@ -81,6 +84,7 @@ pub enum FsError {
     ///
     /// The parser error is stringified because `serde_json::Error` is neither
     /// `Clone` nor part of the public contract.
+    #[error("parse error at {0}: {1}")]
     Parse(String, String),
 }
 

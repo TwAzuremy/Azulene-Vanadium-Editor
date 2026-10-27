@@ -10,7 +10,7 @@
 //!
 //! ```no_run
 //! # use tauri::AppHandle;
-//! # use azulene_vanadium_lib::error::FsError;
+//! # use azulene_vanadium_lib::FsError;
 //! # use azulene_vanadium_lib::utils::layered_fs::LayeredFs;
 //! # fn demo(app: AppHandle) -> Result<(), FsError> {
 //! let fs = LayeredFs::new(app);
@@ -31,19 +31,6 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 
 use crate::error::FsError;
-
-impl std::fmt::Display for FsError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            FsError::Forbidden(p) => write!(f, "forbidden path: {p}"),
-            FsError::NotFound(p) => write!(f, "file not found (user or resource): {p}"),
-            FsError::Io(p, e) => write!(f, "io error at {p}: {e}"),
-            FsError::Parse(p, e) => write!(f, "parse error at {p}: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for FsError {}
 
 /// Builds an [`FsError::Io`] carrying the offending path, for a consistent
 /// diagnostic at every call site.

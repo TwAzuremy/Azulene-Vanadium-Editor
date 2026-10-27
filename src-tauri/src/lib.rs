@@ -9,6 +9,7 @@ mod commands;
 mod config;
 mod error;
 mod utils;
+pub use error::{AppError, FsError};
 
 /// Creates the `tauri-specta` builder and registers all IPC commands on it.
 ///
