@@ -20,10 +20,10 @@ export default defineConfig(() => ({
         host: host || false,
         hmr: host
             ? {
-                  protocol: "ws",
-                  host,
-                  port: 1421,
-              }
+                protocol: "ws",
+                host,
+                port: 1421,
+            }
             : undefined,
         watch: {
             // 3. tell Vite to ignore watching `src-tauri`
@@ -32,7 +32,7 @@ export default defineConfig(() => ({
     },
     envPrefix: ["VITE_", "TAURI_ENV_"],
     build: {
-        target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari14.1",
+        target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome111" : "safari14.1",
     },
     resolve: {
         alias: {
