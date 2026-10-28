@@ -12,6 +12,10 @@
             top: 50%;
             transform: translateY(-50%);
         }
+
+        .icon--stack--placeholder {
+            opacity: 0;
+        }
     }
 
     .button--close:hover .ave-icon {

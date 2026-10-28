@@ -226,7 +226,7 @@ function WindowControl() {
                         ) : (
                             // Same wrapper as the loaded case, just empty, so only
                             // its contents change once the icons appear.
-                            <span className="icon--stack" style={{ opacity: 0 }} />
+                            <span className="icon--stack icon--stack--placeholder" />
                         )
                     }
                     clickAnimate={"off"}
