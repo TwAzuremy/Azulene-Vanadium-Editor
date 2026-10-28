@@ -36,8 +36,14 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
     if (!el) return;
 
     const transition = document.startViewTransition(() => {
-        document.documentElement.dataset.theme = checked ? "dark" : "light";
-        log.info("Switch theme to:", checked ? "dark" : "light");
+        const theme = checked ? "dark" : "light";
+
+        document.documentElement.dataset.theme = theme;
+        // Also mirrored to `localStorage`; nothing reads it back yet, so the
+        // store stays the source of truth.
+        localStorage.setItem("theme", theme);
+
+        log.info("Switch theme to:", theme);
     });
 
     transition.ready
@@ -96,9 +102,6 @@ function AveSidebar() {
      */
     function syncTheme(dark: boolean): void {
         const store = useConfigStore.getState();
-        // Also mirrored to `localStorage`; nothing reads it back yet, so the
-        // store stays the source of truth.
-        localStorage.setItem("theme", dark ? "dark" : "light");
 
         store
             .update({ is_dark: dark })
