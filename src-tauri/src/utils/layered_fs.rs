@@ -195,9 +195,16 @@ impl LayeredFs {
     ///
     /// Only the user layer is ever written; bundled resources stay read-only.
     ///
+    /// The write is atomic: bytes go to a sibling `<name>.tmp` first, which is then
+    /// renamed over the target. A crash mid-write therefore leaves either the old
+    /// file or the new one on disk — never a half-written JSON that would poison
+    /// the next `load`. Callers must not write the same `rel` concurrently; the
+    /// fixed `.tmp` name assumes serialized writers (which `ConfigState`'s mutex
+    /// already guarantees for the config file).
+    ///
     /// # Errors
     /// [`FsError::Forbidden`] for an invalid `rel`, [`FsError::Io`] for any
-    /// filesystem failure (directory creation or write).
+    /// filesystem failure (directory creation, temp write or rename).
     pub fn write_user(&self, rel: &str, bytes: &[u8]) -> Result<PathBuf, FsError> {
         let path = self.user_path(rel)?;
         if let Some(parent) = path.parent() {
@@ -205,8 +212,43 @@ impl LayeredFs {
             // the guard keeps the code total.
             std::fs::create_dir_all(parent).map_err(|e| io_err(parent, e))?;
         }
-        std::fs::write(&path, bytes).map_err(|e| io_err(&path, e))?;
+
+        // Same-directory rename is atomic on POSIX and Windows (MOVEFILE_REPLACE_EXISTING).
+        let mut tmp_os = path.clone().into_os_string();
+        tmp_os.push(".tmp");
+        let tmp = PathBuf::from(tmp_os);
+
+        std::fs::write(&tmp, bytes).map_err(|e| io_err(&tmp, e))?;
+        if let Err(e) = std::fs::rename(&tmp, &path) {
+            // Don't leave a stray `.tmp` behind if the rename is rejected
+            // (e.g. the target is locked on Windows).
+            let _ = std::fs::remove_file(&tmp);
+            return Err(io_err(&path, e));
+        }
         Ok(path)
+    }
+
+    /// Moves `$APPDATA/<rel>` to `$APPDATA/<backup_rel>` if it exists.
+    ///
+    /// Returns `Ok(Some(path))` when a file was moved aside, `Ok(None)` when the
+    /// user layer has no such file (e.g. only the bundled resource layer is
+    /// corrupt), so the caller can tell "backed up" from "nothing to back up"
+    /// without a pre-`is_file` race. A pre-existing backup is overwritten.
+    ///
+    /// # Errors
+    /// [`FsError::Forbidden`] for an invalid `rel`/`backup_rel`, [`FsError::Io`]
+    /// on directory-creation or rename failure.
+    pub fn rename_user_to(&self, rel: &str, backup_rel: &str) -> Result<Option<PathBuf>, FsError> {
+        let src = self.user_path(rel)?;
+        if !src.is_file() {
+            return Ok(None);
+        }
+        let dst = self.user_path(backup_rel)?;
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| io_err(parent, e))?;
+        }
+        std::fs::rename(&src, &dst).map_err(|e| io_err(&src, e))?;
+        Ok(Some(dst))
     }
 
     /// Serializes `v` as pretty-printed JSON and writes it to `$APPDATA/<rel>`

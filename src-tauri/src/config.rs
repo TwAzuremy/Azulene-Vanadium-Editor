@@ -160,8 +160,10 @@ pub fn save(fs: &LayeredFs, cfg: &AppConfig) -> Result<(), AppError> {
 /// Loads [`AppConfig`], falling back to defaults on any problem — startup must
 /// succeed even with a broken config.
 ///
-/// - Corrupt file: log the parse error and use defaults *without* rewriting the
-///   file, so hand-edited content survives for inspection.
+/// - Corrupt file: back it up to `config.json.bak`, then reseed defaults so the
+///   next launch is clean. Without the reseed, a single crash-time truncation
+///   would make every subsequent launch use defaults forever ("settings keep
+///   disappearing"); without the backup, the user loses the edited file.
 /// - Any other error (missing file, I/O): log, use defaults, then best-effort
 ///   seed them to disk so the next launch is clean.
 ///
@@ -169,17 +171,36 @@ pub fn save(fs: &LayeredFs, cfg: &AppConfig) -> Result<(), AppError> {
 pub fn load(fs: &LayeredFs) -> AppConfig {
     match fs.read_json::<AppConfig>(CONFIG_REL) {
         Ok(cfg) => cfg,
-        // File exists but is corrupt: use defaults without touching the file.
         Err(FsError::Parse(path, e)) => {
             log::error!("Failed to parse {path}, using default values: {e}");
-            AppConfig::default()
+
+            // Move the corrupt user-layer file aside (keeps it for inspection,
+            // stops it from shadowing the fresh defaults below).
+            let backup_rel = format!("{CONFIG_REL}.bak");
+            match fs.rename_user_to(CONFIG_REL, &backup_rel) {
+                Ok(Some(dst)) => {
+                    log::warn!("Backed up corrupt config to {}", dst.display())
+                }
+                // Corrupt file lives in the read-only resource layer — nothing
+                // to back up; the defaults written below will shadow it.
+                Ok(None) => {
+                    log::warn!("Corrupt config is bundled; shadowing with defaults")
+                }
+                Err(be) => {
+                    // Backup failed (permissions?); still reseed below — a
+                    // working default beats looping on a broken file forever.
+                    log::error!("Failed to back up corrupt config, overwriting: {be}")
+                }
+            }
+
+            let cfg = AppConfig::default();
+            let _ = save(fs, &cfg);
+            cfg
         }
-        
         // Anything else: seed the user layer with defaults.
         Err(e) => {
             log::error!("Failed to load config, writing defaults: {e}");
             let cfg = AppConfig::default();
-            // Using the same fs
             let _ = save(fs, &cfg);
             cfg
         }
