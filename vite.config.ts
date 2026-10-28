@@ -32,7 +32,7 @@ export default defineConfig(() => ({
     },
     envPrefix: ["VITE_", "TAURI_ENV_"],
     build: {
-        target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome111" : "safari14.1",
+        target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome111" : "safari18",
     },
     resolve: {
         alias: {
