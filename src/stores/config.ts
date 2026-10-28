@@ -8,18 +8,27 @@ import { shallow } from "zustand/vanilla/shallow";
  * source of truth on the frontend.
  *
  * Mutations go through {@link configApi} first and update the store only after
- * the backend confirms the write, mirroring the backend's persist-then-commit
+ * the backend confirms to write, mirroring the backend's persist-then-commit
  * invariant (`commands/config.rs`): the store never holds a value not on disk.
  *
  * `load()` de-duplicates concurrent callers through the module-level
  * {@link inflight} promise, so N callers produce one IPC request.
  *
- * `set()` / `update()` skip the store write when the resulting config is
- * shallow-equal to the current one (for `update`, the backend's merged result),
- * so Zustand does not notify subscribers for a write that changed nothing. The
- * comparison (`zustand/vanilla/shallow`) is shallow: if `AppConfig` ever gains a
- * nested object/array field, a fresh-but-deeply-equal reference (the norm across
- * IPC) compares unequal, and only the optimization is lost — never an update.
+ * Concurrency is ordered by a monotonically increasing sequence number rather
+ * than object identity: every write attempt (`load` / `set` / `update`) claims
+ * a `seq` at start, and a result is only committed when its `seq` exceeds
+ * `lastAppliedSeq`. Identity comparison cannot order two concurrent writes
+ * (a later-started-but-earlier-returning write would be committed, then a
+ * newer writes result discarded), which would leave the store behind disk.
+ *
+ * `set()` / `update()` additionally skip the store write when the resulting
+ * config is shallow-equal to the store's *current* value (checked after to
+ * await, not from a pre-await snapshot, so a concurrent write that already
+ * landed is observed), so Zustand does not notify subscribers for a White that
+ * changed nothing. The comparison (`zustand/vanilla/shallow`) is shallow: if
+ * `AppConfig` ever gains a nested object/array field, a fresh-but-deeply-equal
+ * reference (the norm across IPC) compares unequal, and only the optimization
+ * is lost — never an update.
  */
 
 /**
@@ -73,6 +82,24 @@ interface ConfigStore {
  */
 let inflight: Promise<AppConfig> | null = null;
 
+/**
+ * Monotonic sequence assigned at the *start* of every write attempt
+ * (`load` / `set` / `update`). Because it is assigned before the IPC
+ * round-trip, it reflects *launch order*, which matches backend processing
+ * order for a single in-flight backend — so the sequence orders write results
+ * correctly regardless of completion order.
+ */
+let writeSeq = 0;
+
+/**
+ * Highest sequence committed to the store. A write commits iff its own
+ * sequence strictly exceeds this, i.e. no strictly-newer write has already
+ * been applied. This replaces the previous identity check
+ * (`get().config !== prev`), which could not tell "newer" from "older" and so
+ * discarded a later writes (often larger) result.
+ */
+let lastAppliedSeq = 0;
+
 /** Zustand hook for the configuration store; see {@link ConfigStore}. */
 export const useConfigStore = create<ConfigStore>((set, get) => ({
     config: null,
@@ -87,11 +114,27 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         if (inflight) return inflight;
 
         set({ loading: true, error: null });
+
+        // Claim a sequence *before* the IPC. A newer write launched during our
+        // round-trip will hold a higher seq and cause us to be dropped below.
+        const seq = ++writeSeq;
+
         inflight = configApi
             .get()
             .then((cfg) => {
-                set({ config: cfg, loading: false });
-                return cfg;
+                // Symmetric staleness guard (matching `set` / `update`): if a
+                // newer write committed while our load was in flight, this
+                // snapshot predates it — drop the store write rather than
+                // clobber the newer value.
+                if (seq > lastAppliedSeq) {
+                    lastAppliedSeq = seq;
+                    set({ config: cfg, loading: false });
+                } else {
+                    set({ loading: false });
+                }
+                // Resolve with the store's *current* value: after a drop, the
+                // newer writes result is the truth, not our stale `cfg`.
+                return get().config ?? cfg;
             })
             .catch((e) => {
                 // Record the error, then re-throw for `await` callers. Clearing
@@ -107,33 +150,43 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     },
 
     update: async (patch) => {
-        const prev = get().config;
+        const seq = ++writeSeq;
 
         const next = await configApi.update(patch);
 
-        // Staleness guard: if another write (a concurrent `load()` / `set()` /
-        // `update()`) landed during this round-trip, `next` is already stale —
-        // committing it would clobber the newer value. Drop the store write and
-        // still resolve with the backend's result for the caller.
-        if (get().config !== prev) return next;
+        // Staleness guard via sequence: drop this write if a newer write has
+        // already been committed. Unlike identity comparison, this preserves
+        // later writes outcomes even when this writes result is "larger"
+        // (e.g. two concurrent updates where the later backend state is a
+        // superset of the earlier one). Caller still gets the backend result.
+        if (seq <= lastAppliedSeq) return next;
+        lastAppliedSeq = seq;
+
+        // Re-read the store *after* to await — a concurrent write may have
+        // landed, so the pre-await snapshot would be stale for the no-op check.
+        const current = get().config;
 
         // Skip `set` when the backend's result equals the current value, so no
-        // subscriber is notified. Unreachable when `prev === null`.
-        if (prev && shallow(prev, next)) return next;
+        // subscriber is notified. Unreachable when `current === null`.
+        if (current && shallow(current, next)) return next;
 
         set({ config: next });
         return next;
     },
 
     set: async (cfg) => {
-        const prev = get().config;
+        const seq = ++writeSeq;
+
         await configApi.set(cfg);
 
         // Same staleness guard as `update`.
-        if (get().config !== prev) return;
+        if (seq <= lastAppliedSeq) return;
+        lastAppliedSeq = seq;
 
-        // `prev === null` must notify.
-        if (prev && shallow(prev, cfg)) return;
+        const current = get().config;
+
+        // `current === null` must notify; otherwise skip when unchanged.
+        if (current && shallow(current, cfg)) return;
 
         set({ config: cfg });
     },
