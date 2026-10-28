@@ -1,6 +1,9 @@
 @use "@styles/abstracts/_mixins" as mx;
+@use "@styles/abstracts/_placeholders" as pc;
 
 .ave-icon-toggle-button {
+    @include pc.button-base;
+
     --button-radius: 12px;
     --button-bg-primary: var(--theme-bg-special);
     --button-hover-color: var(--theme-color-primary);
@@ -29,38 +32,12 @@
         & ~ .ave-icon {
             transform: translateY(0px);
             transition:
-                color var(--duration-micro-interaction) var(--cb-theme-switch),
-                transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
+                    color var(--duration-micro-interaction) var(--cb-theme-switch),
+                    transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
         }
 
         &:checked ~ .ave-icon {
             transform: translateY(calc(-100% - var(--padding-2)));
         }
-    }
-
-    &__variant {
-        &--primary {
-            background-color: var(--button-bg-primary);
-
-            &:has(input:disabled) {
-                background-color: var(--theme-bg-special);
-            }
-        }
-
-        &--transparent {
-            background-color: transparent;
-        }
-    }
-
-    &:hover > .ave-icon {
-        color: var(--button-hover-color);
-    }
-
-    &[data-animate="on"]:hover {
-        transform: scale(1.05);
-    }
-
-    &[data-animate="on"]:active {
-        transform: scale(0.95);
     }
 }

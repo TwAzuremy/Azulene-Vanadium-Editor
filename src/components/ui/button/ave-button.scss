@@ -1,6 +1,9 @@
 @use "@styles/abstracts/_mixins" as mx;
+@use "@styles/abstracts/_placeholders" as pc;
 
 .ave-button {
+    @include pc.button-base;
+
     --button-radius: 12px;
     --button-padding: var(--padding-2);
     --button-bg-primary: var(--theme-bg-special);
@@ -35,36 +38,4 @@
     }
 
     @include mx.component-size();
-
-    &__variant {
-        &--primary {
-            background-color: var(--button-bg-primary);
-
-            &[disabled] {
-                background-color: var(--theme-bg-special);
-            }
-        }
-
-        &--transparent {
-            background-color: transparent;
-        }
-    }
-
-    &:hover .ave-text,
-    &:hover .ave-icon {
-        color: var(--button-hover-color);
-    }
-
-    &[disabled] .ave-text,
-    &[disabled] .ave-icon {
-        color: var(--theme-color-text-placeholder);
-    }
-
-    &[data-animate="on"]:hover {
-        transform: scale(1.05);
-    }
-
-    &[data-animate="on"]:active {
-        transform: scale(0.95);
-    }
 }
