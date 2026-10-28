@@ -1,28 +1,28 @@
 /* Poppins */
 @font-face {
     font-family: "Poppins";
-    src: url("../assets/font/Poppins-Regular.woff2");
+    src: url("../assets/font/Poppins-Regular.woff2") format("woff2");
     font-weight: 400;
     font-style: normal;
 }
 
 @font-face {
     font-family: "Poppins";
-    src: url("../assets/font/Poppins-SemiBold.woff2");
+    src: url("../assets/font/Poppins-SemiBold.woff2") format("woff2");
     font-weight: 600;
     font-style: normal;
 }
 
 @font-face {
     font-family: "Poppins";
-    src: url("../assets/font/Poppins-Italic.woff2");
+    src: url("../assets/font/Poppins-Italic.woff2") format("woff2");
     font-weight: 400;
     font-style: italic;
 }
 
 @font-face {
     font-family: "Poppins";
-    src: url("../assets/font/Poppins-SemiBoldItalic.woff2");
+    src: url("../assets/font/Poppins-SemiBoldItalic.woff2") format("woff2");
     font-weight: 600;
     font-style: italic;
 }
@@ -30,7 +30,7 @@
 /* Jetbrains mono */
 @font-face {
     font-family: "Jetbrains-mono";
-    src: url("../assets/font/JetBrainsMono-VariableFont_wght.woff2");
+    src: url("../assets/font/JetBrainsMono-VariableFont_wght.woff2") format("woff2");
     font-style: normal;
     font-weight: 100 900;
 }
@@ -45,7 +45,7 @@
 /* Source HanSans */
 @font-face {
     font-family: "Source-HanSans";
-    src: url("../assets/font/SourceHanSans-VF.ttf.woff2");
+    src: url("../assets/font/SourceHanSans-VF.subset.woff2") format("woff2");
     font-display: swap;
     font-weight: 100 900;
 }
