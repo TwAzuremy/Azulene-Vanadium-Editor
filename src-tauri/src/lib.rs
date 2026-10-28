@@ -10,6 +10,7 @@ mod config;
 mod error;
 mod utils;
 pub use error::{AppError, FsError};
+use crate::utils::layered_fs;
 
 /// Creates the `tauri-specta` builder and registers all IPC commands on it.
 ///
@@ -133,9 +134,15 @@ pub fn run() {
                 std::env::consts::OS
             );
 
-            // `config::load` never fails; it falls back to defaults and handles
-            // any write-back of those defaults itself.
-            let cfg = config::load(app.handle());
+            // One shared `LayeredFs` per process: build it once up front so both
+            // `config::load` and the managed `FsState` get the same instance — startup
+            // must not construct a second one just to seed defaults.
+            let fs = layered_fs::LayeredFs::new(app.handle().clone());
+
+            // `config::load` never fails; it falls back to defaults and writes those
+            // back through the `fs` it was given, so no extra `LayeredFs` is needed.
+            let cfg = config::load(&fs);
+
             if let Some(window) = app.get_webview_window("main") {
                 if cfg.is_maximized {
                     let _ = window.maximize();
@@ -145,10 +152,7 @@ pub fn run() {
             }
 
             app.manage(config::ConfigState(Mutex::new(cfg)));
-
-            // One shared `LayeredFs` per process, injected as `FsState`.
-            let fs = utils::layered_fs::LayeredFs::new(app.handle().clone());
-            app.manage(commands::lang::FsState(fs));
+            app.manage(layered_fs::FsState(fs));
 
             builder.mount_events(app);
             Ok(())

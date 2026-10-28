@@ -7,7 +7,7 @@
 //! [`AppError::Forbidden`], so this module needs no check of its own.
 
 use crate::error::AppError;
-use crate::utils::layered_fs::LayeredFs;
+use crate::utils::layered_fs::FsState;
 use std::collections::HashMap;
 use tauri::State;
 
@@ -16,13 +16,6 @@ use tauri::State;
 /// Deliberately flat so any backend — JSON files today, a translation service
 /// later — can produce it without changing the frontend contract.
 pub type LangPack = HashMap<String, String>;
-
-/// Tauri-managed state holding the shared [`LayeredFs`] handle.
-///
-/// A dedicated new type gives this module its own `State<FsState>` slot, so the
-/// handle stays reusable and fields can be added without breaking existing
-/// `State` injections.
-pub struct FsState(pub LayeredFs);
 
 /// Builds `lang/<code>.json` for `code`.
 ///

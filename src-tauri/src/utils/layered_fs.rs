@@ -32,6 +32,13 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::FsError;
 
+/// Tauri-managed state holding the shared [`LayeredFs`] handle.
+///
+/// A dedicated new type gives this module its own `State<FsState>` slot, so the
+/// handle stays reusable and fields can be added without breaking existing
+/// `State` injections.
+pub struct FsState(pub LayeredFs);
+
 /// Builds an [`FsError::Io`] carrying the offending path, for a consistent
 /// diagnostic at every call site.
 #[inline]
@@ -82,6 +89,7 @@ pub struct LayeredFs {
     app: AppHandle,
 }
 
+#[allow(dead_code)]
 impl LayeredFs {
     /// Wraps an [`AppHandle`]; directories are resolved on demand, so no I/O
     /// happens here.

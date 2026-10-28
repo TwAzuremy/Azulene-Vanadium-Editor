@@ -8,7 +8,6 @@ use std::sync::{Mutex, MutexGuard};
 use crate::error::{AppError, FsError};
 use crate::utils::layered_fs::LayeredFs;
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
 use tauri_plugin_log::log;
 
 /// Generates a config snapshot, its patch type, `Default`, and `apply` from a
@@ -152,9 +151,8 @@ impl ConfigState {
 /// # Errors
 /// Any [`FsError`] is flattened into [`AppError::Internal`]: failing to persist
 /// config is an internal condition, not a user-facing validation error.
-pub fn save(app: &AppHandle, cfg: &AppConfig) -> Result<(), AppError> {
-    LayeredFs::new(app.clone())
-        .write_user_json(CONFIG_REL, cfg)
+pub fn save(fs: &LayeredFs, cfg: &AppConfig) -> Result<(), AppError> {
+    fs.write_user_json(CONFIG_REL, cfg)
         .map(|_| ())
         .map_err(|e| AppError::Internal(e.to_string()))
 }
@@ -168,26 +166,21 @@ pub fn save(app: &AppHandle, cfg: &AppConfig) -> Result<(), AppError> {
 ///   seed them to disk so the next launch is clean.
 ///
 /// Both branches log at `error`, so failures stay visible to the user.
-pub fn load(app: &AppHandle) -> AppConfig {
-    let fs = LayeredFs::new(app.clone());
-
+pub fn load(fs: &LayeredFs) -> AppConfig {
     match fs.read_json::<AppConfig>(CONFIG_REL) {
         Ok(cfg) => cfg,
         // File exists but is corrupt: use defaults without touching the file.
         Err(FsError::Parse(path, e)) => {
             log::error!("Failed to parse {path}, using default values: {e}");
-
             AppConfig::default()
         }
-
+        
         // Anything else: seed the user layer with defaults.
         Err(e) => {
             log::error!("Failed to load config, writing defaults: {e}");
-
             let cfg = AppConfig::default();
-            // Best effort: a read-only or full disk must not prevent startup.
-            let _ = save(app, &cfg);
-
+            // Using the same fs
+            let _ = save(fs, &cfg);
             cfg
         }
     }

@@ -6,10 +6,10 @@
 //! untouched and returns the error, so the running app can never believe a change
 //! that is not on disk.
 
-use tauri::{AppHandle, State};
-
 use crate::config::{AppConfig, ConfigPatch, ConfigState};
 use crate::error::AppError;
+use crate::utils::layered_fs::FsState;
+use tauri::State;
 
 /// Returns a clone of the current in-memory configuration.
 ///
@@ -49,7 +49,7 @@ pub fn get_config(state: State<'_, ConfigState>) -> Result<AppConfig, AppError> 
 #[tauri::command]
 #[specta::specta]
 pub fn set_config(
-    app: AppHandle,
+    fs: State<'_, FsState>,
     state: State<'_, ConfigState>,
     config: AppConfig,
 ) -> Result<(), AppError> {
@@ -58,7 +58,8 @@ pub fn set_config(
     let mut guard = state.lock();
 
     // Persist first: on failure `?` returns before the in-memory state changes.
-    crate::config::save(&app, &config)?;
+    // `fs` is the process-wide `LayeredFs` managed at setup, not a fresh one.
+    crate::config::save(&fs.0, &config)?;
     *guard = config;
 
     Ok(())
@@ -86,7 +87,7 @@ pub fn set_config(
 #[tauri::command]
 #[specta::specta]
 pub fn update_config(
-    app: AppHandle,
+    fs: State<'_, FsState>,
     state: State<'_, ConfigState>,
     patch: ConfigPatch,
 ) -> Result<AppConfig, AppError> {
@@ -97,7 +98,7 @@ pub fn update_config(
     let mut next = guard.clone();
     next.apply(patch);
 
-    crate::config::save(&app, &next)?;
+    crate::config::save(&fs.0, &next)?;
     // `clone_from` reuses the guard's allocation instead of moving a fresh
     // `AppConfig` in.
     guard.clone_from(&next);
