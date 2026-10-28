@@ -15,12 +15,11 @@ if (import.meta.env.DEV) {
     );
 }
 
-void setupI18n().catch(log.error);
-
 // Fire-and-forget: the store records the error for UI binding, so this `.catch`
 // only prevents an unhandled-rejection warning. `load()` de-duplicates, so a
 // component's own `load()` on mount shares this request.
 useConfigStore.getState().load().catch(log.error);
+await setupI18n().catch(log.error);
 
 gsap.registerPlugin(useGSAP);
 
