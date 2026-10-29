@@ -14,6 +14,7 @@ import AveText from "@ui/text/AveText.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import { dialog } from "@/stores/dialog.ts";
 import AveSettings from "@layout/settings/AveSettings.tsx";
+import AveExplorer from "@/components/common/explorer/AveExplorer";
 
 const LOGO = `${import.meta.env.BASE_URL}azulene.svg`;
 
@@ -157,7 +158,7 @@ function AveSidebar() {
                     <AveText tKey={"app.name"} canSelect={false} />
                 </h2>
             </header>
-            <div className={"__flex--blank"}>{/* TODO: File Explorer */}</div>
+            <AveExplorer />
             <AveDivider />
             <footer className={"ave-sidebar__footer"}>
                 <AveIcon className={"version-icon"} name={"version"} size={"small"} />
