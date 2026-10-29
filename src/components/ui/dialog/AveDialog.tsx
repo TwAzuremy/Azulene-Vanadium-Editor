@@ -5,10 +5,9 @@ import { useDialogStore } from "@/stores/dialog.ts";
 
 /**
  * Props of {@link AveDialog}. Native `<div>` attributes are forwarded to the root
- * element, with two exceptions: `className` is **merged** with the built-in
- * `ave-dialog` class instead of replacing it, and a caller-supplied `onClick` is
- * overridden by the mask-click handler — attach handlers to the content element
- * instead. `ref` goes to the root `<div>`.
+ * element, with one exception: `className` is **merged** with the built-in
+ * `ave-dialog` class instead of replacing it. A caller-supplied `onClick` still
+ * runs, before the built-in mask-click handling. `ref` goes to the root `<div>`.
  */
 export type AveDialogProps = React.HTMLAttributes<HTMLDivElement>;
 
@@ -16,7 +15,7 @@ export type AveDialogProps = React.HTMLAttributes<HTMLDivElement>;
  * Renders whatever the dialog store currently holds; mount it once near the app
  * root.
  */
-const AveDialog = forwardRef<HTMLDivElement, AveDialogProps>(({ className, ...props }, ref) => {
+const AveDialog = forwardRef<HTMLDivElement, AveDialogProps>(({ className, onClick, ...props }, ref) => {
     const show = useDialogStore((s) => s.show);
     const id = useDialogStore((s) => s.id);
     const content = useDialogStore((s) => s.content);
@@ -63,6 +62,10 @@ const AveDialog = forwardRef<HTMLDivElement, AveDialogProps>(({ className, ...pr
             data-show={show}
             ref={ref}
             onClick={(e) => {
+                // Let the caller's handler see every click — including one that
+                // also dismisses the mask — rather than silently swallowing it.
+                onClick?.(e);
+
                 // The root div is the mask (per ave-dialog.scss), so a click whose
                 // target is also `currentTarget` hit the mask itself, not a
                 // descendant. `maskClosable === false` (confirmations) opts out.

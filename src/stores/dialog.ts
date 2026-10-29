@@ -1,5 +1,7 @@
 import { ReactNode } from "react";
 import { create } from "zustand/react";
+import { getCssVar } from "@features/element/cssUtils.ts";
+import { stringToMilliseconds } from "@features/convert/stringTo.ts";
 
 /**
  * Global, single-instance modal dialog state, backed by Zustand.
@@ -83,6 +85,9 @@ type DialogState = {
 /** Monotonic counter stamping each `showModal`; the `close` id check compares against it. */
 let seq = 0;
 
+/** Pending post-`close` cleanup; cleared when a later `close` supersedes it. */
+let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
+
 /**
  * Zustand hook for the dialog store. Mount exactly **one** renderer reading
  * from it; prefer the {@link dialog} facade outside React.
@@ -112,18 +117,25 @@ export const useDialogStore = create<DialogState>((set, get) => ({
     },
 
     close: (result) => {
+        // Read before `set`: afterward the style is dirty and getComputedStyle
+        // would force a reflow on the very frame the exit transition starts.
+        const exitMs = stringToMilliseconds(getCssVar("--duration-medium-interaction")) ?? 300;
+
         const { id, _resolve } = get();
         set({ show: false });
         _resolve?.(result);
 
-        // Wait for the exit transition, then clear — unless a newer `showModal`
-        // replaced the state (id check).
-        setTimeout(() => {
+        // A repeat `close` would otherwise queue a second timer doing the same
+        // id-checked cleanup; drop the stale one first.
+        if (cleanupTimer !== null) clearTimeout(cleanupTimer);
+
+        cleanupTimer = setTimeout(() => {
+            cleanupTimer = null;
             const s = get();
             if (s.id === id && !s.show) {
                 set({ content: null, _resolve: void 0 });
             }
-        }, 300); // Keep it consistent with the exit transition duration in scss
+        }, exitMs);
     },
 }));
 
