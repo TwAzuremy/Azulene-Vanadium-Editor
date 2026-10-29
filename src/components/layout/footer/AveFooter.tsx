@@ -6,13 +6,33 @@ import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import { useCallback, useEffect, useState } from "react";
 
+/**
+ * Reads the collapse flag already present on `<html>`, if any, so mounting this
+ * component never clobbers a value set elsewhere — e.g. by a future persistence
+ * layer that restores the preference before first paint, or by SSR markup.
+ *
+ * Missing or unparseable → `false`, matching the pre-persist default. Guarded on
+ * `document` so importing this module outside a browser (tests, SSR) is safe.
+ */
+function readInitialCollapse(): boolean {
+    if (typeof document === "undefined") return false;
+    return document.documentElement.dataset.collapseSidebar === "true";
+}
+
 function AveFooter() {
     /**
-     * Component-local, deliberately not persisted: collapse is a transient view
-     * preference that resets on reload, so toggling it costs no IPC, disk write
-     * or store notification. (The theme *is* persisted — see `AveSidebar`.)
+     * Component-local, deliberately not persisted *by this component*: collapse
+     * is a transient view preference that resets on reload, so toggling it costs
+     * no IPC, disk write or store notification. (The theme *is* persisted — see
+     * `AveSidebar`.)
+     *
+     * Seeded from the DOM attribute (see {@link readInitialCollapse}) so a value
+     * written before mount is respected rather than overwritten. Today nothing
+     * pre-sets it, so behavior is unchanged; the seeding exists so adding a
+     * persistence layer later does not silently lose the restored value on the
+     * first frame.
      */
-    const [collapse, setCollapse] = useState(false);
+    const [collapse, setCollapse] = useState(readInitialCollapse);
 
     /**
      * Mirrors {@link collapse} onto `<html data-collapse-sidebar="true|false">`,
@@ -22,6 +42,9 @@ function AveFooter() {
      * without prop-drilling the flag. `String(collapse)` yields the literal
      * `"true"` / `"false"`, so rules must match those exact values; the effect
      * keeps the mutation out of the render phase.
+     *
+     * Because the state is seeded from the same attribute, the first run writes
+     * back the value it just read — idempotent on mount.
      */
     useEffect(() => {
         document.documentElement.dataset.collapseSidebar = String(collapse);
