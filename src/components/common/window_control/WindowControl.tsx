@@ -20,12 +20,26 @@ import AveText from "@ui/text/AveText.tsx";
 const RESIZE_SYNC_INTERVAL_MS = 120;
 
 /**
- * The current webview's OS window handle, resolved once at module scope: the
- * calling webview's label is stable for the page's lifetime, so a per-render
- * lookup is wasted. All methods are async and reject if the window is already
+ * Lazily resolve the current webview's OS window handle on first use, caching
+ * the result — including a failed lookup.
+ *
+ * `getCurrentWindow()` throws outside a Tauri runtime (plain browser, Jest,
+ * Storybook), so eager evaluation at module scope would make this file
+ * un-importable in those contexts. Caching keeps the hot path synchronous; the
+ * window label is stable for the page's lifetime, so one entry suffices. All
+ * methods on the returned handle are async and reject if the window is already
  * gone (closed mid-call).
  */
-const appWindow = getCurrentWindow();
+let cachedWindow: ReturnType<typeof getCurrentWindow> | null | undefined;
+function getAppWindow(): ReturnType<typeof getCurrentWindow> | null {
+    if (cachedWindow !== undefined) return cachedWindow;
+    try {
+        cachedWindow = getCurrentWindow();
+    } catch {
+        cachedWindow = null;
+    }
+    return cachedWindow;
+}
 
 /**
  * Writes the observed maximize state to the store, only when it changed.
@@ -57,9 +71,12 @@ const syncMaximized = (maximized: boolean) => {
 let maximizeReadSeq = 0;
 
 function readMaximized(): void {
+    const win = getAppWindow();
+    if (!win) return;
+
     const seq = ++maximizeReadSeq;
 
-    void appWindow
+    void win
         .isMaximized()
         .then((maximized) => {
             if (seq === maximizeReadSeq) syncMaximized(maximized);
@@ -68,11 +85,11 @@ function readMaximized(): void {
 }
 
 function WindowControl() {
-    // `undefined` until the config store finishes loading; the icon and its
-    // tooltip text both depend on it.
-    const cfg = useConfigStore((s) => s.config?.is_maximized);
-    const loaded = cfg !== void 0;
-    const isMaximized = cfg ?? false;
+    // `config !== null` means the store has loaded *something*; a missing
+    // optional field (e.g. `is_maximized?: boolean`) is then handled by the
+    // `?? false` below, instead of being conflated with "still loading".
+    const loaded = useConfigStore((s) => s.config !== null);
+    const isMaximized = useConfigStore((s) => s.config?.is_maximized ?? false);
 
     // Both icons always render, layered in the DOM, and GSAP crossfades between
     // them. Two refs because each animation needs both handles at once.
@@ -89,6 +106,9 @@ function WindowControl() {
     // spurious "changed" write on the first event.
     useEffect(() => {
         if (!loaded) return;
+
+        const win = getAppWindow();
+        if (!win) return; // No Tauri runtime (browser / test) — nothing to observe.
 
         // Tauri's `onResized` is async, so the returned unlisten is not available
         // synchronously; `disposed` covers unmounting mid-registration.
@@ -127,7 +147,7 @@ function WindowControl() {
             // registered" would otherwise be lost; events arriving *during*
             // registration are caught by the listener, and a duplicate query is
             // a no-op through `syncMaximized`.
-            const stop = await appWindow.onResized(requestRead);
+            const stop = await win.onResized(requestRead);
             // Unmounted while waiting: the listener must not outlive the component.
             if (disposed) return stop();
 
@@ -165,18 +185,26 @@ function WindowControl() {
             const [hideEl, showEl] = isMaximized ? [maxIcon, unmaxIcon] : [unmaxIcon, maxIcon];
 
             // First render with a known state: snap to the final position — there
-            // was no visible transition to animate.
+            // was no visible transition to animate. `overwrite: "auto"` here too,
+            // so a fast state flip that lands before the snap runs cannot leave a
+            // stale tween alive on the same (target, property) pair.
             if (isFirstRender.current) {
                 isFirstRender.current = false;
-                gsap.set(hideEl, { opacity: 0, scale: 0.5 });
-                gsap.set(showEl, { opacity: 1, scale: 1 });
+                gsap.set(hideEl, { opacity: 0, scale: 0.5, overwrite: "auto" });
+                gsap.set(showEl, { opacity: 1, scale: 1, overwrite: "auto" });
                 return;
             }
 
-            // Later state changes: crossfade, both teens starting at 0 so they run
-            // in parallel; `back.out(1.5)` gives the appearing icon a slight
+            // Later state changes: crossfade, both tweens starting at 0 so they
+            // run in parallel; `back.out(1.5)` gives the appearing icon a slight
             // overshoot.
-            gsap.timeline()
+            //
+            // `overwrite: "auto"` (via `defaults`) kills prior tweens on the same
+            // (target, property) pair, so spamming maximize / unmaximize cannot
+            // stack two crossfades fighting over the same two icons. Without it,
+            // `useGSAP`'s default `revertOnUpdate: false` would leave the old
+            // timeline alive and produce a visible flicker.
+            gsap.timeline({ defaults: { overwrite: "auto" } })
                 .to(hideEl, { opacity: 0, scale: 0.5, duration: 0.2, ease: "power2.inOut" }, 0)
                 .to(showEl, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(1.5)" }, 0);
         },
@@ -187,9 +215,10 @@ function WindowControl() {
     // does not write to the store: the resize listener is the single writer, and
     // writing here would race with it and double-write. Minimize/close have no
     // state to observe (minimize is transient, close terminates the app).
-    const minimize = () => appWindow.minimize().catch(log.error);
-    const close = () => appWindow.close().catch(log.error);
-    const toggleMaximize = () => appWindow.toggleMaximize().catch(log.error);
+    // `?.` short-circuits in non-Tauri contexts; no-op is the right behavior there.
+    const minimize = () => getAppWindow()?.minimize().catch(log.error);
+    const close = () => getAppWindow()?.close().catch(log.error);
+    const toggleMaximize = () => getAppWindow()?.toggleMaximize().catch(log.error);
 
     return (
         <div className="window-control">
