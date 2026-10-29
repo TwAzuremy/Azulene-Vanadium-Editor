@@ -106,6 +106,13 @@ function AveTooltip({
     const textRef = useRef<HTMLParagraphElement>(null);
 
     /**
+     * `--tooltip-distance` resolved for this element. It only changes with theme / density,
+     * not per resize frame — and `getComputedStyle` is the dominant per-frame cost once a
+     * resize storm fans out to N tooltips. Read once per hover session instead.
+     */
+    const distanceRef = useRef<number | null>(null);
+
+    /**
      * Writes the horizontal viewport correction into `--tooltip-shift-x` on the bubble.
      *
      * Measures from the wrapper's rect, not the bubble's: while hidden the bubble still carries
@@ -123,9 +130,13 @@ function AveTooltip({
         const tipWidth = text.offsetWidth;
         const viewportWidth = document.documentElement.clientWidth;
 
-        // Resolve `--tooltip-distance` for this element so theme / density overrides apply;
-        // a missing variable resolves to 0 (bubble flush against the wrapper).
-        const distance = cssLengthToPx(getCssVar("--tooltip-distance", wrapper), wrapper);
+        let distance = distanceRef.current;
+        if (distance === null) {
+            // Resolve `--tooltip-distance` so theme / density overrides apply; a missing
+            // variable resolves to 0 (bubble flush against the wrapper).
+            distance = cssLengthToPx(getCssVar("--tooltip-distance", wrapper), wrapper);
+            distanceRef.current = distance;
+        }
 
         let tipLeft: number;
         switch (placement) {
@@ -155,6 +166,10 @@ function AveTooltip({
 
     /** Shift first (before the reveal transition starts), then the caller's handler. */
     const handleMouseEnter = (event: React.MouseEvent<HTMLDivElement>) => {
+        // Invalidate the cached distance: the theme / density may have changed since the
+        // previous hover, and the user is about to look at the result.
+        distanceRef.current = null;
+
         updateShift();
         onMouseEnter?.(event);
     };
@@ -166,6 +181,14 @@ function AveTooltip({
 
     // Shared `window` listener; re-targets because `updateShift` changes identity with `placement`.
     useEffect(() => subscribeToWindowResize(updateShift), [updateShift]);
+
+    // A visible bubble whose content just changed (e.g. locale switch) keeps the old
+    // `--tooltip-shift-x` until the next mouseenter; fix it as soon as the new text is laid out.
+    useEffect(() => {
+        if (wrapperRef.current?.matches(":hover")) {
+            updateShift();
+        }
+    }, [tip, updateShift]);
 
     return (
         <div
