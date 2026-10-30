@@ -1,0 +1,64 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-input__container {
+    display: flex;
+    align-items: center;
+
+    margin: 0 var(--padding-2);
+    padding: 0 var(--padding-2);
+    padding-right: 0;
+    background: var(--theme-bg-special);
+    border-radius: 8px;
+
+    &:focus-within {
+        >.ave-icon {
+            color: var(--theme-color-primary);
+        }
+    }
+}
+
+.ave-input {
+    @include mx.component-size();
+
+    /// Remove default style
+    border: none;
+    outline: none;
+    box-shadow: none;
+    background: none;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+
+    flex: 1;
+    height: 100%;
+    min-width: 0;
+    margin: 0 var(--padding-2);
+
+    font: inherit;
+    color: inherit;
+    font-size: var(--size-font--md);
+
+    &::placeholder {
+        font-family: var(--font-app) var(--font-fallback);
+        color: var(--theme-color-text-placeholder);
+    }
+
+    &~&__clear {
+        opacity: 0;
+        pointer-events: none;
+
+        transition: opacity var(--duration-micro-interaction) var(--duration-micro-interaction),
+            transform var(--duration-micro-interaction) var(--cb-status-indicator);
+
+        &:hover .ave-icon {
+            color: var(--theme-color-error);
+        }
+    }
+
+    &:not(:placeholder-shown) {
+        ~.ave-input__clear {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
+}
