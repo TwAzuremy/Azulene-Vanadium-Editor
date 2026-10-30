@@ -75,9 +75,12 @@ type DialogState = {
     showModal: <T = void>(opts: DialogOptions) => Promise<T>;
 
     /**
-     * Closes the current dialog and resolves its promise with `result`. Safe to
-     * call twice — `_resolve` is already consumed, and the id check skips the
-     * cleanup when a newer `showModal` has taken over.
+     * Closes the current dialog and resolves its promise with `result`.
+     *
+     * Safe to call twice: `_resolve` is still set until the 300 ms cleanup runs,
+     * but resolving an already-settled promise is a no-op, so the second call
+     * changes nothing. The id check in the deferred cleanup also skips wiping
+     * state when a newer `showModal` has taken over.
      */
     close: (result?: unknown) => void;
 };
