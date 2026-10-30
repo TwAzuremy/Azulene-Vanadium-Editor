@@ -145,15 +145,24 @@ export function cssLengthToPx(value: string, el: Element): number {
  *
  * Requires `document.body`: `appendChild` throws if called before `<body>` is
  * parsed. Returns `0` for a value that resolves to zero, and `NaN` for values
- * the browser rejects.
+ * the browser rejects — detected by the rejected declaration leaving
+ * `style.width` unset, since the probe's own rendered width would be `0` either
+ * way.
  */
 function measureLength(value: string): number {
     const probe = document.createElement("div");
-    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;width:${value};`;
+    probe.style.cssText =
+        "position:absolute;visibility:hidden;pointer-events:none;";
+    probe.style.width = value;
+    // A rejected declaration never reaches the inline style, so an empty
+    // `style.width` is how "invalid" (`NaN`) is told apart from a legitimate
+    // zero-width result.
+    if (probe.style.width === "") return Number.NaN;
+
     document.body.appendChild(probe);
-
-    const px = probe.getBoundingClientRect().width;
-    probe.remove();
-
-    return px;
+    try {
+        return probe.getBoundingClientRect().width;
+    } finally {
+        probe.remove();
+    }
 }
