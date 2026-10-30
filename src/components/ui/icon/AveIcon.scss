@@ -2,6 +2,7 @@
 
 .ave-icon {
     color: var(--theme-color-text-secondary);
+    transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
 
     &__size {
         &--small {

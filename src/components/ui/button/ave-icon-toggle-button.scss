@@ -21,22 +21,21 @@
 
     @include mx.component-size();
 
-    > .ave-icon {
+    >.ave-icon {
         color: var(--theme-color-text-secondary);
-        transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
     }
 
     input[type="checkbox"] {
         display: none;
 
-        & ~ .ave-icon {
+        &~.ave-icon {
             transform: translateY(0px);
             transition:
-                    color var(--duration-micro-interaction) var(--cb-theme-switch),
-                    transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
+                color var(--duration-micro-interaction) var(--cb-theme-switch),
+                transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
         }
 
-        &:checked ~ .ave-icon {
+        &:checked~.ave-icon {
             transform: translateY(calc(-100% - var(--padding-2)));
         }
     }
