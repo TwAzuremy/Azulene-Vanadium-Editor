@@ -1,0 +1,23 @@
+/// Text exceeds the ellipsis
+///
+/// Note:
+///   1. Multiline relies on `-webkit-box`, which can override the element's original display.
+///      Pay attention to layout changes if it was originally inline-block or flex.
+///   2. Putting it in a flex item will break multi-line, you need to give the item `min-width: 0`
+///   3. When `$break-all` is on, long English words or numbers will break at any character;
+///      turn it on as needed for mixed Chinese and English text.
+///   4. The standard `line-clamp` property isn't actually working yet, it's kept for future compatibility.
+@mixin ellipsis($lines: 1) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    @if $lines == 1 {
+        white-space: nowrap;
+    } @else {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: $lines;
+        line-clamp: $lines;
+        word-break: break-all;
+    }
+}
