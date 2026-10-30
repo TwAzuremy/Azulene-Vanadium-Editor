@@ -1,3 +1,5 @@
+const TIME_PATTERN = /^(\d*\.?\d+)(s|ms)$/;
+
 /**
  * Parses a CSS `<time>` string (`"1.5s"`, `"250ms"`) into milliseconds.
  *
@@ -17,19 +19,14 @@
  * with `=== null`, never a falsy check.
  */
 export function stringToMilliseconds(timeStr: string): number | null {
-    const pattern = /^(\d*\.?\d+)(s|ms)$/;
-    const match = timeStr.trim().match(pattern);
+    const match = timeStr.trim().match(TIME_PATTERN);
 
     if (!match) return null;
 
     const value = parseFloat(match[1]);
     const unit = match[2] as "s" | "ms";
 
-    if (unit === "s") {
-        return value * 1000;
-    } else if (unit === "ms") {
-        return value;
-    }
+    if (unit === "s") return value * 1000;
 
-    return null;
+    return value;
 }
