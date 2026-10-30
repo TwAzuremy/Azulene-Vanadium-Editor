@@ -7,5 +7,9 @@
     "app.settings": "设置",
     "app.switch-theme.2light": "浅色模式",
     "app.switch-theme.2dark": "深色模式",
-    "app.collapse.sidebar": "折叠侧边栏"
+    "app.collapse.sidebar": "折叠侧边栏",
+    "explorer.open-on-disk": "在磁盘中打开",
+    "explorer.history": "历史记录",
+    "explorer.workspace": "选择工作区",
+    "placeholder.search": "搜索"
 }

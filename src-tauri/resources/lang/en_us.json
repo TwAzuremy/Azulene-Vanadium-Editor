@@ -7,5 +7,9 @@
     "app.settings": "Settings",
     "app.switch-theme.2light": "To Light Mode",
     "app.switch-theme.2dark": "To Dark Mode",
-    "app.collapse.sidebar": "Collapse Sidebar"
+    "app.collapse.sidebar": "Collapse Sidebar",
+    "explorer.open-on-disk": "Open on disk",
+    "explorer.history": "History",
+    "explorer.workspace": "Workspace",
+    "placeholder.search": "Search"
 }

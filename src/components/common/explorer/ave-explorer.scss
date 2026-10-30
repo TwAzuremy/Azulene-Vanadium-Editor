@@ -1,3 +1,40 @@
+@use "@styles/abstracts/_mixins" as mx;
+
 .ave-explorer {
     flex: 1;
+
+    &__header {
+        display: flex;
+        padding: 0 var(--padding-3);
+    }
+
+    &__workspace {
+        flex: 1;
+
+        display: flex;
+        align-items: center;
+        min-width: 0;
+
+        >.ave-icon {
+            margin-left: var(--padding-2);
+        }
+
+        &--name {
+            @include mx.ellipsis;
+
+            font-size: var(--size-font--md);
+            padding: 0 var(--padding-2);
+            line-height: 1.5em;
+
+            user-select: none;
+        }
+    }
+
+    .ave-input__container {
+        margin: var(--padding-2) var(--padding-3) 0;
+    }
+
+    .files-list {
+        overflow: auto;
+    }
 }
