@@ -41,10 +41,8 @@
         }
     }
 
-    > .ave-divider.ave-divider__direction--horizontal {
+    .ave-divider.ave-divider__direction--horizontal {
         --divider-padding: var(--sidebar-padding);
-
-        padding: var(--padding-2) 0;
     }
 
     &__footer {
