@@ -19,7 +19,7 @@
         align-items: center;
         min-width: 0;
 
-        >.ave-icon {
+        > .ave-icon {
             margin-left: var(--padding-2);
         }
 
@@ -39,17 +39,22 @@
     }
 
     .file-list {
+        position: relative;
         flex: 1;
         padding: 0 var(--padding-3);
         min-height: 0;
         overflow: hidden auto;
 
-        .node-container {
-            margin-top: var(--padding-1);
+        &__inner {
+            position: relative;
+            width: 100%;
         }
 
-        >.node-container:first-child {
-            margin-top: 0;
+        &__row {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
         }
     }
 }

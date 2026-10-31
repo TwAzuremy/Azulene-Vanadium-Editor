@@ -7,7 +7,8 @@ import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveInput from "@/components/ui/input/AveInput";
 import { useTranslation } from "react-i18next";
-import { InputEvent, useState } from "react";
+import { InputEvent, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { open } from "@tauri-apps/plugin-dialog";
 import { basename } from "@tauri-apps/api/path";
 import { fsApi } from "@/api/fs";
@@ -20,9 +21,70 @@ type Workspace = {
     entries: FileEntry[];
 };
 
+/** Expansion state for one directory, keyed by its absolute path. */
+type FolderState = {
+    expanded: boolean;
+    /** `null` until the first successful listing. */
+    children: FileEntry[] | null;
+};
+
+/** One rendered tree row: the entry plus its depth for indentation. */
+type VisibleNode = {
+    node: FileEntry;
+    depth: number;
+};
+
+/** Row height in CSS pixels, matching `--size-component--sm`. */
+const ROW_HEIGHT = 32;
+
+/**
+ * Flattens the expanded tree into the linear list the virtualizer renders.
+ *
+ * The tree is no longer made of nested DOM containers: every visible entry gets
+ * one row, and only the rows reported by the virtualizer are mounted. Order and
+ * indentation are derived from the depth passed down during this walk.
+ */
+function flattenTree(
+    entries: FileEntry[],
+    folders: Map<string, FolderState>,
+    depth = 0,
+    rows: VisibleNode[] = [],
+): VisibleNode[] {
+    for (const entry of entries) {
+        rows.push({ node: entry, depth });
+
+        if (!entry.isFolder) continue;
+
+        const state = folders.get(entry.path);
+        if (state?.expanded && state.children) {
+            flattenTree(state.children, folders, depth + 1, rows);
+        }
+    }
+
+    return rows;
+}
+
 const AveExplorer = () => {
     const { t } = useTranslation();
     const [workspace, setWorkspace] = useState<Workspace | null>(null);
+    const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
+
+    const scrollRef = useRef<HTMLDivElement>(null);
+    // Guards against a second request for a folder that is still loading.
+    const loadingFolders = useRef<Set<string>>(new Set());
+
+    const rows = useMemo(
+        () => flattenTree(workspace?.entries ?? [], folders),
+        [workspace, folders],
+    );
+
+    const virtualizer = useVirtualizer({
+        count: rows.length,
+        getScrollElement: () => scrollRef.current,
+        estimateSize: () => ROW_HEIGHT,
+        overscan: 10,
+        getItemKey: (index) => rows[index]?.node.path ?? index,
+    });
 
     // TODO: Test debounce and the operation during Pinyin input.
     function onInput(e: InputEvent<HTMLInputElement>) {
@@ -47,8 +109,53 @@ const AveExplorer = () => {
             // Commit name and entries together, so a failed listing never leaves
             // the header pointing at a workspace whose files are not shown.
             setWorkspace({ path: selected, name, entries });
+            // A new workspace starts collapsed, at the top of the list.
+            setFolders(new Map());
+            scrollRef.current?.scrollTo({ top: 0 });
         } catch (error) {
             log.error("Failed to load the workspace: ", error);
+        }
+    }
+
+    async function toggleFolder(node: FileEntry) {
+        if (!node.isFolder) return;
+
+        const state = folders.get(node.path);
+
+        if (state?.expanded) {
+            setFolders((prev) => {
+                const next = new Map(prev);
+                next.set(node.path, { expanded: false, children: state.children });
+                return next;
+            });
+            return;
+        }
+
+        // Children are loaded once; later expansions reuse the cached listing.
+        if (state?.children) {
+            setFolders((prev) => {
+                const next = new Map(prev);
+                next.set(node.path, { expanded: true, children: state.children });
+                return next;
+            });
+            return;
+        }
+
+        if (loadingFolders.current.has(node.path)) return;
+        loadingFolders.current.add(node.path);
+
+        try {
+            const children = await fsApi.list(node.path);
+
+            setFolders((prev) => {
+                const next = new Map(prev);
+                next.set(node.path, { expanded: true, children });
+                return next;
+            });
+        } catch (error) {
+            log.error(`Failed to read folder: ${node.path}`, error);
+        } finally {
+            loadingFolders.current.delete(node.path);
         }
     }
 
@@ -80,10 +187,29 @@ const AveExplorer = () => {
                 onInput={onInput}
             />
             <AveDivider />
-            <div className="file-list">
-                {workspace?.entries.map((entry) => (
-                    <AveTreeNode key={entry.path} node={entry} />
-                ))}
+            <div className="file-list" ref={scrollRef}>
+                <div className="file-list__inner" style={{ height: virtualizer.getTotalSize() }}>
+                    {virtualizer.getVirtualItems().map((virtualRow) => {
+                        const row = rows[virtualRow.index];
+
+                        return (
+                            <div
+                                key={virtualRow.key}
+                                className="file-list__row"
+                                data-index={virtualRow.index}
+                                ref={virtualizer.measureElement}
+                                style={{ transform: `translateY(${virtualRow.start}px)` }}
+                            >
+                                <AveTreeNode
+                                    node={row.node}
+                                    depth={row.depth}
+                                    isExpanded={folders.get(row.node.path)?.expanded ?? false}
+                                    onToggle={toggleFolder}
+                                />
+                            </div>
+                        );
+                    })}
+                </div>
             </div>
         </div>
     );
