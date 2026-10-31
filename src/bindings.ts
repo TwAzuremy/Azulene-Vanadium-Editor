@@ -69,6 +69,45 @@ export const commands = {
 	 *  `Parse` from the underlying read.
 	 */
 	readLang: (code: string) => typedError<{ [key in string]: string }, AppError>(__TAURI_INVOKE("read_lang", { code })),
+	/**
+	 *  Lists the direct children of `path`, folders first and then by name
+	 *  (case-insensitive). The walk is **not** recursive.
+	 * 
+	 *  `path` must be absolute: this is the explorer's view of the local
+	 *  filesystem, not the sandboxed relative layer used for app data.
+	 * 
+	 *  # Errors
+	 *  [`AppError::Validation`] if `path` is not absolute or not a directory,
+	 *  [`AppError::NotFound`] if it does not exist, and [`AppError::Io`] if it
+	 *  cannot be read.
+	 * 
+	 *  # Blocking
+	 *  Uses synchronous [`std::fs`] calls; a directory listing is short-lived, and
+	 *  the command runs off the IPC serialisation path like the other commands.
+	 */
+	listDir: (path: string) => typedError<({
+	/**  File or directory name, without its parent path. */
+	name: string,
+	/**  `true` for directories. Symlinks are resolved to their target. */
+	isFolder: boolean,
+	/**
+	 *  Extension without the leading dot; empty for directories and files
+	 *  without an extension.
+	 */
+	ext: string,
+	/**  Absolute path of the entry. */
+	path: string,
+	/**
+	 *  Size in bytes; `0` for directories.
+	 * 
+	 *  `metadata.len()` is a `u64`, which `specta-typescript` refuses to export
+	 *  (it would become a lossy `bigint`) and which it renders as
+	 *  `number | null` for `f64`. Declaring it as `u32` just for the generated
+	 *  type keeps the frontend field a plain `number`; Serde still sends the
+	 *  full `u64` as a JSON number.
+	 */
+	size: number,
+})[], AppError>(__TAURI_INVOKE("list_dir", { path })),
 };
 
 /* Types */

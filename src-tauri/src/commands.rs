@@ -8,6 +8,7 @@ use tauri::Wry;
 use tauri_specta::{Builder, collect_commands};
 
 mod config;
+mod fs;
 pub(crate) mod lang;
 
 /// Registers every frontend-callable command on `builder`.
@@ -21,5 +22,6 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         config::set_config,
         config::update_config,
         lang::read_lang,
+        fs::list_dir,
     ])
 }
