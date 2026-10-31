@@ -15,6 +15,7 @@ import { basename } from "@tauri-apps/api/path";
 import { fsApi } from "@/api/fs";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import { log } from "@/log/log.ts";
+import { openPath } from "@tauri-apps/plugin-opener";
 
 type Workspace = {
     path: string;
@@ -179,6 +180,13 @@ const AveExplorer = () => {
         }
     }
 
+    async function openFolderInSysDrive() {
+        const path = workspace?.path;
+
+        if (!path) return;
+        await openPath(path);
+    }
+
     const toggleFolder = useCallback(
         async (node: FileEntry) => {
             if (!node.isFolder) return;
@@ -238,6 +246,7 @@ const AveExplorer = () => {
                         icon={<AveIcon name={"hard-drive"} size={"small"} />}
                         size={"small"}
                         disabled={!workspace}
+                        onClick={openFolderInSysDrive}
                     />
                 </AveTooltip>
                 <AveDivider direction={"vertical"} />
