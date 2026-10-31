@@ -1,5 +1,25 @@
 @use "@styles/abstracts/_mixins" as mx;
 
+@keyframes folder-open {
+    from {
+        grid-template-rows: 0fr;
+    }
+
+    to {
+        grid-template-rows: 1fr;
+    }
+}
+
+@keyframes folder-close {
+    from {
+        grid-template-rows: 1fr;
+    }
+
+    to {
+        grid-template-rows: 0fr;
+    }
+}
+
 .node-container {
     --folder-hover-bg: rgba(255, 213, 73, 0.12);
     --file-hover-bg: rgba(33, 150, 243, 0.12);
@@ -33,7 +53,25 @@
         background: var(--file-hover-bg);
     }
 
+    .node-animation {
+        display: grid;
+        grid-template-rows: 0fr;
+
+        &[data-expanded="true"] {
+            grid-template-rows: 1fr;
+            animation: folder-open var(--duration-micro-interaction) var(--cb-status-indicator);
+        }
+
+        &[data-expanded="false"] {
+            grid-template-rows: 0fr;
+            animation: folder-close var(--duration-micro-interaction) var(--cb-status-indicator);
+        }
+    }
+
     .node-children {
         margin-left: var(--padding-3);
+
+        overflow: hidden;
+        min-height: 0;
     }
 }
