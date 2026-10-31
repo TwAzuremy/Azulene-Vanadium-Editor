@@ -39,10 +39,6 @@
     }
 
     .file-list {
-        --node-opacity: 1;
-        --folder-color: rgba(255, 213, 79, var(--node-opacity));
-        --file-color: rgba(33, 150, 243, var(--node-opacity));
-
         flex: 1;
         padding: 0 var(--padding-3);
         min-height: 0;

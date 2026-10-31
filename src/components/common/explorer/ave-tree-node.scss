@@ -1,6 +1,9 @@
 @use "@styles/abstracts/_mixins" as mx;
 
 .node-container {
+    --folder-hover-bg: rgba(255, 213, 73, 0.12);
+    --file-hover-bg: rgba(33, 150, 243, 0.12);
+    --file-active-color: #2196f3;
 
     .explorer-folder,
     .explorer-file {
@@ -10,8 +13,9 @@
         display: flex;
         align-items: center;
         padding: 0 var(--padding-2);
-        // TODO: Outline Display (Test)
-        background-color: aqua;
+        border-radius: 8px;
+
+        transition: background var(--duration-theme-switch) var(--cb-theme-switch);
 
         .ave-text {
             @include mx.ellipsis;
@@ -19,6 +23,14 @@
             flex: 1;
             margin-left: var(--padding-2);
         }
+    }
+
+    .explorer-folder:hover {
+        background: var(--folder-hover-bg);
+    }
+
+    .explorer-file:hover {
+        background: var(--file-hover-bg);
     }
 
     .node-children {
