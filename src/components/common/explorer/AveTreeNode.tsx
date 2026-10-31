@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { FileEntry } from "@/types/explorer/fs";
 import "./ave-tree-node.scss";
 import AveText from "@/components/ui/text/AveText";
@@ -12,7 +13,19 @@ type AveTreeNodeProps = {
     onToggle: (node: FileEntry) => void;
 };
 
-function AveTreeNode({ node, depth, isExpanded, onToggle }: AveTreeNodeProps) {
+/**
+ * One row of the virtualized tree.
+ *
+ * Memoized because the virtualizer re-renders the list on every scroll event:
+ * a row whose entry, depth, expansion state and toggle callback are unchanged
+ * must not re-render just because the scroll offset moved.
+ */
+const AveTreeNode = memo(function AveTreeNode({
+    node,
+    depth,
+    isExpanded,
+    onToggle,
+}: AveTreeNodeProps) {
     return (
         <div className={"node-container"} title={node.path}>
             <div
@@ -30,6 +43,6 @@ function AveTreeNode({ node, depth, isExpanded, onToggle }: AveTreeNodeProps) {
             </div>
         </div>
     );
-}
+});
 
 export default AveTreeNode;

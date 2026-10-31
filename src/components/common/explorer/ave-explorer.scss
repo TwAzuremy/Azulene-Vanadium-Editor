@@ -44,6 +44,10 @@
         padding: 0 var(--padding-3);
         min-height: 0;
         overflow: hidden auto;
+        // The browser's scroll anchoring fights a virtualizer when rows are
+        // inserted or removed (expand/collapse), so leave offset management to
+        // the virtualizer.
+        overflow-anchor: none;
 
         &__inner {
             position: relative;
@@ -55,6 +59,7 @@
             top: 0;
             left: 0;
             width: 100%;
+            height: var(--size-component--sm);
         }
     }
 }
