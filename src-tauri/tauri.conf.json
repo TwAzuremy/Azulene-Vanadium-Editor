@@ -13,8 +13,8 @@
         "windows": [
             {
                 "title": "azulene-vanadium",
-                "width": 1280,
-                "height": 720,
+                "width": 1200,
+                "height": 800,
                 "center": true,
                 "decorations": false,
                 "visible": false,
