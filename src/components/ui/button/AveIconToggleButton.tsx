@@ -29,7 +29,7 @@ type AveIconToggleButtonProps = {
 
     /** Called with the attempted value; the parent must flip `isActive` or nothing changes. */
     onChecked?: (checked: boolean) => void;
-} & React.HTMLAttributes<HTMLLabelElement>;
+} & React.ButtonHTMLAttributes<HTMLLabelElement>;
 
 /**
  * Icon-only toggle: a hidden `<input type="checkbox">` inside a `<label>`, with the icon

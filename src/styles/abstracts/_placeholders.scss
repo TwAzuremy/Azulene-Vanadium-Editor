@@ -18,6 +18,7 @@
     }
 
     &:hover {
+
         .ave-text,
         .ave-icon {
             color: var(--button-hover-color);
@@ -25,17 +26,18 @@
     }
 
     &:is([disabled], :has(input:disabled)) {
+
         .ave-text,
         .ave-icon {
             color: var(--theme-color-text-placeholder);
         }
     }
 
-    &[data-animate="on"]:hover {
+    &[data-animate="on"]:not([disabled]):hover {
         transform: scale(1.05);
     }
 
-    &[data-animate="on"]:active {
+    &[data-animate="on"]:not([disabled]):active {
         transform: scale(0.95);
     }
 }

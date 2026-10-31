@@ -29,7 +29,7 @@ type AveButtonProps = {
 
     /** Emitted as `data-animate="on" | "off"`; the animation itself lives in `ave-button.scss`. */
     clickAnimate?: "on" | "off";
-} & React.HTMLAttributes<HTMLButtonElement>;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>;
 
 /**
  * Themed `<button>` with optional icon and text, BEM size/variant modifiers, and a
