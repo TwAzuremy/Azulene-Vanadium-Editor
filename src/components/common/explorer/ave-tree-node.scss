@@ -1,0 +1,27 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.node-container {
+
+    .explorer-folder,
+    .explorer-file {
+        height: var(--size-component--sm);
+        font-size: var(--size-font--sm);
+
+        display: flex;
+        align-items: center;
+        padding: 0 var(--padding-2);
+        // TODO: Outline Display (Test)
+        background-color: aqua;
+
+        .ave-text {
+            @include mx.ellipsis;
+
+            flex: 1;
+            margin-left: var(--padding-2);
+        }
+    }
+
+    .node-children {
+        margin-left: var(--padding-4);
+    }
+}

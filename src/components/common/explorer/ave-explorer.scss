@@ -2,6 +2,10 @@
 
 .ave-explorer {
     flex: 1;
+    min-height: 0;
+
+    display: flex;
+    flex-direction: column;
 
     &__header {
         display: flex;
@@ -34,7 +38,22 @@
         margin: var(--padding-2) var(--padding-3) 0;
     }
 
-    .files-list {
-        overflow: auto;
+    .file-list {
+        --node-opacity: 1;
+        --folder-color: rgba(255, 213, 79, var(--node-opacity));
+        --file-color: rgba(33, 150, 243, var(--node-opacity));
+
+        flex: 1;
+        padding: 0 var(--padding-3);
+        min-height: 0;
+        overflow: hidden auto;
+
+        .node-container {
+            margin-top: var(--padding-1);
+        }
+
+        >.node-container:first-child {
+            margin-top: 0;
+        }
     }
 }
