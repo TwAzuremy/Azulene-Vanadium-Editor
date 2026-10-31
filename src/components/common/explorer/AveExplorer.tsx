@@ -78,27 +78,38 @@ type AveFileListProps = {
  * Virtualized viewport of the flattened tree.
  *
  * Kept separate from {@link AveExplorer} on purpose: the virtualizer updates
- * React state on every scroll event, and rendering the header, input and
- * workspace controls each time only adds work to the scroll loop.
+ * while scrolling, and rendering the header, input and workspace controls each
+ * time only adds work to the scroll loop.
  *
- * Rows have a fixed height, so no `measureElement`/`ResizeObserver` is attached
- * — measuring every mounted row on scroll costs layout reads for no benefit.
+ * `directDomUpdates` writes row transforms and the sizer height straight to the
+ * DOM while the visible range is unchanged, so scrolling no longer commits a
+ * React render per frame. `measureElement` is still attached because that
+ * direct-positioning path reads the element cache, but the fixed row height
+ * means a row is measured once and never resized.
  */
 function AveFileList({ scrollRef, rows, folders, onToggle }: AveFileListProps) {
     const getScrollElement = useCallback(() => scrollRef.current, [scrollRef]);
     const getItemKey = useCallback((index: number) => rows[index]?.node.path ?? index, [rows]);
 
-    const virtualizer = useVirtualizer({
+    const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
         count: rows.length,
         getScrollElement,
         estimateSize: estimateRowSize,
-        overscan: 5,
+        overscan: 10,
         getItemKey,
+        // Scroll-only updates are written straight to the DOM (row transforms
+        // and the sizer height) instead of re-rendering every visible row.
+        directDomUpdates: true,
+        // A range change is a normal React update: with `flushSync` disabled,
+        // it no longer blocks the scroll handler. Overscan keeps rows mounted
+        // ahead of the viewport while React catches up.
+        useFlushSync: false,
     });
 
     return (
         <div className="file-list" ref={scrollRef}>
-            <div className="file-list__inner" style={{ height: virtualizer.getTotalSize() }}>
+            {/* `containerRef` owns the inner height; do not also render it. */}
+            <div className="file-list__inner" ref={virtualizer.containerRef}>
                 {virtualizer.getVirtualItems().map((virtualRow) => {
                     const row = rows[virtualRow.index];
 
@@ -106,7 +117,8 @@ function AveFileList({ scrollRef, rows, folders, onToggle }: AveFileListProps) {
                         <div
                             key={virtualRow.key}
                             className="file-list__row"
-                            style={{ transform: `translateY(${virtualRow.start}px)` }}
+                            data-index={virtualRow.index}
+                            ref={virtualizer.measureElement}
                         >
                             <AveTreeNode
                                 node={row.node}

@@ -16,9 +16,9 @@ type AveTreeNodeProps = {
 /**
  * One row of the virtualized tree.
  *
- * Memoized because the virtualizer re-renders the list on every scroll event:
- * a row whose entry, depth, expansion state and toggle callback are unchanged
- * must not re-render just because the scroll offset moved.
+ * Memoized because the virtualizer re-renders the list whenever the visible
+ * range changes: a row whose entry, depth, expansion state and toggle callback
+ * are unchanged must not re-render just because the range moved.
  */
 const AveTreeNode = memo(function AveTreeNode({
     node,
