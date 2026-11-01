@@ -1,5 +1,14 @@
 import "./ave-popover.scss";
-import React, { createContext, forwardRef, useContext, useMemo, useState } from "react";
+import React, {
+    createContext,
+    forwardRef,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import { combinedClassName } from "@features/element/idProcessing.ts";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 
@@ -202,10 +211,13 @@ const AvePopoverTrigger = forwardRef<HTMLDivElement, AvePopoverTriggerProps>(
  * `data-open` — `"false"` initially, flipped by every click on the wrapped element
  * — plus the `data-placement` / `data-alignment` consumed by the stylesheet.
  *
+ * While open, a pointer press anywhere outside the root dismisses it. The root
+ * contains both the wrapped element and the panel, so interacting with either one
+ * leaves it open; geometry and boundary correction are out of scope here.
+ *
  * The parts are split the other way round from the DOM order: {@link AvePopoverContent}
  * wraps the element the user clicks, {@link AvePopoverTrigger} holds the panel. Both
- * must be rendered directly inside `<AvePopover>`; geometry, outside-click dismissal
- * and boundary correction are out of scope here.
+ * must be rendered directly inside `<AvePopover>`.
  */
 const AvePopover = Object.assign(
     forwardRef<HTMLDivElement, AvePopoverProps>(function AvePopover(
@@ -213,6 +225,21 @@ const AvePopover = Object.assign(
         ref,
     ) {
         const [isOpen, setIsOpen] = useState(false);
+
+        // The root node is needed for the outside-press check, while `ref` is the
+        // caller's. A memoised callback ref forwards to it without making React
+        // detach and re-attach the root on every render.
+        const rootRef = useRef<HTMLDivElement>(null);
+
+        const setRootRef = useCallback(
+            (node: HTMLDivElement | null) => {
+                rootRef.current = node;
+
+                if (typeof ref === "function") ref(node);
+                else if (ref) ref.current = node;
+            },
+            [ref],
+        );
 
         // Stable identity: a fresh `toggle` per render would re-render every consumer
         // (Content clones its child) on unrelated parent updates. The functional
@@ -224,11 +251,35 @@ const AvePopover = Object.assign(
             [],
         );
 
+        // Mounted only while open: a closed popover has nothing to dismiss, and
+        // keeping the listener off avoids running a document-level handler for
+        // every click in the application.
+        useEffect(() => {
+            if (!isOpen) return;
+
+            // `pointerdown` rather than `click`: the panel should disappear as soon
+            // as the user presses elsewhere, even if that press turns into a drag.
+            // Capture phase so an outside element that stops propagation still
+            // dismisses. Presses on the wrapped element are inside the root, so they
+            // reach its own `onClick` and close it by toggling instead.
+            const handlePointerDown = (event: PointerEvent) => {
+                const root = rootRef.current;
+                if (root === null) return;
+                if (event.target instanceof Node && root.contains(event.target)) return;
+
+                setIsOpen(false);
+            };
+
+            document.addEventListener("pointerdown", handlePointerDown, true);
+
+            return () => document.removeEventListener("pointerdown", handlePointerDown, true);
+        }, [isOpen]);
+
         return (
             <AvePopoverContext.Provider value={contextValue}>
                 <div
                     {...props}
-                    ref={ref}
+                    ref={setRootRef}
                     className={combinedClassName("ave-popover", className)}
                     data-placement={placement}
                     data-alignment={alignment}
