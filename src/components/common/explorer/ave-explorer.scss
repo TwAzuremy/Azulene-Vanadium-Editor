@@ -10,6 +10,11 @@
     &__header {
         display: flex;
         padding: 0 var(--padding-3);
+
+        .ave-popover {
+            --popover-distance: calc(var(--padding-3) + var(--padding-2));
+            --popover-radius: 0 12px 12px;
+        }
     }
 
     &__workspace {

@@ -18,6 +18,7 @@ import { fsApi } from "@/api/fs";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import { log } from "@/log/log.ts";
 import { openPath } from "@tauri-apps/plugin-opener";
+import AvePopover from "@/components/ui/popover/AvePopover.tsx";
 
 type Workspace = {
     path: string;
@@ -356,9 +357,17 @@ const AveExplorer = () => {
                     />
                 </AveTooltip>
                 <AveDivider direction={"vertical"} />
-                <AveTooltip tip={<AveText tKey={"explorer.history"} />} placement={"bottom"}>
-                    <AveButton icon={<AveIcon name={"history"} size={"small"} />} size={"small"} />
-                </AveTooltip>
+                <AvePopover placement={"right"} alignment={"start"}>
+                    <AvePopover.Content>
+                        <AveTooltip tip={<AveText tKey={"explorer.history"} />} placement={"bottom"}>
+                            <AveButton icon={<AveIcon name={"history"} size={"small"} />} size={"small"} />
+                        </AveTooltip>
+                    </AvePopover.Content>
+                    <AvePopover.Trigger>
+                        {/* TODO: Workspace open logs */}
+                        <div>Histories List</div>
+                    </AvePopover.Trigger>
+                </AvePopover>
             </header>
             <AveInput
                 size={"small"}

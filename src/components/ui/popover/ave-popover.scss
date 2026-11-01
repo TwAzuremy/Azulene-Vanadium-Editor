@@ -1,0 +1,83 @@
+@use "@styles/abstracts/functions" as fn;
+@use "@styles/abstracts/mixins" as mx;
+@use "@styles/abstracts/variables" as v;
+@use "sass:map";
+
+.ave-popover {
+    --popover-distance: var(--padding-2);
+    --popover-radius: 12px;
+
+    position: relative;
+
+    display: flex;
+
+    &__trigger {
+        position: absolute;
+
+        display: inline-grid;
+        grid-template-rows: 0fr;
+        grid-template-columns: 0fr;
+        width: max-content;
+        overflow: hidden;
+
+        background: var(--theme-bg-component);
+        box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
+        border-radius: 0;
+
+        pointer-events: none;
+
+        transition: grid-template-rows var(--duration-micro-interaction) var(--cb-status-indicator),
+        grid-template-columns var(--duration-micro-interaction) var(--cb-status-indicator),
+        border-radius var(--duration-micro-interaction) var(--cb-status-indicator);
+
+        &--animation {
+            min-height: 0;
+            min-width: 0;
+
+            text-wrap: nowrap;
+
+            > * {
+                margin: var(--padding-2);
+            }
+        }
+    }
+
+    &[data-open="true"] &__trigger {
+        grid-template-rows: 1fr;
+        grid-template-columns: 1fr;
+        border-radius: var(--popover-radius);
+        pointer-events: auto;
+    }
+
+    $placement: (top, bottom, left, right);
+    $alignment: (start, end, center);
+    @each $pm in $placement {
+        $axis: fn.axis($pm);
+
+        &[data-placement=#{$pm}] &__trigger {
+            $reverse-pm: map.get(v.$reverse-placement-map, $pm);
+
+            #{$reverse-pm}: calc(100% + var(--popover-distance));
+        }
+
+        &[data-placement=#{$pm}][data-alignment="start"] &__trigger {
+            @if $axis == X {
+                top: 0;
+            } @else {
+                left: 0;
+            }
+        }
+
+        &[data-placement=#{$pm}][data-alignment="center"] &__trigger {
+            @include mx.axis-center($axis, null, true);
+        }
+
+        &[data-placement=#{$pm}][data-alignment="end"] &__trigger {
+            @if $axis == X {
+                bottom: 0;
+            } @else {
+                right: 0;
+            }
+        }
+    }
+}
