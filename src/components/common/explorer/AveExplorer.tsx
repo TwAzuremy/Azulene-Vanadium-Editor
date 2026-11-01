@@ -7,9 +7,11 @@ import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveInput from "@/components/ui/input/AveInput";
 import { useTranslation } from "react-i18next";
-import { InputEvent, useCallback, useMemo, useRef, useState } from "react";
+import { InputEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { flushSync } from "react-dom";
+import { useVirtualizer, observeElementOffset } from "@tanstack/react-virtual";
+import type { Virtualizer } from "@tanstack/react-virtual";
 import { open } from "@tauri-apps/plugin-dialog";
 import { basename } from "@tauri-apps/api/path";
 import { fsApi } from "@/api/fs";
@@ -39,7 +41,51 @@ type VisibleNode = {
 /** Row height in CSS pixels, matching `--size-component--sm`. */
 const ROW_HEIGHT = 32;
 
+/** Rows mounted past either edge of the viewport. */
+const OVERSCAN = 18;
+
 const estimateRowSize = () => ROW_HEIGHT;
+
+/**
+ * Coalesces scroll notifications to at most one per animation frame.
+ *
+ * Dragging the scrollbar can emit several `scroll` events between two paints.
+ * Without this, each event can flush a React range update, and the range
+ * rendering falls behind the thumb (visible blank gaps). One update per frame
+ * keeps the mounted range in step with the offset that is about to be painted.
+ */
+function observeElementOffsetOnFrame(
+    instance: Virtualizer<HTMLDivElement, HTMLDivElement>,
+    cb: (offset: number, isScrolling: boolean) => void,
+) {
+    let frame = 0;
+    let pending: { offset: number; isScrolling: boolean } | null = null;
+
+    const stop = observeElementOffset(instance, (offset, isScrolling) => {
+        pending = { offset, isScrolling };
+
+        if (frame !== 0) return;
+
+        frame = window.requestAnimationFrame(() => {
+            frame = 0;
+
+            const next = pending;
+            pending = null;
+
+            if (next) cb(next.offset, next.isScrolling);
+        });
+    });
+
+    return () => {
+        if (frame !== 0) {
+            window.cancelAnimationFrame(frame);
+            frame = 0;
+        }
+
+        pending = null;
+        stop?.();
+    };
+}
 
 /**
  * Flattens the expanded tree into the linear list the virtualizer renders.
@@ -83,29 +129,89 @@ type AveFileListProps = {
  * time only adds work to the scroll loop.
  *
  * `directDomUpdates` writes row transforms and the sizer height straight to the
- * DOM while the visible range is unchanged, so scrolling no longer commits a
- * React render per frame. `measureElement` is still attached because that
- * direct-positioning path reads the element cache, but the fixed row height
- * means a row is measured once and never resized.
+ * DOM while the visible range is unchanged, so scrolling does not commit a
+ * React render per frame.
  */
 function AveFileList({ scrollRef, rows, folders, onToggle }: AveFileListProps) {
     const getScrollElement = useCallback(() => scrollRef.current, [scrollRef]);
-    const getItemKey = useCallback((index: number) => rows[index]?.node.path ?? index, [rows]);
+    const getItemKey = useCallback(
+        (index: number) => rows[index]?.node.path ?? `row-${index}`,
+        [rows],
+    );
+
+    // Bumped only to force a synchronous commit when the rendered range has
+    // fallen too far behind the scroll offset.
+    const [, setTick] = useState(0);
+    const renderedRangeStart = useRef<number | null>(null);
+
+    const handleChange = useCallback(
+        (instance: Virtualizer<HTMLDivElement, HTMLDivElement>, sync: boolean) => {
+            const range = instance.range;
+            if (!range) return;
+
+            const renderedStart = renderedRangeStart.current;
+
+            if (!sync || renderedStart === null) return;
+
+            // Small moves stay inside the overscan window and can render on
+            // React's normal schedule. Once the committed range is further
+            // behind than that window, a scrollbar jump would paint blank rows,
+            // so flush the pending update before this frame paints.
+            if (Math.abs(range.startIndex - renderedStart) > OVERSCAN) {
+                flushSync(() => setTick((tick) => tick + 1));
+            }
+        },
+        [],
+    );
 
     const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
         count: rows.length,
         getScrollElement,
         estimateSize: estimateRowSize,
-        overscan: 10,
+        overscan: OVERSCAN,
         getItemKey,
         // Scroll-only updates are written straight to the DOM (row transforms
         // and the sizer height) instead of re-rendering every visible row.
         directDomUpdates: true,
-        // A range change is a normal React update: with `flushSync` disabled,
-        // it no longer blocks the scroll handler. Overscan keeps rows mounted
-        // ahead of the viewport while React catches up.
+        // Small range changes render asynchronously; `handleChange` flushes
+        // only when the rendered range falls outside the overscan window.
         useFlushSync: false,
+        observeElementOffset: observeElementOffsetOnFrame,
+        onChange: handleChange,
     });
+
+    useLayoutEffect(() => {
+        // Remember the range that was actually committed; async scroll renders
+        // may leave `virtualizer.range` ahead of the DOM.
+        renderedRangeStart.current = virtualizer.range?.startIndex ?? null;
+    });
+
+    /**
+     * Registers a row element for direct positioning.
+     *
+     * `measureElement` is deliberately not used: rows have a fixed height, so
+     * there is nothing to measure, and it would attach a ResizeObserver to
+     * every mounted row. Direct positioning only needs the element cache.
+     */
+    const registerRow = useCallback(
+        (element: HTMLDivElement | null) => {
+            if (!element) return;
+
+            const key = element.dataset.key;
+            if (key === undefined) return;
+
+            virtualizer.elementsCache.set(key, element);
+
+            return () => {
+                // A replacement node for the same key must not be evicted by
+                // the previous node's cleanup.
+                if (virtualizer.elementsCache.get(key) === element) {
+                    virtualizer.elementsCache.delete(key);
+                }
+            };
+        },
+        [virtualizer],
+    );
 
     return (
         <div className="file-list" ref={scrollRef}>
@@ -118,8 +224,8 @@ function AveFileList({ scrollRef, rows, folders, onToggle }: AveFileListProps) {
                         <div
                             key={virtualRow.key}
                             className="file-list__row"
-                            data-index={virtualRow.index}
-                            ref={virtualizer.measureElement}
+                            data-key={String(virtualRow.key)}
+                            ref={registerRow}
                         >
                             <AveTreeNode
                                 node={row.node}

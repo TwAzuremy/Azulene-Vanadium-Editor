@@ -1,8 +1,9 @@
 import { memo } from "react";
 import { FileEntry } from "@/types/explorer/fs";
+import FileIcon from "@assets/icons/file.svg?react";
+import FolderCloseIcon from "@assets/icons/folder-close.svg?react";
+import FolderOpenIcon from "@assets/icons/folder-open.svg?react";
 import "./ave-tree-node.scss";
-import AveText from "@/components/ui/text/AveText";
-import AveIcon from "@/components/ui/icon/AveIcon";
 
 type AveTreeNodeProps = {
     node: FileEntry;
@@ -26,6 +27,12 @@ const AveTreeNode = memo(function AveTreeNode({
     isExpanded,
     onToggle,
 }: AveTreeNodeProps) {
+    // These three icons are the hottest icons in the app, so they are imported
+    // eagerly instead of going through AveIcon's lazy/Suspense path. A fast
+    // scroll mounts many rows per frame; skipping the lazy wrapper per row
+    // keeps that mount cheap.
+    const Icon = node.isFolder ? (isExpanded ? FolderOpenIcon : FolderCloseIcon) : FileIcon;
+
     return (
         <div className={"node-container"} title={node.path}>
             <div
@@ -35,11 +42,8 @@ const AveTreeNode = memo(function AveTreeNode({
                 }}
                 onClick={node.isFolder ? () => onToggle(node) : undefined}
             >
-                <AveIcon
-                    name={node.isFolder ? (isExpanded ? "folder-open" : "folder-close") : "file"}
-                    size={"small"}
-                />
-                <AveText tKey={node.name} noTranslate={true} canSelect={false} />
+                <Icon className={"ave-icon ave-icon__size--small"} />
+                <span className={"node-name"}>{node.name}</span>
             </div>
         </div>
     );

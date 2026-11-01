@@ -19,11 +19,14 @@
 
         transition: background var(--duration-theme-switch) var(--cb-theme-switch);
 
-        .ave-text {
+        .node-name {
             @include mx.ellipsis;
 
             flex: 1;
             margin-left: var(--padding-2);
+
+            line-height: var(--size-line-height);
+            user-select: none;
         }
     }
 
