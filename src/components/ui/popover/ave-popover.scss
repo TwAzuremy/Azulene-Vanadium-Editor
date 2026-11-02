@@ -46,7 +46,10 @@
     }
 
     $placement: (top, bottom, left, right);
-    $alignment: (start, end, center);
+    $alignment-edges: (
+            start: (X: top, Y: left),
+            end: (X: bottom, Y: right),
+    );
     @each $pm in $placement {
         $axis: fn.axis($pm);
 
@@ -56,23 +59,13 @@
             #{$reverse-pm}: calc(100% + var(--popover-distance));
         }
 
-        &[data-placement=#{$pm}][data-alignment="start"] &__trigger {
-            @if $axis == X {
-                top: 0;
-            } @else {
-                left: 0;
-            }
-        }
-
         &[data-placement=#{$pm}][data-alignment="center"] &__trigger {
             @include mx.axis-center($axis, null, true);
         }
 
-        &[data-placement=#{$pm}][data-alignment="end"] &__trigger {
-            @if $axis == X {
-                bottom: 0;
-            } @else {
-                right: 0;
+        @each $al, $edges in $alignment-edges {
+            &[data-placement=#{$pm}][data-alignment="#{$al}"] &__trigger {
+                #{map.get($edges, $axis)}: 0;
             }
         }
     }
