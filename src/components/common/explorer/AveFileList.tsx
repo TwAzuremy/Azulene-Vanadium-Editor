@@ -1,0 +1,161 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
+import { flushSync } from "react-dom";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import type { Virtualizer } from "@tanstack/react-virtual";
+import AveTreeNode from "./AveTreeNode.tsx";
+import AveText from "@ui/text/AveText.tsx";
+import WorkspaceEmptyIll from "@illustrations/workspace-empty.svg?react";
+import type { FileEntry } from "@/types/explorer/fs.ts";
+import type { FolderState, VisibleNode } from "@/types/explorer/workspace.ts";
+import { OVERSCAN, estimateRowSize, observeElementOffsetOnFrame } from "./virtualizer.ts";
+
+type AveFileListProps = {
+    scrollRef: RefObject<HTMLDivElement | null>;
+    rows: VisibleNode[];
+    folders: Map<string, FolderState>;
+    onToggle: (node: FileEntry) => void;
+    /**
+     * Whether a workspace is open. Without one the list shows a placeholder
+     * instead of the virtualized container, which has nothing to virtualize.
+     */
+    hasWorkspace: boolean;
+    /** Opens the workspace picker, like the header's workspace control does. */
+    onOpenWorkspace: () => void;
+};
+
+/**
+ * Virtualized viewport of the flattened tree.
+ *
+ * Kept apart from the explorer itself on purpose: the virtualizer updates while
+ * scrolling, and rendering the header, input and workspace controls each time
+ * only adds work to the scroll loop.
+ *
+ * `directDomUpdates` writes row transforms and the sizer height straight to the
+ * DOM while the visible range is unchanged, so scrolling does not commit a
+ * React render per frame.
+ */
+function AveFileList({
+    scrollRef,
+    rows,
+    folders,
+    onToggle,
+    hasWorkspace,
+    onOpenWorkspace,
+}: AveFileListProps) {
+    const getScrollElement = useCallback(() => scrollRef.current, [scrollRef]);
+    const getItemKey = useCallback(
+        (index: number) => rows[index]?.node.path ?? `row-${index}`,
+        [rows],
+    );
+
+    // Bumped only to force a synchronous commit when the rendered range has
+    // fallen too far behind the scroll offset.
+    const [, setTick] = useState(0);
+    const renderedRangeStart = useRef<number | null>(null);
+
+    const handleChange = useCallback(
+        (instance: Virtualizer<HTMLDivElement, HTMLDivElement>, sync: boolean) => {
+            const range = instance.range;
+            if (!range) return;
+
+            const renderedStart = renderedRangeStart.current;
+
+            if (!sync || renderedStart === null) return;
+
+            // Small moves stay inside the overscan window and can render on
+            // React's normal schedule. Once the committed range is further
+            // behind than that window, a scrollbar jump would paint blank rows,
+            // so flush the pending update before this frame paints.
+            if (Math.abs(range.startIndex - renderedStart) > OVERSCAN) {
+                flushSync(() => setTick((tick) => tick + 1));
+            }
+        },
+        [],
+    );
+
+    const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
+        count: rows.length,
+        getScrollElement,
+        estimateSize: estimateRowSize,
+        overscan: OVERSCAN,
+        getItemKey,
+        // Scroll-only updates are written straight to the DOM (row transforms
+        // and the sizer height) instead of re-rendering every visible row.
+        directDomUpdates: true,
+        // Small range changes render asynchronously; `handleChange` flushes
+        // only when the rendered range falls outside the overscan window.
+        useFlushSync: false,
+        observeElementOffset: observeElementOffsetOnFrame,
+        onChange: handleChange,
+    });
+
+    useLayoutEffect(() => {
+        // Remember the range that was actually committed; async scroll renders
+        // may leave `virtualizer.range` ahead of the DOM.
+        renderedRangeStart.current = virtualizer.range?.startIndex ?? null;
+    });
+
+    /**
+     * Registers a row element for direct positioning.
+     *
+     * `measureElement` is deliberately not used: rows have a fixed height, so
+     * there is nothing to measure, and it would attach a ResizeObserver to
+     * every mounted row. Direct positioning only needs the element cache.
+     */
+    const registerRow = useCallback(
+        (element: HTMLDivElement | null) => {
+            if (!element) return;
+
+            const key = element.dataset.key;
+            if (key === undefined) return;
+
+            virtualizer.elementsCache.set(key, element);
+
+            return () => {
+                // A replacement node for the same key must not be evicted by
+                // the previous node's cleanup.
+                if (virtualizer.elementsCache.get(key) === element) {
+                    virtualizer.elementsCache.delete(key);
+                }
+            };
+        },
+        [virtualizer],
+    );
+
+    return (
+        <div className="file-list" ref={scrollRef}>
+            {hasWorkspace ? (
+                // `containerRef` owns the inner height; do not also render it.
+                <div className="file-list__inner" ref={virtualizer.containerRef}>
+                    {virtualizer.getVirtualItems().map((virtualRow) => {
+                        const row = rows[virtualRow.index];
+
+                        return (
+                            <div
+                                key={virtualRow.key}
+                                className="file-list__row"
+                                data-key={String(virtualRow.key)}
+                                ref={registerRow}
+                            >
+                                <AveTreeNode
+                                    node={row.node}
+                                    depth={row.depth}
+                                    isExpanded={folders.get(row.node.path)?.expanded ?? false}
+                                    onToggle={onToggle}
+                                />
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="file-list__empty" onClick={onOpenWorkspace}>
+                    <WorkspaceEmptyIll className={"file-list__empty__icon"} />
+                    <AveText tKey={"explorer.workspace.empty"} canSelect={false} />
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default AveFileList;

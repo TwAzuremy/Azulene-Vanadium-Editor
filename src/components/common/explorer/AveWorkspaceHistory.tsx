@@ -1,0 +1,84 @@
+import AvePopover from "@/components/ui/popover/AvePopover.tsx";
+import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
+import AveButton from "@ui/button/AveButton.tsx";
+import AveIcon from "@ui/icon/AveIcon.tsx";
+import AveText from "@ui/text/AveText.tsx";
+import AveDivider from "@ui/divider/AveDivider.tsx";
+import HistoryEmpTyIll from "@illustrations/history-empty.svg?react";
+import type { WorkspaceHistoryEntry } from "@/types/explorer/workspace.ts";
+
+type AveWorkspaceHistoryProps = {
+    /** Recently opened workspaces, newest first. */
+    history: WorkspaceHistoryEntry[];
+
+    /** Opens the workspace remembered at `path`. */
+    onOpen: (path: string) => void;
+
+    /** Empties the history. */
+    onClear: () => void;
+};
+
+/**
+ * The history control in the explorer header: a button that opens a popover
+ * listing the workspaces remembered across sessions.
+ *
+ * It owns the button and the popover panel so the header only has to position
+ * it; the history itself lives in the explorer (see `useWorkspaceHistory`).
+ */
+function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryProps) {
+    return (
+        <AvePopover placement={"right"} alignment={"start"}>
+            <AvePopover.Content>
+                <AveTooltip tip={<AveText tKey={"explorer.history"} />} placement={"bottom"}>
+                    <AveButton icon={<AveIcon name={"history"} size={"small"} />} size={"small"} />
+                </AveTooltip>
+            </AvePopover.Content>
+            <AvePopover.Trigger>
+                <div className={"history-ws"}>
+                    <header className={"history-ws__header"}>
+                        <h4 className={"history-ws__title"}>
+                            <AveText tKey={"explorer.history"} canSelect={false} />
+                        </h4>
+                        <AveButton
+                            className={"history-ws__clear"}
+                            icon={<AveIcon name={"clear"} size={"small"} />}
+                            text={<AveText tKey={"explorer.history.clear"} />}
+                            variant={"primary"}
+                            size={"small"}
+                            onClick={onClear}
+                        />
+                    </header>
+                    <AveDivider />
+                    <div className={"history-ws__list"}>
+                        {history.length === 0 ? (
+                            <div className={"history-ws__list--empty"}>
+                                <HistoryEmpTyIll className="history-ws__list--empty__icon" />
+                                <AveText tKey={"explorer.history.empty"} canSelect={false} />
+                            </div>
+                        ) : (
+                            history.map((item) => (
+                                <div
+                                    key={item.path}
+                                    className={"history-ws__item"}
+                                    onClick={() => {
+                                        // Switching to the same workspace is
+                                        // harmless: it just re-lists the root.
+                                        onOpen(item.path);
+                                    }}
+                                >
+                                    <AveIcon name={"folder"} size={"medium"} />
+                                    <h4 className={"history-ws__item--name"}>{item.name}</h4>
+                                    <p className={"history-ws__item--path"} title={item.path}>
+                                        {item.path}
+                                    </p>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            </AvePopover.Trigger>
+        </AvePopover>
+    );
+}
+
+export default AveWorkspaceHistory;

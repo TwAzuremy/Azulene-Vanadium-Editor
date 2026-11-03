@@ -1,0 +1,67 @@
+import type { WorkspaceHistoryEntry } from "@/types/explorer/workspace.ts";
+import { log } from "@/log/log.ts";
+
+/** `localStorage` key holding the workspace history. */
+const WORKSPACE_HISTORY_KEY = "workspace-history";
+
+/** Newest-first cap, so the panel and the stored string stay small. */
+export const WORKSPACE_HISTORY_LIMIT = 10;
+
+/** True for a persisted history entry; anything else is dropped on read. */
+function isWorkspaceHistoryEntry(value: unknown): value is WorkspaceHistoryEntry {
+    if (typeof value !== "object" || value === null) return false;
+
+    const { path, name } = value as Record<string, unknown>;
+
+    return typeof path === "string" && typeof name === "string";
+}
+
+/**
+ * Reads the persisted workspace history.
+ *
+ * The stored value outlives this build (older schemas, hand edits), so it is
+ * validated instead of trusted: anything that does not parse into entries is
+ * treated as an empty history rather than breaking the explorer.
+ */
+export function readWorkspaceHistory(): WorkspaceHistoryEntry[] {
+    try {
+        const raw = localStorage.getItem(WORKSPACE_HISTORY_KEY);
+
+        if (raw === null) return [];
+
+        const parsed: unknown = JSON.parse(raw);
+
+        if (!Array.isArray(parsed)) return [];
+
+        return parsed.filter(isWorkspaceHistoryEntry).slice(0, WORKSPACE_HISTORY_LIMIT);
+    } catch (error) {
+        log.error("Failed to read the workspace history: ", error);
+
+        return [];
+    }
+}
+
+/** Persists `history` as-is; the in-memory copy stays the source of truth. */
+export function saveWorkspaceHistory(history: WorkspaceHistoryEntry[]) {
+    try {
+        localStorage.setItem(WORKSPACE_HISTORY_KEY, JSON.stringify(history));
+    } catch (error) {
+        log.error("Failed to persist the workspace history: ", error);
+    }
+}
+
+/**
+ * Moves `entry` to the front of `history`, dropping any older copy and trimming
+ * the list to {@link WORKSPACE_HISTORY_LIMIT}.
+ *
+ * Newest first keeps the panel ordered by use, and de-duplicating by path means
+ * re-opening a workspace never leaves two rows behind.
+ */
+export function addWorkspaceToHistory(
+    history: WorkspaceHistoryEntry[],
+    entry: WorkspaceHistoryEntry,
+): WorkspaceHistoryEntry[] {
+    const rest = history.filter((item) => item.path !== entry.path);
+
+    return [entry, ...rest].slice(0, WORKSPACE_HISTORY_LIMIT);
+}
