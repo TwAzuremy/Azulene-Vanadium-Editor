@@ -116,3 +116,27 @@
     min-width: $size;
     min-height: $size;
 }
+
+/// Sets `max-width` and `max-height` to the same value.
+///
+/// Handy for capping the dimensions of elements that should be able to shrink
+/// (e.g. images, icons, media, thumbnails) so they never exceed a square
+/// bounding box, without duplicating two nearly identical declarations.
+///
+/// @param {Length} $size - The maximum width and height to apply. Accepts any
+///   valid CSS length unit (`px`, `rem`, `em`, `%`, `vw`, etc.).
+///
+/// @example scss - Usage
+///   .thumbnail {
+///     @include max-size(200px);
+///   }
+///
+/// @example css - Output
+///   .thumbnail {
+///     max-width: 200px;
+///     max-height: 200px;
+///   }
+@mixin max-size($size) {
+    max-width: $size;
+    max-height: $size;
+}
