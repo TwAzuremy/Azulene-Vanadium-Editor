@@ -58,7 +58,7 @@
                     align-items: center;
 
                     svg {
-                        @include mx.square-size(calc(var(--history-max-width) / 2));
+                        @include mx.max-size(var(--size-illustration--default));
 
                         margin: var(--padding-4) 0;
                     }
@@ -66,6 +66,7 @@
                     .ave-text {
                         font-size: var(--size-font--sm);
                         color: var(--theme-color-text-secondary);
+                        margin-bottom: var(--padding-3);
                     }
                 }
             }
@@ -174,7 +175,7 @@
             height: 100%;
 
             svg {
-                @include mx.square-size(calc(var(--layout-sidebar) / 2));
+                @include mx.max-size(var(--size-illustration--default));
                 margin: var(--padding-4) 0;
             }
 
