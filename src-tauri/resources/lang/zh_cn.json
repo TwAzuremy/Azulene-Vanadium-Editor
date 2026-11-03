@@ -11,5 +11,6 @@
     "explorer.open-on-disk": "在磁盘中打开",
     "explorer.history": "历史记录",
     "explorer.workspace": "选择工作区",
+    "explorer.history.clear": "清空",
     "placeholder.search": "搜索"
 }

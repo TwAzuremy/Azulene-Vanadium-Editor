@@ -7,7 +7,15 @@ import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveInput from "@/components/ui/input/AveInput";
 import { useTranslation } from "react-i18next";
-import { InputEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+    InputEvent,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useVirtualizer, observeElementOffset } from "@tanstack/react-virtual";
@@ -25,6 +33,60 @@ type Workspace = {
     name: string;
     entries: FileEntry[];
 };
+
+/** One workspace remembered in the history panel. */
+type WorkspaceHistoryEntry = {
+    path: string;
+    name: string;
+};
+
+/** `localStorage` key holding the workspace history. */
+const WORKSPACE_HISTORY_KEY = "workspace-history";
+
+/** Newest-first cap, so the panel and the stored string stay small. */
+const WORKSPACE_HISTORY_LIMIT = 10;
+
+/** True for a persisted history entry; anything else is dropped on read. */
+function isWorkspaceHistoryEntry(value: unknown): value is WorkspaceHistoryEntry {
+    if (typeof value !== "object" || value === null) return false;
+
+    const { path, name } = value as Record<string, unknown>;
+
+    return typeof path === "string" && typeof name === "string";
+}
+
+/**
+ * Reads the persisted workspace history.
+ *
+ * The stored value outlives this build (older schemas, hand edits), so it is
+ * validated instead of trusted: anything that does not parse into entries is
+ * treated as an empty history rather than breaking the explorer.
+ */
+function readWorkspaceHistory(): WorkspaceHistoryEntry[] {
+    try {
+        const raw = localStorage.getItem(WORKSPACE_HISTORY_KEY);
+
+        if (raw === null) return [];
+
+        const parsed: unknown = JSON.parse(raw);
+
+        if (!Array.isArray(parsed)) return [];
+
+        return parsed.filter(isWorkspaceHistoryEntry).slice(0, WORKSPACE_HISTORY_LIMIT);
+    } catch (error) {
+        log.error("Failed to read the workspace history: ", error);
+
+        return [];
+    }
+}
+
+function saveWorkspaceHistory(history: WorkspaceHistoryEntry[]) {
+    try {
+        localStorage.setItem(WORKSPACE_HISTORY_KEY, JSON.stringify(history));
+    } catch (error) {
+        log.error("Failed to persist the workspace history: ", error);
+    }
+}
 
 /** Expansion state for one directory, keyed by its absolute path. */
 type FolderState = {
@@ -246,10 +308,34 @@ const AveExplorer = () => {
     const { t } = useTranslation();
     const [workspace, setWorkspace] = useState<Workspace | null>(null);
     const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
+    // Read during the first render: the history panel must not paint empty and
+    // then fill in one frame later.
+    const [history, setHistory] = useState<WorkspaceHistoryEntry[]>(readWorkspaceHistory);
 
     const scrollRef = useRef<HTMLDivElement>(null);
     // Guards against a second request for a folder that is still loading.
     const loadingFolders = useRef<Set<string>>(new Set());
+
+    // Mirrors the in-memory history into `localStorage` on every change, so the
+    // rendered panel and the stored copy can never drift apart.
+    useEffect(() => {
+        saveWorkspaceHistory(history);
+    }, [history]);
+
+    /**
+     * Moves `entry` to the front of the history, so the panel reads newest
+     * first and re-opening a workspace does not leave a duplicate behind.
+     */
+    const rememberWorkspace = useCallback((entry: WorkspaceHistoryEntry) => {
+        setHistory((previous) => {
+            const rest = previous.filter((item) => item.path !== entry.path);
+
+            return [entry, ...rest].slice(0, WORKSPACE_HISTORY_LIMIT);
+        });
+    }, []);
+
+    /** Empties the history; the `useEffect` above clears the stored copy too. */
+    const clearWorkspaceHistory = useCallback(() => setHistory([]), []);
 
     const rows = useMemo(
         () => flattenTree(workspace?.entries ?? [], folders),
@@ -263,25 +349,46 @@ const AveExplorer = () => {
         console.log("onInput: ", el.value);
     }
 
-    async function getWorkspaceFileList() {
+    /**
+     * Opens the directory at `path` and records it in the history.
+     *
+     * Reached once a directory is known — picked in the dialog or chosen from
+     * the history — so both routes share the listing and commit logic.
+     */
+    async function loadWorkspace(path: string) {
+        const name = (await basename(path)) || path;
+        const entries = await fsApi.list(path);
+
+        // Commit name and entries together, so a failed listing never leaves
+        // the header pointing at a workspace whose files are not shown.
+        setWorkspace({ path, name, entries });
+        // A new workspace starts collapsed, at the top of the list.
+        setFolders(new Map());
+        scrollRef.current?.scrollTo({ top: 0 });
+
+        // Only a workspace that listed successfully is worth remembering.
+        rememberWorkspace({ path, name });
+    }
+
+    /**
+     * Loads the workspace at `path`, or — when `path` is omitted or `null` —
+     * asks the user to pick one in the system dialog first.
+     */
+    async function getWorkspaceFileList(path: string | null = null) {
         try {
-            const selected = await open({
-                directory: true,
-                multiple: false,
-            });
+            let selected = path;
 
-            // `null` means the dialog was cancelled: keep the current workspace.
-            if (selected === null) return;
+            if (selected === null) {
+                selected = await open({
+                    directory: true,
+                    multiple: false,
+                });
 
-            const name = (await basename(selected)) || selected;
-            const entries = await fsApi.list(selected);
+                // `null` means the dialog was cancelled: keep the current workspace.
+                if (selected === null) return;
+            }
 
-            // Commit name and entries together, so a failed listing never leaves
-            // the header pointing at a workspace whose files are not shown.
-            setWorkspace({ path: selected, name, entries });
-            // A new workspace starts collapsed, at the top of the list.
-            setFolders(new Map());
-            scrollRef.current?.scrollTo({ top: 0 });
+            await loadWorkspace(selected);
         } catch (error) {
             log.error("Failed to load the workspace: ", error);
         }
@@ -342,7 +449,12 @@ const AveExplorer = () => {
     return (
         <div className={"ave-explorer"}>
             <header className={"ave-explorer__header"}>
-                <div className={"ave-explorer__workspace"} onClick={getWorkspaceFileList}>
+                <div
+                    className={"ave-explorer__workspace"}
+                    onClick={() => {
+                        void getWorkspaceFileList();
+                    }}
+                >
                     <AveIcon name={"workspace"} size={"small"} />
                     <span className={"ave-explorer__workspace--name"}>
                         {workspace?.name ?? t("explorer.workspace")}
@@ -364,8 +476,53 @@ const AveExplorer = () => {
                         </AveTooltip>
                     </AvePopover.Content>
                     <AvePopover.Trigger>
-                        {/* TODO: Workspace open logs */}
-                        <div>Histories List</div>
+                        <div className={"history-ws"}>
+                            <header className={"history-ws__header"}>
+                                <h4 className={"history-ws__title"}>
+                                    <AveText tKey={"explorer.history"} canSelect={false} />
+                                </h4>
+                                <AveButton
+                                    className={"history-ws__clear"}
+                                    icon={<AveIcon name={"clear"} size={"small"} />}
+                                    text={<AveText tKey={"explorer.history.clear"} />}
+                                    variant={"primary"}
+                                    size={"small"}
+                                    onClick={clearWorkspaceHistory}
+                                />
+                            </header>
+                            <AveDivider />
+                            <div className={"history-ws__list"}>
+                                {history.length === 0 ? (
+                                    <div className={"history-ws__list-empty"}>
+                                        {/* TODO: Empty illustration */}
+                                        None
+                                    </div>
+                                ) : (
+                                    history.map((item) => (
+                                        <div
+                                            key={item.path}
+                                            className={"history-ws__item"}
+                                            onClick={() => {
+                                                // Switching to the same workspace is
+                                                // harmless: it just re-lists the root.
+                                                void getWorkspaceFileList(item.path);
+                                            }}
+                                        >
+                                            <AveIcon name={"folder"} size={"medium"} />
+                                            <h4 className={"history-ws__item--name"}>
+                                                {item.name}
+                                            </h4>
+                                            <p
+                                                className={"history-ws__item--path"}
+                                                title={item.path}
+                                            >
+                                                {item.path}
+                                            </p>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
                     </AvePopover.Trigger>
                 </AvePopover>
             </header>

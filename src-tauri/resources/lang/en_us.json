@@ -11,5 +11,6 @@
     "explorer.open-on-disk": "Open on disk",
     "explorer.history": "History",
     "explorer.workspace": "Select Workspace",
+    "explorer.history.clear": "Clear",
     "placeholder.search": "Search"
 }
