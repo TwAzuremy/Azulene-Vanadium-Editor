@@ -92,3 +92,27 @@
         }
     }
 }
+
+/// Sets `min-width` and `min-height` to the same value.
+///
+/// Handy for enforcing a square minimum size on elements that should be able
+/// to grow (e.g. buttons, icons, avatars, touch targets) without duplicating
+/// two nearly identical declarations.
+///
+/// @param {Length} $size - The minimum width and height to apply. Accepts any
+///   valid CSS length unit (`px`, `rem`, `em`, `%`, `vw`, etc.).
+///
+/// @example scss - Usage
+///   .avatar {
+///     @include min-size(48px);
+///   }
+///
+/// @example css - Output
+///   .avatar {
+///     min-width: 48px;
+///     min-height: 48px;
+///   }
+@mixin min-size($size) {
+    min-width: $size;
+    min-height: $size;
+}
