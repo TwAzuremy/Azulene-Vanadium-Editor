@@ -12,5 +12,6 @@
     "explorer.history": "History",
     "explorer.workspace": "Select Workspace",
     "explorer.history.clear": "Clear",
+    "explorer.history.empty": "No History",
     "placeholder.search": "Search"
 }

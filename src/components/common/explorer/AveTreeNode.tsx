@@ -1,8 +1,8 @@
 import { memo } from "react";
 import { FileEntry } from "@/types/explorer/fs";
-import FileIcon from "@assets/icons/file.svg?react";
-import FolderCloseIcon from "@assets/icons/folder-close.svg?react";
-import FolderOpenIcon from "@assets/icons/folder-open.svg?react";
+import FileIcon from "@icons/file.svg?react";
+import FolderCloseIcon from "@icons/folder-close.svg?react";
+import FolderOpenIcon from "@icons/folder-open.svg?react";
 import "./ave-tree-node.scss";
 
 type AveTreeNodeProps = {

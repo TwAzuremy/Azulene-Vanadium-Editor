@@ -46,6 +46,19 @@
                 width: 100%;
             }
 
+            &__list {
+                &--empty {
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+
+                    .ave-text {
+                        font-size: var(--size-font--sm);
+                        color: var(--theme-color-text-secondary);
+                    }
+                }
+            }
+
             &__item {
                 display: grid;
                 grid-template-rows: repeat(2, 1fr);

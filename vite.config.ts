@@ -44,6 +44,7 @@ export default defineConfig(() => ({
             "@assets": "/src/assets",
             "@features": "/src/features",
             "@icons": "/src/assets/icons",
+            "@illustrations": "/src/assets/illustrations",
             "@type": "/src/types",
         },
     },
