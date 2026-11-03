@@ -183,6 +183,11 @@ type AveFileListProps = {
     rows: VisibleNode[];
     folders: Map<string, FolderState>;
     onToggle: (node: FileEntry) => void;
+    /**
+     * Whether a workspace is open. Without one the list shows a placeholder
+     * instead of the virtualized container, which has nothing to virtualize.
+     */
+    hasWorkspace: boolean;
 };
 
 /**
@@ -196,7 +201,7 @@ type AveFileListProps = {
  * DOM while the visible range is unchanged, so scrolling does not commit a
  * React render per frame.
  */
-function AveFileList({ scrollRef, rows, folders, onToggle }: AveFileListProps) {
+function AveFileList({ scrollRef, rows, folders, onToggle, hasWorkspace }: AveFileListProps) {
     const getScrollElement = useCallback(() => scrollRef.current, [scrollRef]);
     const getItemKey = useCallback(
         (index: number) => rows[index]?.node.path ?? `row-${index}`,
@@ -279,28 +284,34 @@ function AveFileList({ scrollRef, rows, folders, onToggle }: AveFileListProps) {
 
     return (
         <div className="file-list" ref={scrollRef}>
-            {/* `containerRef` owns the inner height; do not also render it. */}
-            <div className="file-list__inner" ref={virtualizer.containerRef}>
-                {virtualizer.getVirtualItems().map((virtualRow) => {
-                    const row = rows[virtualRow.index];
+            {hasWorkspace ? (
+                // `containerRef` owns the inner height; do not also render it.
+                <div className="file-list__inner" ref={virtualizer.containerRef}>
+                    {virtualizer.getVirtualItems().map((virtualRow) => {
+                        const row = rows[virtualRow.index];
 
-                    return (
-                        <div
-                            key={virtualRow.key}
-                            className="file-list__row"
-                            data-key={String(virtualRow.key)}
-                            ref={registerRow}
-                        >
-                            <AveTreeNode
-                                node={row.node}
-                                depth={row.depth}
-                                isExpanded={folders.get(row.node.path)?.expanded ?? false}
-                                onToggle={onToggle}
-                            />
-                        </div>
-                    );
-                })}
-            </div>
+                        return (
+                            <div
+                                key={virtualRow.key}
+                                className="file-list__row"
+                                data-key={String(virtualRow.key)}
+                                ref={registerRow}
+                            >
+                                <AveTreeNode
+                                    node={row.node}
+                                    depth={row.depth}
+                                    isExpanded={folders.get(row.node.path)?.expanded ?? false}
+                                    onToggle={onToggle}
+                                />
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="file-list__empty">
+                    None
+                </div>
+            )}
         </div>
     );
 }
@@ -496,7 +507,7 @@ const AveExplorer = () => {
                                 {history.length === 0 ? (
                                     <div className={"history-ws__list--empty"}>
                                         <FileEmpTyIll className="history-ws__list--empty__icon" />
-                                        <AveText tKey={"explorer.history.empty"} canSelect={false}/>
+                                        <AveText tKey={"explorer.history.empty"} canSelect={false} />
                                     </div>
                                 ) : (
                                     history.map((item) => (
@@ -539,6 +550,7 @@ const AveExplorer = () => {
                 rows={rows}
                 folders={folders}
                 onToggle={toggleFolder}
+                hasWorkspace={workspace !== null}
             />
         </div>
     );
