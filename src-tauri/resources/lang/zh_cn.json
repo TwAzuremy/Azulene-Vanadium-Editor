@@ -13,5 +13,6 @@
     "explorer.workspace": "选择工作区",
     "explorer.history.clear": "清空",
     "explorer.history.empty": "无历史记录",
+    "explorer.workspace.empty": "打开工作区",
     "placeholder.search": "搜索"
 }

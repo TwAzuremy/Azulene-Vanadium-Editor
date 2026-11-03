@@ -17,9 +17,12 @@
         }
 
         .history-ws {
+            --history-min-width: 204px;
+            --history-max-width: 288px;
+
             padding: var(--padding-2);
-            min-width: 204px;
-            max-width: 288px;
+            min-width: var(--history-min-width);
+            max-width: var(--history-max-width);
 
             &__header {
                 display: flex;
@@ -47,10 +50,18 @@
             }
 
             &__list {
+                min-width: var(--history-max-width);
+
                 &--empty {
                     display: flex;
                     flex-direction: column;
                     align-items: center;
+
+                    svg {
+                        @include mx.square-size(calc(var(--history-max-width) / 2));
+
+                        margin: var(--padding-4) 0;
+                    }
 
                     .ave-text {
                         font-size: var(--size-font--sm);
@@ -153,6 +164,25 @@
         // inserted or removed (expand/collapse), so leave offset management to
         // the virtualizer.
         overflow-anchor: none;
+
+        &__empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+
+            height: 100%;
+
+            svg {
+                @include mx.square-size(calc(var(--layout-sidebar) / 2));
+                margin: var(--padding-4) 0;
+            }
+
+            .ave-text {
+                font-size: var(--size-font--sm);
+                color: var(--theme-color-text-secondary);
+            }
+        }
 
         &__inner {
             position: relative;

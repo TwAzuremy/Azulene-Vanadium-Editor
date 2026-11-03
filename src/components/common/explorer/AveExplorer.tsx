@@ -27,7 +27,8 @@ import type { FileEntry } from "@/types/explorer/fs.ts";
 import { log } from "@/log/log.ts";
 import { openPath } from "@tauri-apps/plugin-opener";
 import AvePopover from "@/components/ui/popover/AvePopover.tsx";
-import FileEmpTyIll from "@illustrations/file-empty.svg?react";
+import HistoryEmpTyIll from "@illustrations/history-empty.svg?react";
+import WorkspaceEmptyIll from "@illustrations/workspace-empty.svg?react";
 
 type Workspace = {
     path: string;
@@ -188,6 +189,8 @@ type AveFileListProps = {
      * instead of the virtualized container, which has nothing to virtualize.
      */
     hasWorkspace: boolean;
+    /** Opens the workspace picker, like the header's workspace control does. */
+    onOpenWorkspace: () => void;
 };
 
 /**
@@ -201,7 +204,14 @@ type AveFileListProps = {
  * DOM while the visible range is unchanged, so scrolling does not commit a
  * React render per frame.
  */
-function AveFileList({ scrollRef, rows, folders, onToggle, hasWorkspace }: AveFileListProps) {
+function AveFileList({
+    scrollRef,
+    rows,
+    folders,
+    onToggle,
+    hasWorkspace,
+    onOpenWorkspace,
+}: AveFileListProps) {
     const getScrollElement = useCallback(() => scrollRef.current, [scrollRef]);
     const getItemKey = useCallback(
         (index: number) => rows[index]?.node.path ?? `row-${index}`,
@@ -308,8 +318,9 @@ function AveFileList({ scrollRef, rows, folders, onToggle, hasWorkspace }: AveFi
                     })}
                 </div>
             ) : (
-                <div className="file-list__empty">
-                    None
+                <div className="file-list__empty" onClick={onOpenWorkspace}>
+                    <WorkspaceEmptyIll className={"file-list__empty__icon"} />
+                    <AveText tKey={"explorer.workspace.empty"} canSelect={false} />
                 </div>
             )}
         </div>
@@ -506,7 +517,7 @@ const AveExplorer = () => {
                             <div className={"history-ws__list"}>
                                 {history.length === 0 ? (
                                     <div className={"history-ws__list--empty"}>
-                                        <FileEmpTyIll className="history-ws__list--empty__icon" />
+                                        <HistoryEmpTyIll className="history-ws__list--empty__icon" />
                                         <AveText tKey={"explorer.history.empty"} canSelect={false} />
                                     </div>
                                 ) : (
@@ -551,6 +562,9 @@ const AveExplorer = () => {
                 folders={folders}
                 onToggle={toggleFolder}
                 hasWorkspace={workspace !== null}
+                onOpenWorkspace={() => {
+                    void getWorkspaceFileList();
+                }}
             />
         </div>
     );
