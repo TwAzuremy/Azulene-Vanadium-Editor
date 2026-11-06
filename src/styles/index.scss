@@ -139,6 +139,10 @@
     --padding-2: 8px;
     --padding-3: 12px;
     --padding-4: 16px;
+
+    // Scrollbar styles
+    --scroll-slider-width: 6px;
+    --scroll-slider-color: rgb(var(--theme-color-primary-rgb), 0.5); // TODO: Tentative value 0.5
 }
 
 *,

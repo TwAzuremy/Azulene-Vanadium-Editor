@@ -1,0 +1,287 @@
+import "./ave-scroll-area.scss";
+import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { combinedClassName } from "@features/element/idProcessing.ts";
+
+/** The two axes a scroll area can scroll along. */
+type AveScrollAreaAxis = "vertical" | "horizontal";
+
+/**
+ * Props of {@link AveScrollArea}. Native `<div>` attributes are forwarded to the
+ * root element; `className` is **merged** with `ave-scroll-area`.
+ *
+ * The root is the sizing box: give it a height (and width) through its own styles,
+ * because the viewport fills it and the content never grows the root.
+ */
+export type AveScrollAreaProps = {
+    /**
+     * Enables vertical scrolling and its custom scrollbar. Turning it off hides
+     * vertical overflow instead of just hiding the bar.
+     *
+     * @default true
+     */
+    vertical?: boolean;
+
+    /**
+     * Enables horizontal scrolling and its custom scrollbar. Turning it off
+     * hides horizontal overflow instead of just hiding the bar.
+     *
+     * @default true
+     */
+    horizontal?: boolean;
+} & React.HTMLAttributes<HTMLDivElement>;
+
+/** Geometry of one custom scrollbar, in CSS pixels. */
+type AveScrollAreaBar = {
+    /** Length of the slider along the track. */
+    size: number;
+
+    /** Slider offset from the start of the track. */
+    offset: number;
+
+    /** Whether the content is longer than the viewport on this axis. */
+    scrollable: boolean;
+};
+
+type AveScrollAreaBars = Record<AveScrollAreaAxis, AveScrollAreaBar>;
+
+/** Bar used before the first measurement, and whenever the axis cannot scroll. */
+const EMPTY_BAR: AveScrollAreaBar = { size: 0, offset: 0, scrollable: false };
+
+/**
+ * Shortest slider the component will paint.
+ *
+ * A slider proportional to `clientSize / scrollSize` becomes a few pixels tall
+ * on very long content and impossible to grab; this floor keeps it draggable at
+ * the cost of overstating the visible fraction, which the native bar does too.
+ */
+const MIN_SLIDER_SIZE = 24;
+
+/**
+ * Derives one scrollbar from the viewport's scroll metrics.
+ *
+ * `scrollSize`/`clientSize` are `scrollHeight`/`clientHeight` (or the width
+ * pair); the track is assumed to span the whole viewport, so the slider length
+ * is the visible fraction of the track.
+ */
+function measureBar(
+    scrollSize: number,
+    clientSize: number,
+    scrollOffset: number,
+): AveScrollAreaBar {
+    if (clientSize <= 0 || scrollSize <= clientSize) return EMPTY_BAR;
+
+    // Clamped to the track: a viewport shorter than the length floor would
+    // otherwise produce a slider that cannot move and overflows the track.
+    const size = Math.min(
+        Math.max((clientSize / scrollSize) * clientSize, MIN_SLIDER_SIZE),
+        clientSize,
+    );
+    const offsetRange = clientSize - size;
+    const scrollRange = scrollSize - clientSize;
+    const offset = scrollRange === 0 ? 0 : (scrollOffset / scrollRange) * offsetRange;
+
+    return { size, offset, scrollable: true };
+}
+
+/** Values captured when a slider drag starts, so the move handler stays pure math. */
+type AveScrollAreaDrag = {
+    axis: AveScrollAreaAxis;
+
+    /** Pointer position at pointer-down, on the drag axis. */
+    startPointer: number;
+
+    /** Viewport `scrollTop`/`scrollLeft` at pointer-down. */
+    startScroll: number;
+
+    /** How far the content can scroll, in CSS pixels. */
+    scrollRange: number;
+
+    /** How far the slider itself can travel, in CSS pixels. */
+    offsetRange: number;
+};
+
+/**
+ * A scroll container with overlay scrollbars.
+ *
+ * The native scrollbars are hidden but scrolling still works natively (wheel,
+ * trackpad, keyboard, focus), so custom bars only mirror `scrollTop`/`scrollLeft`
+ * and can be dragged. Bars are transparent by default and revealed by CSS on
+ * `:hover`, which is why nothing here toggles their visibility.
+ *
+ * Only the scrollbars are custom: this component does not render, style or
+ * animate the content, nor does it virtualize it.
+ */
+const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function AveScrollArea(
+    { vertical = true, horizontal = true, className, children, onScroll, ...props },
+    ref,
+) {
+    const viewportRef = useRef<HTMLDivElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+
+    /** Non-null while a slider is being dragged. */
+    const dragRef = useRef<AveScrollAreaDrag | null>(null);
+
+    const [bars, setBars] = useState<AveScrollAreaBars>({
+        vertical: EMPTY_BAR,
+        horizontal: EMPTY_BAR,
+    });
+
+    /** Re-reads the viewport and refreshes both bars. */
+    const measure = useCallback(() => {
+        const viewport = viewportRef.current;
+        if (viewport === null) return;
+
+        setBars({
+            vertical: measureBar(viewport.scrollHeight, viewport.clientHeight, viewport.scrollTop),
+            horizontal: measureBar(viewport.scrollWidth, viewport.clientWidth, viewport.scrollLeft),
+        });
+    }, []);
+
+    // The real scrolling happens on the viewport, so the caller's `onScroll`
+    // belongs there too; the root would never emit it.
+    const handleScroll = useCallback(
+        (event: React.UIEvent<HTMLDivElement>) => {
+            onScroll?.(event);
+            measure();
+        },
+        [measure, onScroll],
+    );
+
+    // Content can grow or shrink without the viewport resizing (a row loads, an
+    // image decodes), so both boxes are observed: the viewport for layout
+    // changes, the content for its own size changes.
+    useEffect(() => {
+        const viewport = viewportRef.current;
+        if (viewport === null) return;
+
+        measure();
+
+        const observer = new ResizeObserver(measure);
+        observer.observe(viewport);
+
+        if (contentRef.current !== null) observer.observe(contentRef.current);
+
+        return () => observer.disconnect();
+    }, [measure, vertical, horizontal]);
+
+    // A drag that outlives the component would otherwise leave selection off.
+    useEffect(() => {
+        return () => {
+            document.body.style.userSelect = "";
+        };
+    }, []);
+
+    const startDrag = useCallback(
+        (axis: AveScrollAreaAxis, event: React.PointerEvent<HTMLDivElement>) => {
+            const viewport = viewportRef.current;
+            if (viewport === null) return;
+
+            const bar = bars[axis];
+            if (!bar.scrollable) return;
+
+            const clientSize = axis === "vertical" ? viewport.clientHeight : viewport.clientWidth;
+            const scrollSize = axis === "vertical" ? viewport.scrollHeight : viewport.scrollWidth;
+
+            const scrollRange = scrollSize - clientSize;
+            // The slider may be at the length floor instead of proportional, so
+            // its travel range comes from the measured size, not the ratio.
+            const offsetRange = clientSize - bar.size;
+            if (scrollRange <= 0 || offsetRange <= 0) return;
+
+            // Stops the drag from also starting a text selection in the content.
+            event.preventDefault();
+
+            dragRef.current = {
+                axis,
+                startPointer: axis === "vertical" ? event.clientY : event.clientX,
+                startScroll: axis === "vertical" ? viewport.scrollTop : viewport.scrollLeft,
+                scrollRange,
+                offsetRange,
+            };
+
+            // Capture keeps pointermove/pointerup on the slider even when the
+            // pointer leaves it, so dragging does not need document listeners.
+            event.currentTarget.setPointerCapture(event.pointerId);
+
+            document.body.style.userSelect = "none";
+        },
+        [bars],
+    );
+
+    const moveDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        const drag = dragRef.current;
+        const viewport = viewportRef.current;
+        if (drag === null || viewport === null) return;
+
+        const pointer = drag.axis === "vertical" ? event.clientY : event.clientX;
+        const scrollDelta = ((pointer - drag.startPointer) / drag.offsetRange) * drag.scrollRange;
+
+        if (drag.axis === "vertical") viewport.scrollTop = drag.startScroll + scrollDelta;
+        else viewport.scrollLeft = drag.startScroll + scrollDelta;
+    }, []);
+
+    const endDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        if (dragRef.current === null) return;
+
+        dragRef.current = null;
+        document.body.style.userSelect = "";
+
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+    }, []);
+
+    return (
+        <div
+            {...props}
+            ref={ref}
+            className={combinedClassName("ave-scroll-area", className)}
+            data-vertical={String(vertical)}
+            data-horizontal={String(horizontal)}
+        >
+            <div className={"ave-scroll-area__viewport"} ref={viewportRef} onScroll={handleScroll}>
+                <div className={"ave-scroll-area__content"} ref={contentRef}>
+                    {children}
+                </div>
+            </div>
+            {vertical && bars.vertical.scrollable ? (
+                <div
+                    className={"ave-scroll-area__track ave-scroll-area__track--vertical"}
+                    aria-hidden={"true"}
+                >
+                    <div
+                        className={"ave-scroll-area__slider"}
+                        style={{
+                            height: bars.vertical.size,
+                            transform: `translateY(${bars.vertical.offset}px)`,
+                        }}
+                        onPointerDown={(event) => startDrag("vertical", event)}
+                        onPointerMove={moveDrag}
+                        onPointerUp={endDrag}
+                        onPointerCancel={endDrag}
+                    />
+                </div>
+            ) : null}
+            {horizontal && bars.horizontal.scrollable ? (
+                <div
+                    className={"ave-scroll-area__track ave-scroll-area__track--horizontal"}
+                    aria-hidden={"true"}
+                >
+                    <div
+                        className={"ave-scroll-area__slider"}
+                        style={{
+                            width: bars.horizontal.size,
+                            transform: `translateX(${bars.horizontal.offset}px)`,
+                        }}
+                        onPointerDown={(event) => startDrag("horizontal", event)}
+                        onPointerMove={moveDrag}
+                        onPointerUp={endDrag}
+                        onPointerCancel={endDrag}
+                    />
+                </div>
+            ) : null}
+        </div>
+    );
+});
+
+export default AveScrollArea;

@@ -156,15 +156,14 @@
     }
 
     .file-list {
-        position: relative;
         flex: 1;
-        padding: 0 var(--padding-3);
-        min-height: 0;
-        overflow: hidden auto;
-        // The browser's scroll anchoring fights a virtualizer when rows are
-        // inserted or removed (expand/collapse), so leave offset management to
-        // the virtualizer.
-        overflow-anchor: none;
+
+        .ave-scroll-area__content {
+            height: 100%;
+
+            position: relative;
+            padding: 0 var(--padding-3);
+        }
 
         &__empty {
             display: flex;

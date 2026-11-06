@@ -1,0 +1,104 @@
+.ave-scroll-area {
+    // Placeholder colours: the track and slider are transparent until the area
+    // is hovered. Real theme values will replace these.
+    --scroll-track-color: blue;
+    --scroll-slider-color: red;
+
+    position: relative;
+
+    overflow: hidden;
+
+    &__viewport {
+        width: 100%;
+        height: 100%;
+        overflow: auto;
+
+        // The custom bars replace the native ones, which stay hidden on both
+        // engines so they never steal space from the content.
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+
+    &[data-vertical="false"] &__viewport {
+        overflow-y: hidden;
+    }
+
+    &[data-horizontal="false"] &__viewport {
+        overflow-x: hidden;
+    }
+
+    &__track {
+        position: absolute;
+
+        background: transparent;
+        opacity: 0;
+
+        // The track itself is only a rail: wheel and click events fall through
+        // to the viewport, while the slider below stays interactive.
+        pointer-events: none;
+
+        transition:
+            opacity var(--duration-micro-interaction) var(--cb-status-indicator),
+            background-color var(--duration-micro-interaction) var(--cb-status-indicator);
+
+        &--vertical {
+            top: 0;
+            right: 0;
+            bottom: 0;
+
+            width: var(--scroll-slider-width);
+        }
+
+        &--horizontal {
+            right: 0;
+            bottom: 0;
+            left: 0;
+
+            height: var(--scroll-slider-width);
+        }
+    }
+
+    &__slider {
+        position: absolute;
+        top: 0;
+        left: 0;
+
+        background: transparent;
+        border-radius: calc(var(--scroll-slider-width) / 2);
+
+        pointer-events: auto;
+
+        // Dragging must not be interpreted as a scroll gesture on touch, nor
+        // start a text selection inside the content.
+        touch-action: none;
+        user-select: none;
+
+        transition: background-color var(--duration-micro-interaction) var(--cb-status-indicator);
+    }
+
+    &__track--vertical &__slider {
+        width: 100%;
+
+        // The real height comes from the measured inline style.
+        height: 0;
+    }
+
+    &__track--horizontal &__slider {
+        // The real width comes from the measured inline style.
+        width: 0;
+        height: 100%;
+    }
+
+    &:hover &__track {
+        background: var(--scroll-track-color);
+        opacity: 1;
+    }
+
+    &:hover &__slider {
+        background: var(--scroll-slider-color);
+    }
+}
