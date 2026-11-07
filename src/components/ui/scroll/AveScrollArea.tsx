@@ -60,6 +60,19 @@ const EMPTY_BAR: AveScrollAreaBar = { size: 0, offset: 0, scrollable: false };
 const MIN_SLIDER_SIZE = 24;
 
 /**
+ * Whether the platform was asked to avoid non-essential animation.
+ *
+ * Track clicks fall back to an instant jump when it returns true: the content
+ * still goes where the click points, only the tween is skipped.
+ */
+function prefersReducedMotion(): boolean {
+    return (
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+}
+
+/**
  * Derives one scrollbar from the viewport's scroll metrics.
  *
  * `scrollSize`/`clientSize` are `scrollHeight`/`clientHeight` (or the width
@@ -305,6 +318,77 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
         }
     }, []);
 
+    /**
+     * Scrolls the viewport so the slider centers on a click along the track.
+     *
+     * A click on the slider bubbles here too, but it belongs to `startDrag`:
+     * the target check keeps dragging the thumb from also jumping the content.
+     */
+    const jumpToTrackPosition = useCallback(
+        (axis: AveScrollAreaAxis, event: React.PointerEvent<HTMLDivElement>) => {
+            const viewport = viewportRef.current;
+            if (viewport === null || event.button !== 0) return;
+            if (event.target !== event.currentTarget) return;
+
+            const bar = bars[axis];
+            if (!bar.scrollable) return;
+
+            const track = event.currentTarget;
+            const rect = track.getBoundingClientRect();
+            const trackSize = axis === "vertical" ? rect.height : rect.width;
+            const pointer =
+                axis === "vertical" ? event.clientY - rect.top : event.clientX - rect.left;
+
+            // The slider travels over the track minus its own length; the scroll
+            // range is the content that overflows the viewport. Both ends clamp,
+            // so a click outside the rail (or on its caps) cannot over-scroll.
+            const thumbRange = trackSize - bar.size;
+            const scrollRange =
+                axis === "vertical"
+                    ? viewport.scrollHeight - viewport.clientHeight
+                    : viewport.scrollWidth - viewport.clientWidth;
+            if (thumbRange <= 0 || scrollRange <= 0) return;
+
+            const thumbOffset = Math.min(Math.max(pointer - bar.size / 2, 0), thumbRange);
+            const scrollOffset = (thumbOffset / thumbRange) * scrollRange;
+
+            // Stops the click from also starting a selection in the content.
+            event.preventDefault();
+
+            // Let the browser animate the jump: it owns the easing and can be
+            // interrupted by a wheel, a new click or a drag, and the slider
+            // follows through the ordinary scroll events. Dragging the thumb
+            // keeps writing `scrollTop` directly, so it stays immediate.
+            const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+
+            if (axis === "vertical") viewport.scrollTo({ top: scrollOffset, behavior });
+            else viewport.scrollTo({ left: scrollOffset, behavior });
+        },
+        [bars],
+    );
+
+    /**
+     * Replays wheel gestures that land on a bar.
+     *
+     * The bars are siblings of the viewport, not its descendants, so a wheel
+     * over them has no scrollable ancestor to act on and would otherwise be
+     * swallowed by the overlay.
+     */
+    const forwardWheel = useCallback(
+        (event: React.WheelEvent<HTMLDivElement>) => {
+            const viewport = viewportRef.current;
+            if (viewport === null) return;
+
+            // deltaMode 1 is lines, 2 is pages; pixels need no conversion.
+            const unit =
+                event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+
+            if (vertical) viewport.scrollTop += event.deltaY * unit;
+            if (horizontal) viewport.scrollLeft += event.deltaX * unit;
+        },
+        [horizontal, vertical],
+    );
+
     return (
         <div
             {...props}
@@ -325,6 +409,8 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
                 <div
                     className={"ave-scroll-area__track ave-scroll-area__track--vertical"}
                     aria-hidden={"true"}
+                    onPointerDown={(event) => jumpToTrackPosition("vertical", event)}
+                    onWheel={forwardWheel}
                 >
                     <div
                         className={"ave-scroll-area__slider"}
@@ -343,6 +429,8 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
                 <div
                     className={"ave-scroll-area__track ave-scroll-area__track--horizontal"}
                     aria-hidden={"true"}
+                    onPointerDown={(event) => jumpToTrackPosition("horizontal", event)}
+                    onWheel={forwardWheel}
                 >
                     <div
                         className={"ave-scroll-area__slider"}

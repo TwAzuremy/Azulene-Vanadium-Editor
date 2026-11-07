@@ -1,9 +1,4 @@
 .ave-scroll-area {
-    // Placeholder colours: the track and slider are transparent until the area
-    // is hovered. Real theme values will replace these.
-    --scroll-track-color: blue;
-    --scroll-slider-color: red;
-
     position: relative;
 
     overflow: hidden;
@@ -37,8 +32,10 @@
         background: transparent;
         opacity: 0;
 
-        // The track itself is only a rail: wheel and click events fall through
-        // to the viewport, while the slider below stays interactive.
+        // The rail is interactive only while the bars are revealed (hover): a
+        // click on it jumps the slider, and wheel gestures are replayed on the
+        // viewport by the component. The slider itself keeps its own pointer
+        // events above the rail, so dragging never falls through to it.
         pointer-events: none;
 
         transition:
@@ -94,11 +91,15 @@
     }
 
     &:hover &__track {
-        background: var(--scroll-track-color);
         opacity: 1;
+        pointer-events: auto;
     }
 
     &:hover &__slider {
-        background: var(--scroll-slider-color);
+        background: rgb(var(--theme-color-primary-rgb) / 0.25);
+    }
+
+    &:active &__slider {
+        background: rgb(var(--theme-color-primary-rgb) / 0.5);
     }
 }
