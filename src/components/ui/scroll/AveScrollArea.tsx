@@ -11,6 +11,9 @@ type AveScrollAreaAxis = "vertical" | "horizontal";
  *
  * The root is the sizing box: give it a height (and width) through its own styles,
  * because the viewport fills it and the content never grows the root.
+ *
+ * The forwarded `ref` points at the scrolling viewport, not at the root, so it
+ * can be handed to a virtualizer as its scroll element.
  */
 export type AveScrollAreaProps = {
     /**
@@ -83,6 +86,18 @@ function measureBar(
     return { size, offset, scrollable: true };
 }
 
+/** Whether a measurement would change anything, so idle observers stay cheap. */
+function barsEqual(a: AveScrollAreaBars, b: AveScrollAreaBars): boolean {
+    return (
+        a.vertical.size === b.vertical.size &&
+        a.vertical.offset === b.vertical.offset &&
+        a.vertical.scrollable === b.vertical.scrollable &&
+        a.horizontal.size === b.horizontal.size &&
+        a.horizontal.offset === b.horizontal.offset &&
+        a.horizontal.scrollable === b.horizontal.scrollable
+    );
+}
+
 /** Values captured when a slider drag starts, so the move handler stays pure math. */
 type AveScrollAreaDrag = {
     axis: AveScrollAreaAxis;
@@ -118,6 +133,9 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
     const viewportRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
 
+    /** Pending animation frame of {@link scheduleMeasure}. */
+    const frameRef = useRef<number | null>(null);
+
     /** Non-null while a slider is being dragged. */
     const dragRef = useRef<AveScrollAreaDrag | null>(null);
 
@@ -131,11 +149,31 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
         const viewport = viewportRef.current;
         if (viewport === null) return;
 
-        setBars({
+        const next: AveScrollAreaBars = {
             vertical: measureBar(viewport.scrollHeight, viewport.clientHeight, viewport.scrollTop),
             horizontal: measureBar(viewport.scrollWidth, viewport.clientWidth, viewport.scrollLeft),
-        });
+        };
+
+        // Returning the previous object makes React bail out, so mutations that
+        // did not change the scroll extent do not re-render the content.
+        setBars((previous) => (barsEqual(previous, next) ? previous : next));
     }, []);
+
+    /**
+     * Coalesces observer callbacks into one measurement per frame.
+     *
+     * A mutation or resize burst (a virtualized list replacing rows, a height
+     * transition) arrives as many callbacks; measuring each one would force a
+     * layout per callback, and the intermediate values are never painted.
+     */
+    const scheduleMeasure = useCallback(() => {
+        if (frameRef.current !== null) return;
+
+        frameRef.current = requestAnimationFrame(() => {
+            frameRef.current = null;
+            measure();
+        });
+    }, [measure]);
 
     // The real scrolling happens on the viewport, so the caller's `onScroll`
     // belongs there too; the root would never emit it.
@@ -147,22 +185,47 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
         [measure, onScroll],
     );
 
-    // Content can grow or shrink without the viewport resizing (a row loads, an
-    // image decodes), so both boxes are observed: the viewport for layout
-    // changes, the content for its own size changes.
+    // Three signals, because a scroll area can grow in ways its own box does not
+    // show:
+    // - ResizeObserver: the viewport resizes, or the content box itself changes.
+    // - MutationObserver: the content node staying the same size while a child
+    //   grows (e.g. a sizer with an inline height, like a virtualized list) or
+    //   text is replaced.
+    // - `load` in the capture phase: async media changes the scroll extent
+    //   without resizing the wrapper.
     useEffect(() => {
         const viewport = viewportRef.current;
-        if (viewport === null) return;
+        const content = contentRef.current;
+        if (viewport === null || content === null) return;
 
         measure();
 
-        const observer = new ResizeObserver(measure);
-        observer.observe(viewport);
+        const resizeObserver = new ResizeObserver(scheduleMeasure);
+        resizeObserver.observe(viewport);
+        resizeObserver.observe(content);
 
-        if (contentRef.current !== null) observer.observe(contentRef.current);
+        const mutationObserver = new MutationObserver(scheduleMeasure);
+        mutationObserver.observe(content, {
+            attributes: true,
+            attributeFilter: ["class", "style"],
+            characterData: true,
+            childList: true,
+            subtree: true,
+        });
 
-        return () => observer.disconnect();
-    }, [measure, vertical, horizontal]);
+        content.addEventListener("load", scheduleMeasure, true);
+
+        return () => {
+            resizeObserver.disconnect();
+            mutationObserver.disconnect();
+            content.removeEventListener("load", scheduleMeasure, true);
+
+            if (frameRef.current !== null) {
+                cancelAnimationFrame(frameRef.current);
+                frameRef.current = null;
+            }
+        };
+    }, [measure, scheduleMeasure]);
 
     // A drag that outlives the component would otherwise leave selection off.
     useEffect(() => {
@@ -170,6 +233,17 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
             document.body.style.userSelect = "";
         };
     }, []);
+
+    /** Keeps the internal viewport ref and the caller's ref in sync. */
+    const setViewportRef = useCallback(
+        (node: HTMLDivElement | null) => {
+            viewportRef.current = node;
+
+            if (typeof ref === "function") ref(node);
+            else if (ref !== null) ref.current = node;
+        },
+        [ref],
+    );
 
     const startDrag = useCallback(
         (axis: AveScrollAreaAxis, event: React.PointerEvent<HTMLDivElement>) => {
@@ -234,12 +308,15 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
     return (
         <div
             {...props}
-            ref={ref}
             className={combinedClassName("ave-scroll-area", className)}
             data-vertical={String(vertical)}
             data-horizontal={String(horizontal)}
         >
-            <div className={"ave-scroll-area__viewport"} ref={viewportRef} onScroll={handleScroll}>
+            <div
+                className={"ave-scroll-area__viewport"}
+                ref={setViewportRef}
+                onScroll={handleScroll}
+            >
                 <div className={"ave-scroll-area__content"} ref={contentRef}>
                     {children}
                 </div>
