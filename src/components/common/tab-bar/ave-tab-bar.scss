@@ -44,7 +44,7 @@
 
             .file-name {
                 white-space: nowrap;
-                transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+                transition: color var(--duration-theme-switch) var(--cb-theme-switch);
             }
 
             &:hover {
