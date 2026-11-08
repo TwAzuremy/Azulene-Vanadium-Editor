@@ -73,6 +73,12 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
+ * Bars are painted next to the viewport, not inside it, so wheel gestures that
+ * land on them have to be forwarded to the viewport explicitly.
+ */
+const TRACK_SELECTOR = ".ave-scroll-container__track";
+
+/**
  * Derives one scrollbar from the viewport's scroll metrics.
  *
  * `scrollSize`/`clientSize` are `scrollHeight`/`clientHeight` (or the width
@@ -133,8 +139,10 @@ type AveScrollContainerDrag = {
  *
  * The native scrollbars are hidden but scrolling still works natively (wheel,
  * trackpad, keyboard, focus), so custom bars only mirror `scrollTop`/`scrollLeft`
- * and can be dragged. Bars are transparent by default and revealed by CSS on
- * `:hover`, which is why nothing here toggles their visibility.
+ * and can be dragged. Wheel gestures are routed to the horizontal axis when
+ * vertical scrolling is off, or when Shift is held. Bars are transparent by
+ * default and revealed by CSS on `:hover`, which is why nothing here toggles
+ * their visibility.
  *
  * Only the scrollbars are custom: this component does not render, style or
  * animate the content, nor does it virtualize it.
@@ -145,6 +153,7 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(f
 ) {
     const viewportRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
 
     /** Pending animation frame of {@link scheduleMeasure}. */
     const frameRef = useRef<number | null>(null);
@@ -246,6 +255,64 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(f
             document.body.style.userSelect = "";
         };
     }, []);
+
+    /**
+     * Routes wheel gestures to the axis the user means.
+     *
+     * The browser only scrolls the axis a delta points at, so a wheel cannot
+     * move a container whose vertical scrolling is off, and Shift + wheel is
+     * not portable across platforms. Handling it here also covers the bars,
+     * which are siblings of the viewport and would otherwise swallow the
+     * gesture.
+     *
+     * The listener is native and non-passive on purpose: React's `onWheel` is
+     * registered passively, so it could not stop the browser from also
+     * applying the gesture natively.
+     */
+    useEffect(() => {
+        const root = rootRef.current;
+        if (root === null) return;
+
+        const handleWheel = (event: WheelEvent) => {
+            const viewport = viewportRef.current;
+            if (viewport === null || event.ctrlKey) return;
+
+            // Delta modes: 0 pixels, 1 lines, 2 pages.
+            const unit = (size: number) =>
+                event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size : 1;
+
+            // With vertical scrolling off, any wheel is a horizontal gesture;
+            // with it on, Shift turns the wheel into one.
+            if (horizontal && (!vertical || event.shiftKey)) {
+                if (viewport.scrollWidth <= viewport.clientWidth) return;
+
+                // A horizontal delta wins when there is one; otherwise the
+                // vertical delta is redirected onto the horizontal axis.
+                const delta =
+                    Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+                        ? event.deltaX
+                        : event.deltaY;
+                if (delta === 0) return;
+
+                event.preventDefault();
+                viewport.scrollLeft += delta * unit(viewport.clientWidth);
+                return;
+            }
+
+            // A wheel over a bar has no scrollable ancestor to act on, so the
+            // vertical delta is applied to the viewport the bar mirrors.
+            const target = event.target;
+            if (!vertical || !(target instanceof Element)) return;
+            if (target.closest(TRACK_SELECTOR) === null) return;
+
+            event.preventDefault();
+            viewport.scrollTop += event.deltaY * unit(viewport.clientHeight);
+        };
+
+        root.addEventListener("wheel", handleWheel, { passive: false });
+
+        return () => root.removeEventListener("wheel", handleWheel);
+    }, [horizontal, vertical]);
 
     /** Keeps the internal viewport ref and the caller's ref in sync. */
     const setViewportRef = useCallback(
@@ -367,31 +434,10 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(f
         [bars],
     );
 
-    /**
-     * Replays wheel gestures that land on a bar.
-     *
-     * The bars are siblings of the viewport, not its descendants, so a wheel
-     * over them has no scrollable ancestor to act on and would otherwise be
-     * swallowed by the overlay.
-     */
-    const forwardWheel = useCallback(
-        (event: React.WheelEvent<HTMLDivElement>) => {
-            const viewport = viewportRef.current;
-            if (viewport === null) return;
-
-            // deltaMode 1 is lines, 2 is pages; pixels need no conversion.
-            const unit =
-                event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
-
-            if (vertical) viewport.scrollTop += event.deltaY * unit;
-            if (horizontal) viewport.scrollLeft += event.deltaX * unit;
-        },
-        [horizontal, vertical],
-    );
-
     return (
         <div
             {...props}
+            ref={rootRef}
             className={combinedClassName("ave-scroll-container", className)}
             data-vertical={String(vertical)}
             data-horizontal={String(horizontal)}
@@ -410,7 +456,6 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(f
                     className={"ave-scroll-container__track ave-scroll-container__track--vertical"}
                     aria-hidden={"true"}
                     onPointerDown={(event) => jumpToTrackPosition("vertical", event)}
-                    onWheel={forwardWheel}
                 >
                     <div
                         className={"ave-scroll-container__slider"}
@@ -430,7 +475,6 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(f
                     className={"ave-scroll-container__track ave-scroll-container__track--horizontal"}
                     aria-hidden={"true"}
                     onPointerDown={(event) => jumpToTrackPosition("horizontal", event)}
-                    onWheel={forwardWheel}
                 >
                     <div
                         className={"ave-scroll-container__slider"}
