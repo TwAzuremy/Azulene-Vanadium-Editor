@@ -1,4 +1,7 @@
 .ave-scroll-container {
+    /** Length of the gradient painted on an edge that has hidden content. */
+    --scroll-fade-size: 48px;
+
     position: relative;
 
     overflow: hidden;
@@ -8,6 +11,29 @@
         height: 100%;
         overflow: auto;
 
+        // Fading is a mask on the scrolling element itself, so the gradient
+        // stays pinned to the viewport edges while the content slides under
+        // it. A zero stop disables that side; the root's `data-fade` lists the
+        // sides that currently have content hidden behind them.
+        --scroll-fade-top: 0px;
+        --scroll-fade-bottom: 0px;
+        --scroll-fade-left: 0px;
+        --scroll-fade-right: 0px;
+        --scroll-fade-vertical: linear-gradient(
+            to bottom,
+            transparent 0,
+            #000 var(--scroll-fade-top),
+            #000 calc(100% - var(--scroll-fade-bottom)),
+            transparent 100%
+        );
+        --scroll-fade-horizontal: linear-gradient(
+            to right,
+            transparent 0,
+            #000 var(--scroll-fade-left),
+            #000 calc(100% - var(--scroll-fade-right)),
+            transparent 100%
+        );
+
         // The custom bars replace the native ones, which stay hidden on both
         // engines so they never steal space from the content.
         scrollbar-width: none;
@@ -16,6 +42,43 @@
         &::-webkit-scrollbar {
             display: none;
         }
+    }
+
+    &[data-fade~="top"] &__viewport {
+        --scroll-fade-top: var(--scroll-fade-size);
+    }
+
+    &[data-fade~="bottom"] &__viewport {
+        --scroll-fade-bottom: var(--scroll-fade-size);
+    }
+
+    &[data-fade~="left"] &__viewport {
+        --scroll-fade-left: var(--scroll-fade-size);
+    }
+
+    &[data-fade~="right"] &__viewport {
+        --scroll-fade-right: var(--scroll-fade-size);
+    }
+
+    // One axis fades with a single mask; both axes need the two masks
+    // intersected, or one gradient would overwrite the other.
+    &:is([data-fade~="top"], [data-fade~="bottom"]) &__viewport {
+        -webkit-mask-image: var(--scroll-fade-vertical);
+        mask-image: var(--scroll-fade-vertical);
+    }
+
+    &:is([data-fade~="left"], [data-fade~="right"]) &__viewport {
+        -webkit-mask-image: var(--scroll-fade-horizontal);
+        mask-image: var(--scroll-fade-horizontal);
+    }
+
+    &:is([data-fade~="top"], [data-fade~="bottom"]):is([data-fade~="left"], [data-fade~="right"])
+        &__viewport {
+        -webkit-mask-image: var(--scroll-fade-vertical), var(--scroll-fade-horizontal);
+        mask-image: var(--scroll-fade-vertical), var(--scroll-fade-horizontal);
+
+        -webkit-mask-composite: source-in;
+        mask-composite: intersect;
     }
 
     &[data-vertical="false"] &__viewport {

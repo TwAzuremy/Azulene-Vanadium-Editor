@@ -134,7 +134,7 @@ function AveFileList({
     );
 
     return (
-        <AveScrollContainer className="file-list" ref={scrollRef} horizontal={false}>
+        <AveScrollContainer className="file-list" ref={scrollRef} horizontal={false} fade={true}>
             {hasWorkspace ? (
                 // `containerRef` owns the inner height; do not also render it.
                 <div className="file-list__inner" ref={virtualizer.containerRef}>

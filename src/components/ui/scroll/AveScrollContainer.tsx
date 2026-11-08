@@ -31,6 +31,18 @@ export type AveScrollContainerProps = {
      * @default true
      */
     horizontal?: boolean;
+
+    /**
+     * Fades the edges that still have content hidden beyond them, so the
+     * content dissolves where it is cut off. A side whose content is fully
+     * visible (the top of the list, the right end of a row) stays sharp.
+     *
+     * Only enabled axes fade, so a vertical-only container never fades left or
+     * right. The gradient length comes from `--scroll-fade-size`.
+     *
+     * @default false
+     */
+    fade?: boolean;
 } & React.HTMLAttributes<HTMLDivElement>;
 
 /** Geometry of one custom scrollbar, in CSS pixels. */
@@ -43,12 +55,32 @@ type AveScrollContainerBar = {
 
     /** Whether the content is longer than the viewport on this axis. */
     scrollable: boolean;
+
+    /** Whether no content is hidden before the viewport's start edge. */
+    atStart: boolean;
+
+    /** Whether no content is hidden past the viewport's end edge. */
+    atEnd: boolean;
 };
 
 type AveScrollContainerBars = Record<AveScrollContainerAxis, AveScrollContainerBar>;
 
 /** Bar used before the first measurement, and whenever the axis cannot scroll. */
-const EMPTY_BAR: AveScrollContainerBar = { size: 0, offset: 0, scrollable: false };
+const EMPTY_BAR: AveScrollContainerBar = {
+    size: 0,
+    offset: 0,
+    scrollable: false,
+    atStart: true,
+    atEnd: true,
+};
+
+/**
+ * Slack for the edge checks, in CSS pixels.
+ *
+ * `scrollTop` can land a fraction short of the end (zooming, fractional layout),
+ * and a fade band that refuses to disappear at the very edge looks stuck.
+ */
+const EDGE_EPSILON = 1;
 
 /**
  * Shortest slider the component will paint.
@@ -102,7 +134,13 @@ function measureBar(
     const scrollRange = scrollSize - clientSize;
     const offset = scrollRange === 0 ? 0 : (scrollOffset / scrollRange) * offsetRange;
 
-    return { size, offset, scrollable: true };
+    return {
+        size,
+        offset,
+        scrollable: true,
+        atStart: scrollOffset <= EDGE_EPSILON,
+        atEnd: scrollOffset >= scrollRange - EDGE_EPSILON,
+    };
 }
 
 /** Whether a measurement would change anything, so idle observers stay cheap. */
@@ -111,9 +149,13 @@ function barsEqual(a: AveScrollContainerBars, b: AveScrollContainerBars): boolea
         a.vertical.size === b.vertical.size &&
         a.vertical.offset === b.vertical.offset &&
         a.vertical.scrollable === b.vertical.scrollable &&
+        a.vertical.atStart === b.vertical.atStart &&
+        a.vertical.atEnd === b.vertical.atEnd &&
         a.horizontal.size === b.horizontal.size &&
         a.horizontal.offset === b.horizontal.offset &&
-        a.horizontal.scrollable === b.horizontal.scrollable
+        a.horizontal.scrollable === b.horizontal.scrollable &&
+        a.horizontal.atStart === b.horizontal.atStart &&
+        a.horizontal.atEnd === b.horizontal.atEnd
     );
 }
 
@@ -144,353 +186,392 @@ type AveScrollContainerDrag = {
  * default and revealed by CSS on `:hover`, which is why nothing here toggles
  * their visibility.
  *
- * Only the scrollbars are custom: this component does not render, style or
- * animate the content, nor does it virtualize it.
+ * Only the scrollbars and the optional edge fade are custom: this component
+ * does not style, animate or virtualize the content itself.
  */
-const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(function AveScrollContainer(
-    { vertical = true, horizontal = true, className, children, onScroll, ...props },
-    ref,
-) {
-    const viewportRef = useRef<HTMLDivElement>(null);
-    const contentRef = useRef<HTMLDivElement>(null);
-    const rootRef = useRef<HTMLDivElement>(null);
-
-    /** Pending animation frame of {@link scheduleMeasure}. */
-    const frameRef = useRef<number | null>(null);
-
-    /** Non-null while a slider is being dragged. */
-    const dragRef = useRef<AveScrollContainerDrag | null>(null);
-
-    const [bars, setBars] = useState<AveScrollContainerBars>({
-        vertical: EMPTY_BAR,
-        horizontal: EMPTY_BAR,
-    });
-
-    /** Re-reads the viewport and refreshes both bars. */
-    const measure = useCallback(() => {
-        const viewport = viewportRef.current;
-        if (viewport === null) return;
-
-        const next: AveScrollContainerBars = {
-            vertical: measureBar(viewport.scrollHeight, viewport.clientHeight, viewport.scrollTop),
-            horizontal: measureBar(viewport.scrollWidth, viewport.clientWidth, viewport.scrollLeft),
-        };
-
-        // Returning the previous object makes React bail out, so mutations that
-        // did not change the scroll extent do not re-render the content.
-        setBars((previous) => (barsEqual(previous, next) ? previous : next));
-    }, []);
-
-    /**
-     * Coalesces observer callbacks into one measurement per frame.
-     *
-     * A mutation or resize burst (a virtualized list replacing rows, a height
-     * transition) arrives as many callbacks; measuring each one would force a
-     * layout per callback, and the intermediate values are never painted.
-     */
-    const scheduleMeasure = useCallback(() => {
-        if (frameRef.current !== null) return;
-
-        frameRef.current = requestAnimationFrame(() => {
-            frameRef.current = null;
-            measure();
-        });
-    }, [measure]);
-
-    // The real scrolling happens on the viewport, so the caller's `onScroll`
-    // belongs there too; the root would never emit it.
-    const handleScroll = useCallback(
-        (event: React.UIEvent<HTMLDivElement>) => {
-            onScroll?.(event);
-            measure();
+const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
+    function AveScrollContainer(
+        {
+            vertical = true,
+            horizontal = true,
+            fade = false,
+            className,
+            children,
+            onScroll,
+            ...props
         },
-        [measure, onScroll],
-    );
+        ref,
+    ) {
+        const viewportRef = useRef<HTMLDivElement>(null);
+        const contentRef = useRef<HTMLDivElement>(null);
+        const rootRef = useRef<HTMLDivElement>(null);
 
-    // Three signals, because a scroll container can grow in ways its own box does not
-    // show:
-    // - ResizeObserver: the viewport resizes, or the content box itself changes.
-    // - MutationObserver: the content node staying the same size while a child
-    //   grows (e.g. a sizer with an inline height, like a virtualized list) or
-    //   text is replaced.
-    // - `load` in the capture phase: async media changes the scroll extent
-    //   without resizing the wrapper.
-    useEffect(() => {
-        const viewport = viewportRef.current;
-        const content = contentRef.current;
-        if (viewport === null || content === null) return;
+        /** Pending animation frame of {@link scheduleMeasure}. */
+        const frameRef = useRef<number | null>(null);
 
-        measure();
+        /** Non-null while a slider is being dragged. */
+        const dragRef = useRef<AveScrollContainerDrag | null>(null);
 
-        const resizeObserver = new ResizeObserver(scheduleMeasure);
-        resizeObserver.observe(viewport);
-        resizeObserver.observe(content);
-
-        const mutationObserver = new MutationObserver(scheduleMeasure);
-        mutationObserver.observe(content, {
-            attributes: true,
-            attributeFilter: ["class", "style"],
-            characterData: true,
-            childList: true,
-            subtree: true,
+        const [bars, setBars] = useState<AveScrollContainerBars>({
+            vertical: EMPTY_BAR,
+            horizontal: EMPTY_BAR,
         });
 
-        content.addEventListener("load", scheduleMeasure, true);
-
-        return () => {
-            resizeObserver.disconnect();
-            mutationObserver.disconnect();
-            content.removeEventListener("load", scheduleMeasure, true);
-
-            if (frameRef.current !== null) {
-                cancelAnimationFrame(frameRef.current);
-                frameRef.current = null;
-            }
-        };
-    }, [measure, scheduleMeasure]);
-
-    // A drag that outlives the component would otherwise leave selection off.
-    useEffect(() => {
-        return () => {
-            document.body.style.userSelect = "";
-        };
-    }, []);
-
-    /**
-     * Routes wheel gestures to the axis the user means.
-     *
-     * The browser only scrolls the axis a delta points at, so a wheel cannot
-     * move a container whose vertical scrolling is off, and Shift + wheel is
-     * not portable across platforms. Handling it here also covers the bars,
-     * which are siblings of the viewport and would otherwise swallow the
-     * gesture.
-     *
-     * The listener is native and non-passive on purpose: React's `onWheel` is
-     * registered passively, so it could not stop the browser from also
-     * applying the gesture natively.
-     */
-    useEffect(() => {
-        const root = rootRef.current;
-        if (root === null) return;
-
-        const handleWheel = (event: WheelEvent) => {
-            const viewport = viewportRef.current;
-            if (viewport === null || event.ctrlKey) return;
-
-            // Delta modes: 0 pixels, 1 lines, 2 pages.
-            const unit = (size: number) =>
-                event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size : 1;
-
-            // With vertical scrolling off, any wheel is a horizontal gesture;
-            // with it on, Shift turns the wheel into one.
-            if (horizontal && (!vertical || event.shiftKey)) {
-                if (viewport.scrollWidth <= viewport.clientWidth) return;
-
-                // A horizontal delta wins when there is one; otherwise the
-                // vertical delta is redirected onto the horizontal axis.
-                const delta =
-                    Math.abs(event.deltaX) >= Math.abs(event.deltaY)
-                        ? event.deltaX
-                        : event.deltaY;
-                if (delta === 0) return;
-
-                event.preventDefault();
-                viewport.scrollLeft += delta * unit(viewport.clientWidth);
-                return;
-            }
-
-            // A wheel over a bar has no scrollable ancestor to act on, so the
-            // vertical delta is applied to the viewport the bar mirrors.
-            const target = event.target;
-            if (!vertical || !(target instanceof Element)) return;
-            if (target.closest(TRACK_SELECTOR) === null) return;
-
-            event.preventDefault();
-            viewport.scrollTop += event.deltaY * unit(viewport.clientHeight);
-        };
-
-        root.addEventListener("wheel", handleWheel, { passive: false });
-
-        return () => root.removeEventListener("wheel", handleWheel);
-    }, [horizontal, vertical]);
-
-    /** Keeps the internal viewport ref and the caller's ref in sync. */
-    const setViewportRef = useCallback(
-        (node: HTMLDivElement | null) => {
-            viewportRef.current = node;
-
-            if (typeof ref === "function") ref(node);
-            else if (ref !== null) ref.current = node;
-        },
-        [ref],
-    );
-
-    const startDrag = useCallback(
-        (axis: AveScrollContainerAxis, event: React.PointerEvent<HTMLDivElement>) => {
+        /** Re-reads the viewport and refreshes both bars. */
+        const measure = useCallback(() => {
             const viewport = viewportRef.current;
             if (viewport === null) return;
 
-            const bar = bars[axis];
-            if (!bar.scrollable) return;
-
-            const clientSize = axis === "vertical" ? viewport.clientHeight : viewport.clientWidth;
-            const scrollSize = axis === "vertical" ? viewport.scrollHeight : viewport.scrollWidth;
-
-            const scrollRange = scrollSize - clientSize;
-            // The slider may be at the length floor instead of proportional, so
-            // its travel range comes from the measured size, not the ratio.
-            const offsetRange = clientSize - bar.size;
-            if (scrollRange <= 0 || offsetRange <= 0) return;
-
-            // Stops the drag from also starting a text selection in the content.
-            event.preventDefault();
-
-            dragRef.current = {
-                axis,
-                startPointer: axis === "vertical" ? event.clientY : event.clientX,
-                startScroll: axis === "vertical" ? viewport.scrollTop : viewport.scrollLeft,
-                scrollRange,
-                offsetRange,
+            const next: AveScrollContainerBars = {
+                vertical: measureBar(
+                    viewport.scrollHeight,
+                    viewport.clientHeight,
+                    viewport.scrollTop,
+                ),
+                horizontal: measureBar(
+                    viewport.scrollWidth,
+                    viewport.clientWidth,
+                    viewport.scrollLeft,
+                ),
             };
 
-            // Capture keeps pointermove/pointerup on the slider even when the
-            // pointer leaves it, so dragging does not need document listeners.
-            event.currentTarget.setPointerCapture(event.pointerId);
+            // Returning the previous object makes React bail out, so mutations that
+            // did not change the scroll extent do not re-render the content.
+            setBars((previous) => (barsEqual(previous, next) ? previous : next));
+        }, []);
 
-            document.body.style.userSelect = "none";
-        },
-        [bars],
-    );
+        /**
+         * Coalesces observer callbacks into one measurement per frame.
+         *
+         * A mutation or resize burst (a virtualized list replacing rows, a height
+         * transition) arrives as many callbacks; measuring each one would force a
+         * layout per callback, and the intermediate values are never painted.
+         */
+        const scheduleMeasure = useCallback(() => {
+            if (frameRef.current !== null) return;
 
-    const moveDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-        const drag = dragRef.current;
-        const viewport = viewportRef.current;
-        if (drag === null || viewport === null) return;
+            frameRef.current = requestAnimationFrame(() => {
+                frameRef.current = null;
+                measure();
+            });
+        }, [measure]);
 
-        const pointer = drag.axis === "vertical" ? event.clientY : event.clientX;
-        const scrollDelta = ((pointer - drag.startPointer) / drag.offsetRange) * drag.scrollRange;
+        // The real scrolling happens on the viewport, so the caller's `onScroll`
+        // belongs there too; the root would never emit it.
+        const handleScroll = useCallback(
+            (event: React.UIEvent<HTMLDivElement>) => {
+                onScroll?.(event);
+                measure();
+            },
+            [measure, onScroll],
+        );
 
-        if (drag.axis === "vertical") viewport.scrollTop = drag.startScroll + scrollDelta;
-        else viewport.scrollLeft = drag.startScroll + scrollDelta;
-    }, []);
-
-    const endDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-        if (dragRef.current === null) return;
-
-        dragRef.current = null;
-        document.body.style.userSelect = "";
-
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-    }, []);
-
-    /**
-     * Scrolls the viewport so the slider centers on a click along the track.
-     *
-     * A click on the slider bubbles here too, but it belongs to `startDrag`:
-     * the target check keeps dragging the thumb from also jumping the content.
-     */
-    const jumpToTrackPosition = useCallback(
-        (axis: AveScrollContainerAxis, event: React.PointerEvent<HTMLDivElement>) => {
+        // Three signals, because a scroll container can grow in ways its own box does not
+        // show:
+        // - ResizeObserver: the viewport resizes, or the content box itself changes.
+        // - MutationObserver: the content node staying the same size while a child
+        //   grows (e.g. a sizer with an inline height, like a virtualized list) or
+        //   text is replaced.
+        // - `load` in the capture phase: async media changes the scroll extent
+        //   without resizing the wrapper.
+        useEffect(() => {
             const viewport = viewportRef.current;
-            if (viewport === null || event.button !== 0) return;
-            if (event.target !== event.currentTarget) return;
+            const content = contentRef.current;
+            if (viewport === null || content === null) return;
 
-            const bar = bars[axis];
-            if (!bar.scrollable) return;
+            measure();
 
-            const track = event.currentTarget;
-            const rect = track.getBoundingClientRect();
-            const trackSize = axis === "vertical" ? rect.height : rect.width;
-            const pointer =
-                axis === "vertical" ? event.clientY - rect.top : event.clientX - rect.left;
+            const resizeObserver = new ResizeObserver(scheduleMeasure);
+            resizeObserver.observe(viewport);
+            resizeObserver.observe(content);
 
-            // The slider travels over the track minus its own length; the scroll
-            // range is the content that overflows the viewport. Both ends clamp,
-            // so a click outside the rail (or on its caps) cannot over-scroll.
-            const thumbRange = trackSize - bar.size;
-            const scrollRange =
-                axis === "vertical"
-                    ? viewport.scrollHeight - viewport.clientHeight
-                    : viewport.scrollWidth - viewport.clientWidth;
-            if (thumbRange <= 0 || scrollRange <= 0) return;
+            const mutationObserver = new MutationObserver(scheduleMeasure);
+            mutationObserver.observe(content, {
+                attributes: true,
+                attributeFilter: ["class", "style"],
+                characterData: true,
+                childList: true,
+                subtree: true,
+            });
 
-            const thumbOffset = Math.min(Math.max(pointer - bar.size / 2, 0), thumbRange);
-            const scrollOffset = (thumbOffset / thumbRange) * scrollRange;
+            content.addEventListener("load", scheduleMeasure, true);
 
-            // Stops the click from also starting a selection in the content.
-            event.preventDefault();
+            return () => {
+                resizeObserver.disconnect();
+                mutationObserver.disconnect();
+                content.removeEventListener("load", scheduleMeasure, true);
 
-            // Let the browser animate the jump: it owns the easing and can be
-            // interrupted by a wheel, a new click or a drag, and the slider
-            // follows through the ordinary scroll events. Dragging the thumb
-            // keeps writing `scrollTop` directly, so it stays immediate.
-            const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+                if (frameRef.current !== null) {
+                    cancelAnimationFrame(frameRef.current);
+                    frameRef.current = null;
+                }
+            };
+        }, [measure, scheduleMeasure]);
 
-            if (axis === "vertical") viewport.scrollTo({ top: scrollOffset, behavior });
-            else viewport.scrollTo({ left: scrollOffset, behavior });
-        },
-        [bars],
-    );
+        // A drag that outlives the component would otherwise leave selection off.
+        useEffect(() => {
+            return () => {
+                document.body.style.userSelect = "";
+            };
+        }, []);
 
-    return (
-        <div
-            {...props}
-            ref={rootRef}
-            className={combinedClassName("ave-scroll-container", className)}
-            data-vertical={String(vertical)}
-            data-horizontal={String(horizontal)}
-        >
+        /**
+         * Routes wheel gestures to the axis the user means.
+         *
+         * The browser only scrolls the axis a delta points at, so a wheel cannot
+         * move a container whose vertical scrolling is off, and Shift + wheel is
+         * not portable across platforms. Handling it here also covers the bars,
+         * which are siblings of the viewport and would otherwise swallow the
+         * gesture.
+         *
+         * The listener is native and non-passive on purpose: React's `onWheel` is
+         * registered passively, so it could not stop the browser from also
+         * applying the gesture natively.
+         */
+        useEffect(() => {
+            const root = rootRef.current;
+            if (root === null) return;
+
+            const handleWheel = (event: WheelEvent) => {
+                const viewport = viewportRef.current;
+                if (viewport === null || event.ctrlKey) return;
+
+                // Delta modes: 0 pixels, 1 lines, 2 pages.
+                const unit = (size: number) =>
+                    event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size : 1;
+
+                // With vertical scrolling off, any wheel is a horizontal gesture;
+                // with it on, Shift turns the wheel into one.
+                if (horizontal && (!vertical || event.shiftKey)) {
+                    if (viewport.scrollWidth <= viewport.clientWidth) return;
+
+                    // A horizontal delta wins when there is one; otherwise the
+                    // vertical delta is redirected onto the horizontal axis.
+                    const delta =
+                        Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+                            ? event.deltaX
+                            : event.deltaY;
+                    if (delta === 0) return;
+
+                    event.preventDefault();
+                    viewport.scrollLeft += delta * unit(viewport.clientWidth);
+                    return;
+                }
+
+                // A wheel over a bar has no scrollable ancestor to act on, so the
+                // vertical delta is applied to the viewport the bar mirrors.
+                const target = event.target;
+                if (!vertical || !(target instanceof Element)) return;
+                if (target.closest(TRACK_SELECTOR) === null) return;
+
+                event.preventDefault();
+                viewport.scrollTop += event.deltaY * unit(viewport.clientHeight);
+            };
+
+            root.addEventListener("wheel", handleWheel, { passive: false });
+
+            return () => root.removeEventListener("wheel", handleWheel);
+        }, [horizontal, vertical]);
+
+        /** Keeps the internal viewport ref and the caller's ref in sync. */
+        const setViewportRef = useCallback(
+            (node: HTMLDivElement | null) => {
+                viewportRef.current = node;
+
+                if (typeof ref === "function") ref(node);
+                else if (ref !== null) ref.current = node;
+            },
+            [ref],
+        );
+
+        const startDrag = useCallback(
+            (axis: AveScrollContainerAxis, event: React.PointerEvent<HTMLDivElement>) => {
+                const viewport = viewportRef.current;
+                if (viewport === null) return;
+
+                const bar = bars[axis];
+                if (!bar.scrollable) return;
+
+                const clientSize =
+                    axis === "vertical" ? viewport.clientHeight : viewport.clientWidth;
+                const scrollSize =
+                    axis === "vertical" ? viewport.scrollHeight : viewport.scrollWidth;
+
+                const scrollRange = scrollSize - clientSize;
+                // The slider may be at the length floor instead of proportional, so
+                // its travel range comes from the measured size, not the ratio.
+                const offsetRange = clientSize - bar.size;
+                if (scrollRange <= 0 || offsetRange <= 0) return;
+
+                // Stops the drag from also starting a text selection in the content.
+                event.preventDefault();
+
+                dragRef.current = {
+                    axis,
+                    startPointer: axis === "vertical" ? event.clientY : event.clientX,
+                    startScroll: axis === "vertical" ? viewport.scrollTop : viewport.scrollLeft,
+                    scrollRange,
+                    offsetRange,
+                };
+
+                // Capture keeps pointermove/pointerup on the slider even when the
+                // pointer leaves it, so dragging does not need document listeners.
+                event.currentTarget.setPointerCapture(event.pointerId);
+
+                document.body.style.userSelect = "none";
+            },
+            [bars],
+        );
+
+        const moveDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+            const drag = dragRef.current;
+            const viewport = viewportRef.current;
+            if (drag === null || viewport === null) return;
+
+            const pointer = drag.axis === "vertical" ? event.clientY : event.clientX;
+            const scrollDelta =
+                ((pointer - drag.startPointer) / drag.offsetRange) * drag.scrollRange;
+
+            if (drag.axis === "vertical") viewport.scrollTop = drag.startScroll + scrollDelta;
+            else viewport.scrollLeft = drag.startScroll + scrollDelta;
+        }, []);
+
+        const endDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+            if (dragRef.current === null) return;
+
+            dragRef.current = null;
+            document.body.style.userSelect = "";
+
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                event.currentTarget.releasePointerCapture(event.pointerId);
+            }
+        }, []);
+
+        /**
+         * Scrolls the viewport so the slider centers on a click along the track.
+         *
+         * A click on the slider bubbles here too, but it belongs to `startDrag`:
+         * the target check keeps dragging the thumb from also jumping the content.
+         */
+        const jumpToTrackPosition = useCallback(
+            (axis: AveScrollContainerAxis, event: React.PointerEvent<HTMLDivElement>) => {
+                const viewport = viewportRef.current;
+                if (viewport === null || event.button !== 0) return;
+                if (event.target !== event.currentTarget) return;
+
+                const bar = bars[axis];
+                if (!bar.scrollable) return;
+
+                const track = event.currentTarget;
+                const rect = track.getBoundingClientRect();
+                const trackSize = axis === "vertical" ? rect.height : rect.width;
+                const pointer =
+                    axis === "vertical" ? event.clientY - rect.top : event.clientX - rect.left;
+
+                // The slider travels over the track minus its own length; the scroll
+                // range is the content that overflows the viewport. Both ends clamp,
+                // so a click outside the rail (or on its caps) cannot over-scroll.
+                const thumbRange = trackSize - bar.size;
+                const scrollRange =
+                    axis === "vertical"
+                        ? viewport.scrollHeight - viewport.clientHeight
+                        : viewport.scrollWidth - viewport.clientWidth;
+                if (thumbRange <= 0 || scrollRange <= 0) return;
+
+                const thumbOffset = Math.min(Math.max(pointer - bar.size / 2, 0), thumbRange);
+                const scrollOffset = (thumbOffset / thumbRange) * scrollRange;
+
+                // Stops the click from also starting a selection in the content.
+                event.preventDefault();
+
+                // Let the browser animate the jump: it owns the easing and can be
+                // interrupted by a wheel, a new click or a drag, and the slider
+                // follows through the ordinary scroll events. Dragging the thumb
+                // keeps writing `scrollTop` directly, so it stays immediate.
+                const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+
+                if (axis === "vertical") viewport.scrollTo({ top: scrollOffset, behavior });
+                else viewport.scrollTo({ left: scrollOffset, behavior });
+            },
+            [bars],
+        );
+
+        // A side fades only where content is actually hidden beyond it: at the
+        // very top nothing is cut off above, so the top stays sharp, and the
+        // same holds for every other side. The active sides are handed to CSS
+        // as one space-separated list, matched with `[data-fade~="top"]`.
+        const fadeSides = [
+            fade && vertical && bars.vertical.scrollable && !bars.vertical.atStart && "top",
+            fade && vertical && bars.vertical.scrollable && !bars.vertical.atEnd && "bottom",
+            fade && horizontal && bars.horizontal.scrollable && !bars.horizontal.atStart && "left",
+            fade && horizontal && bars.horizontal.scrollable && !bars.horizontal.atEnd && "right",
+        ]
+            .filter(Boolean)
+            .join(" ");
+
+        return (
             <div
-                className={"ave-scroll-container__viewport"}
-                ref={setViewportRef}
-                onScroll={handleScroll}
+                {...props}
+                ref={rootRef}
+                className={combinedClassName("ave-scroll-container", className)}
+                data-vertical={String(vertical)}
+                data-horizontal={String(horizontal)}
+                data-fade={fadeSides || undefined}
             >
-                <div className={"ave-scroll-container__content"} ref={contentRef}>
-                    {children}
+                <div
+                    className={"ave-scroll-container__viewport"}
+                    ref={setViewportRef}
+                    onScroll={handleScroll}
+                >
+                    <div className={"ave-scroll-container__content"} ref={contentRef}>
+                        {children}
+                    </div>
                 </div>
+                {vertical && bars.vertical.scrollable ? (
+                    <div
+                        className={
+                            "ave-scroll-container__track ave-scroll-container__track--vertical"
+                        }
+                        aria-hidden={"true"}
+                        onPointerDown={(event) => jumpToTrackPosition("vertical", event)}
+                    >
+                        <div
+                            className={"ave-scroll-container__slider"}
+                            style={{
+                                height: bars.vertical.size,
+                                transform: `translateY(${bars.vertical.offset}px)`,
+                            }}
+                            onPointerDown={(event) => startDrag("vertical", event)}
+                            onPointerMove={moveDrag}
+                            onPointerUp={endDrag}
+                            onPointerCancel={endDrag}
+                        />
+                    </div>
+                ) : null}
+                {horizontal && bars.horizontal.scrollable ? (
+                    <div
+                        className={
+                            "ave-scroll-container__track ave-scroll-container__track--horizontal"
+                        }
+                        aria-hidden={"true"}
+                        onPointerDown={(event) => jumpToTrackPosition("horizontal", event)}
+                    >
+                        <div
+                            className={"ave-scroll-container__slider"}
+                            style={{
+                                width: bars.horizontal.size,
+                                transform: `translateX(${bars.horizontal.offset}px)`,
+                            }}
+                            onPointerDown={(event) => startDrag("horizontal", event)}
+                            onPointerMove={moveDrag}
+                            onPointerUp={endDrag}
+                            onPointerCancel={endDrag}
+                        />
+                    </div>
+                ) : null}
             </div>
-            {vertical && bars.vertical.scrollable ? (
-                <div
-                    className={"ave-scroll-container__track ave-scroll-container__track--vertical"}
-                    aria-hidden={"true"}
-                    onPointerDown={(event) => jumpToTrackPosition("vertical", event)}
-                >
-                    <div
-                        className={"ave-scroll-container__slider"}
-                        style={{
-                            height: bars.vertical.size,
-                            transform: `translateY(${bars.vertical.offset}px)`,
-                        }}
-                        onPointerDown={(event) => startDrag("vertical", event)}
-                        onPointerMove={moveDrag}
-                        onPointerUp={endDrag}
-                        onPointerCancel={endDrag}
-                    />
-                </div>
-            ) : null}
-            {horizontal && bars.horizontal.scrollable ? (
-                <div
-                    className={"ave-scroll-container__track ave-scroll-container__track--horizontal"}
-                    aria-hidden={"true"}
-                    onPointerDown={(event) => jumpToTrackPosition("horizontal", event)}
-                >
-                    <div
-                        className={"ave-scroll-container__slider"}
-                        style={{
-                            width: bars.horizontal.size,
-                            transform: `translateX(${bars.horizontal.offset}px)`,
-                        }}
-                        onPointerDown={(event) => startDrag("horizontal", event)}
-                        onPointerMove={moveDrag}
-                        onPointerUp={endDrag}
-                        onPointerCancel={endDrag}
-                    />
-                </div>
-            ) : null}
-        </div>
-    );
-});
+        );
+    },
+);
 
 export default AveScrollContainer;
