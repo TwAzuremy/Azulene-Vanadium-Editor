@@ -8,15 +8,22 @@
         flex: 1;
 
         .ave-scroll-container__viewport {
-            padding: var(--padding-2);
+            padding: var(--padding-2) 0;
         }
 
         .ave-scroll-container__content {
             display: flex;
-            gap: var(--padding-2);
+
+            &::before,
+            &::after {
+                content: "";
+                flex: 0 0 var(--padding-2);
+            }
         }
 
         &--item {
+            flex: 0 0 auto;
+
             display: flex;
             align-items: center;
             gap: var(--padding-2);
@@ -24,12 +31,16 @@
             width: fit-content;
             height: var(--size-component--md);
             padding: var(--padding-2);
-            padding-left: var(--padding-4);
+            margin-left: var(--padding-2);
 
             border-radius: 12px;
             font-size: var(--size-font--md);
             color: var(--theme-color-text-secondary);
             user-select: none;
+
+            &:first-child {
+                margin-left: 0;
+            }
 
             .file-name {
                 white-space: nowrap;
