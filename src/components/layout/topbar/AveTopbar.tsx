@@ -1,5 +1,5 @@
 import "./ave-topbar.scss";
-import WindowControl from "@/components/common/window_control/WindowControl.tsx";
+import WindowControl from "@/components/common/window-control/WindowControl.tsx";
 
 function AveTopbar() {
     return (
