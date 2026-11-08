@@ -16,6 +16,8 @@ type AveFileListProps = {
     rows: VisibleNode[];
     folders: Map<string, FolderState>;
     onToggle: (node: FileEntry) => void;
+    /** Opens a clicked file as a tab; folders are left to `onToggle`. */
+    onOpenFile: (node: FileEntry) => void;
     /**
      * Whether a workspace is open. Without one the list shows a placeholder
      * instead of the virtualized container, which has nothing to virtualize.
@@ -41,6 +43,7 @@ function AveFileList({
     rows,
     folders,
     onToggle,
+    onOpenFile,
     hasWorkspace,
     onOpenWorkspace,
 }: AveFileListProps) {
@@ -144,6 +147,7 @@ function AveFileList({
                                     depth={row.depth}
                                     isExpanded={folders.get(row.node.path)?.expanded ?? false}
                                     onToggle={onToggle}
+                                    onOpen={onOpenFile}
                                 />
                             </div>
                         );

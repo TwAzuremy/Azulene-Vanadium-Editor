@@ -16,12 +16,14 @@ import AveExplorerHeader from "./AveExplorerHeader.tsx";
 import AveFileList from "./AveFileList.tsx";
 import { flattenTree } from "./flattenTree.ts";
 import { useWorkspaceHistory } from "./useWorkspaceHistory.ts";
+import { useTabStore } from "@/stores/tab.ts";
 
 const AveExplorer = () => {
     const { t } = useTranslation();
     const [workspace, setWorkspace] = useState<Workspace | null>(null);
     const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
     const { history, remember, clear } = useWorkspaceHistory();
+    const openTab = useTabStore((state) => state.openTab);
 
     const scrollRef = useRef<HTMLDivElement>(null);
     // Guards against a second request for a folder that is still loading.
@@ -164,6 +166,9 @@ const AveExplorer = () => {
                 rows={rows}
                 folders={folders}
                 onToggle={toggleFolder}
+                onOpenFile={(node) => {
+                    openTab(node.name);
+                }}
                 hasWorkspace={workspace !== null}
                 onOpenWorkspace={() => {
                     void getWorkspaceFileList();

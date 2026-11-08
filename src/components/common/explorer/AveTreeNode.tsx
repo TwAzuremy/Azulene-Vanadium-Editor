@@ -12,6 +12,8 @@ type AveTreeNodeProps = {
     /** Whether this folder's children are currently part of the visible rows. */
     isExpanded: boolean;
     onToggle: (node: FileEntry) => void;
+    /** Opens a file entry as a tab; folders toggle instead of opening. */
+    onOpen: (node: FileEntry) => void;
 };
 
 /**
@@ -26,6 +28,7 @@ const AveTreeNode = memo(function AveTreeNode({
     depth,
     isExpanded,
     onToggle,
+    onOpen,
 }: AveTreeNodeProps) {
     // These three icons are the hottest icons in the app, so they are imported
     // eagerly instead of going through AveIcon's lazy/Suspense path. A fast
@@ -40,7 +43,7 @@ const AveTreeNode = memo(function AveTreeNode({
                 style={{
                     paddingLeft: `calc(var(--padding-2) + ${depth} * var(--padding-3))`,
                 }}
-                onClick={node.isFolder ? () => onToggle(node) : undefined}
+                onClick={node.isFolder ? () => onToggle(node) : () => onOpen(node)}
             >
                 <Icon className={"ave-icon ave-icon__size--small"} />
                 <span className={"node-name"}>{node.name}</span>

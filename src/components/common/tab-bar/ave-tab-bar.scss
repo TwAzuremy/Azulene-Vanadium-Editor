@@ -1,0 +1,61 @@
+.ave-tab-bar {
+    display: flex;
+    align-items: center;
+
+    padding: 0 var(--padding-3);
+
+    .ave-tab__list {
+        flex: 1;
+
+        .ave-scroll-container__viewport {
+            padding: var(--padding-2);
+        }
+
+        .ave-scroll-container__content {
+            display: flex;
+            gap: var(--padding-2);
+        }
+
+        &--item {
+            display: flex;
+            align-items: center;
+            gap: var(--padding-2);
+
+            width: fit-content;
+            height: var(--size-component--md);
+            padding: var(--padding-2);
+            padding-left: var(--padding-4);
+
+            border-radius: 12px;
+            font-size: var(--size-font--md);
+            color: var(--theme-color-text-secondary);
+            user-select: none;
+
+            .file-name {
+                white-space: nowrap;
+                transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+            }
+
+            &:hover {
+                color: var(--theme-color-primary);
+            }
+
+            &[data-active="true"] {
+                background: var(--theme-bg-component);
+                color: var(--theme-color-primary);
+                font-weight: bold;
+                box-shadow: 0 2px 4px 0 var(--theme-color-shadow);
+            }
+
+            .ave-button {
+                &:hover .ave-icon {
+                    color: var(--theme-color-error);
+                }
+            }
+        }
+    }
+
+    .ave-divider {
+        height: 100%;
+    }
+}

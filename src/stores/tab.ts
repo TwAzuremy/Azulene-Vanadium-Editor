@@ -1,0 +1,94 @@
+import { create } from "zustand/react";
+
+/**
+ * One open editor tab.
+ *
+ * Tabs are identified by file name only for now: the explorer passes the name
+ * it renders, so opening a file whose name is already open reuses that tab
+ * instead of stacking a duplicate. Paths are not tracked yet, which also means
+ * two files that share a name cannot be opened at the same time.
+ */
+export type Tab = {
+    /** Stable identifier; currently the file name. */
+    id: string;
+
+    /** File name shown in the tab. */
+    name: string;
+};
+
+/**
+ * Store state and actions. Not exported: use {@link useTabStore}.
+ */
+type TabStore = {
+    /** Open tabs, in the order they were opened. */
+    tabs: Tab[];
+
+    /** Id of the active tab, or `null` while no tab is open. */
+    activeTabId: string | null;
+
+    /**
+     * Opens `name` as a tab and makes it active.
+     *
+     * Existing tabs are reused rather than duplicated, and opening a file is
+     * what should show it, so the active tab always follows this call.
+     */
+    openTab: (name: string) => void;
+
+    /** Makes an already open tab the active one. */
+    activateTab: (id: string) => void;
+
+    /**
+     * Closes the tab with `id`.
+     *
+     * Closing the active tab hands over to the next one, or to the previous
+     * when the closed tab was the last, so the bar never ends up with tabs but
+     * none of them active.
+     */
+    closeTab: (id: string) => void;
+};
+
+/**
+ * Zustand store for the editor tabs rendered by the tab bar.
+ *
+ * Kept outside the tree because the explorer (sidebar) opens tabs while the
+ * tab bar (content) renders and activates them; both live in different
+ * branches of the layout.
+ */
+export const useTabStore = create<TabStore>((set, get) => ({
+    tabs: [],
+    activeTabId: null,
+
+    openTab: (name) => {
+        const existing = get().tabs.find((tab) => tab.name === name);
+
+        if (existing) {
+            set({ activeTabId: existing.id });
+            return;
+        }
+
+        set((state) => ({
+            tabs: [...state.tabs, { id: name, name }],
+            activeTabId: name,
+        }));
+    },
+
+    activateTab: (id) => set({ activeTabId: id }),
+
+    closeTab: (id) => {
+        const { tabs, activeTabId } = get();
+        const index = tabs.findIndex((tab) => tab.id === id);
+
+        if (index === -1) return;
+
+        const nextTabs = tabs.filter((tab) => tab.id !== id);
+
+        // Closing an inactive tab leaves the active one alone.
+        if (activeTabId !== id) {
+            set({ tabs: nextTabs });
+            return;
+        }
+
+        const nextActive = nextTabs[index] ?? nextTabs[index - 1] ?? null;
+        set({ tabs: nextTabs, activeTabId: nextActive?.id ?? null });
+    },
+}));

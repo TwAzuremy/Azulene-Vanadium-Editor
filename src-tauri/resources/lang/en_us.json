@@ -14,5 +14,6 @@
     "explorer.history.clear": "Clear",
     "explorer.history.empty": "No History",
     "explorer.workspace.empty": "Open the workspace",
-    "placeholder.search": "Search"
+    "placeholder.search": "Search",
+    "content.outline": "Outline"
 }
