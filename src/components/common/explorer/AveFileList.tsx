@@ -9,7 +9,7 @@ import WorkspaceEmptyIll from "@illustrations/workspace-empty.svg?react";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import type { FolderState, VisibleNode } from "@/types/explorer/workspace.ts";
 import { OVERSCAN, estimateRowSize, observeElementOffsetOnFrame } from "./virtualizer.ts";
-import AveScrollArea from "@/components/ui/scroll/AveScrollArea.tsx";
+import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 
 type AveFileListProps = {
     scrollRef: RefObject<HTMLDivElement | null>;
@@ -125,7 +125,7 @@ function AveFileList({
     );
 
     return (
-        <AveScrollArea className="file-list" ref={scrollRef} horizontal={false}>
+        <AveScrollContainer className="file-list" ref={scrollRef} horizontal={false}>
             {hasWorkspace ? (
                 // `containerRef` owns the inner height; do not also render it.
                 <div className="file-list__inner" ref={virtualizer.containerRef}>
@@ -155,7 +155,7 @@ function AveFileList({
                     <AveText tKey={"explorer.workspace.empty"} canSelect={false} />
                 </div>
             )}
-        </AveScrollArea>
+        </AveScrollContainer>
     );
 }
 

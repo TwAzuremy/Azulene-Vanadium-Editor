@@ -1,13 +1,13 @@
-import "./ave-scroll-area.scss";
+import "./ave-scroll-container.scss";
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { combinedClassName } from "@features/element/idProcessing.ts";
 
-/** The two axes a scroll area can scroll along. */
-type AveScrollAreaAxis = "vertical" | "horizontal";
+/** The two axes a scroll container can scroll along. */
+type AveScrollContainerAxis = "vertical" | "horizontal";
 
 /**
- * Props of {@link AveScrollArea}. Native `<div>` attributes are forwarded to the
- * root element; `className` is **merged** with `ave-scroll-area`.
+ * Props of {@link AveScrollContainer}. Native `<div>` attributes are forwarded to the
+ * root element; `className` is **merged** with `ave-scroll-container`.
  *
  * The root is the sizing box: give it a height (and width) through its own styles,
  * because the viewport fills it and the content never grows the root.
@@ -15,7 +15,7 @@ type AveScrollAreaAxis = "vertical" | "horizontal";
  * The forwarded `ref` points at the scrolling viewport, not at the root, so it
  * can be handed to a virtualizer as its scroll element.
  */
-export type AveScrollAreaProps = {
+export type AveScrollContainerProps = {
     /**
      * Enables vertical scrolling and its custom scrollbar. Turning it off hides
      * vertical overflow instead of just hiding the bar.
@@ -34,7 +34,7 @@ export type AveScrollAreaProps = {
 } & React.HTMLAttributes<HTMLDivElement>;
 
 /** Geometry of one custom scrollbar, in CSS pixels. */
-type AveScrollAreaBar = {
+type AveScrollContainerBar = {
     /** Length of the slider along the track. */
     size: number;
 
@@ -45,10 +45,10 @@ type AveScrollAreaBar = {
     scrollable: boolean;
 };
 
-type AveScrollAreaBars = Record<AveScrollAreaAxis, AveScrollAreaBar>;
+type AveScrollContainerBars = Record<AveScrollContainerAxis, AveScrollContainerBar>;
 
 /** Bar used before the first measurement, and whenever the axis cannot scroll. */
-const EMPTY_BAR: AveScrollAreaBar = { size: 0, offset: 0, scrollable: false };
+const EMPTY_BAR: AveScrollContainerBar = { size: 0, offset: 0, scrollable: false };
 
 /**
  * Shortest slider the component will paint.
@@ -83,7 +83,7 @@ function measureBar(
     scrollSize: number,
     clientSize: number,
     scrollOffset: number,
-): AveScrollAreaBar {
+): AveScrollContainerBar {
     if (clientSize <= 0 || scrollSize <= clientSize) return EMPTY_BAR;
 
     // Clamped to the track: a viewport shorter than the length floor would
@@ -100,7 +100,7 @@ function measureBar(
 }
 
 /** Whether a measurement would change anything, so idle observers stay cheap. */
-function barsEqual(a: AveScrollAreaBars, b: AveScrollAreaBars): boolean {
+function barsEqual(a: AveScrollContainerBars, b: AveScrollContainerBars): boolean {
     return (
         a.vertical.size === b.vertical.size &&
         a.vertical.offset === b.vertical.offset &&
@@ -112,8 +112,8 @@ function barsEqual(a: AveScrollAreaBars, b: AveScrollAreaBars): boolean {
 }
 
 /** Values captured when a slider drag starts, so the move handler stays pure math. */
-type AveScrollAreaDrag = {
-    axis: AveScrollAreaAxis;
+type AveScrollContainerDrag = {
+    axis: AveScrollContainerAxis;
 
     /** Pointer position at pointer-down, on the drag axis. */
     startPointer: number;
@@ -139,7 +139,7 @@ type AveScrollAreaDrag = {
  * Only the scrollbars are custom: this component does not render, style or
  * animate the content, nor does it virtualize it.
  */
-const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function AveScrollArea(
+const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(function AveScrollContainer(
     { vertical = true, horizontal = true, className, children, onScroll, ...props },
     ref,
 ) {
@@ -150,9 +150,9 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
     const frameRef = useRef<number | null>(null);
 
     /** Non-null while a slider is being dragged. */
-    const dragRef = useRef<AveScrollAreaDrag | null>(null);
+    const dragRef = useRef<AveScrollContainerDrag | null>(null);
 
-    const [bars, setBars] = useState<AveScrollAreaBars>({
+    const [bars, setBars] = useState<AveScrollContainerBars>({
         vertical: EMPTY_BAR,
         horizontal: EMPTY_BAR,
     });
@@ -162,7 +162,7 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
         const viewport = viewportRef.current;
         if (viewport === null) return;
 
-        const next: AveScrollAreaBars = {
+        const next: AveScrollContainerBars = {
             vertical: measureBar(viewport.scrollHeight, viewport.clientHeight, viewport.scrollTop),
             horizontal: measureBar(viewport.scrollWidth, viewport.clientWidth, viewport.scrollLeft),
         };
@@ -198,7 +198,7 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
         [measure, onScroll],
     );
 
-    // Three signals, because a scroll area can grow in ways its own box does not
+    // Three signals, because a scroll container can grow in ways its own box does not
     // show:
     // - ResizeObserver: the viewport resizes, or the content box itself changes.
     // - MutationObserver: the content node staying the same size while a child
@@ -259,7 +259,7 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
     );
 
     const startDrag = useCallback(
-        (axis: AveScrollAreaAxis, event: React.PointerEvent<HTMLDivElement>) => {
+        (axis: AveScrollContainerAxis, event: React.PointerEvent<HTMLDivElement>) => {
             const viewport = viewportRef.current;
             if (viewport === null) return;
 
@@ -325,7 +325,7 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
      * the target check keeps dragging the thumb from also jumping the content.
      */
     const jumpToTrackPosition = useCallback(
-        (axis: AveScrollAreaAxis, event: React.PointerEvent<HTMLDivElement>) => {
+        (axis: AveScrollContainerAxis, event: React.PointerEvent<HTMLDivElement>) => {
             const viewport = viewportRef.current;
             if (viewport === null || event.button !== 0) return;
             if (event.target !== event.currentTarget) return;
@@ -392,28 +392,28 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
     return (
         <div
             {...props}
-            className={combinedClassName("ave-scroll-area", className)}
+            className={combinedClassName("ave-scroll-container", className)}
             data-vertical={String(vertical)}
             data-horizontal={String(horizontal)}
         >
             <div
-                className={"ave-scroll-area__viewport"}
+                className={"ave-scroll-container__viewport"}
                 ref={setViewportRef}
                 onScroll={handleScroll}
             >
-                <div className={"ave-scroll-area__content"} ref={contentRef}>
+                <div className={"ave-scroll-container__content"} ref={contentRef}>
                     {children}
                 </div>
             </div>
             {vertical && bars.vertical.scrollable ? (
                 <div
-                    className={"ave-scroll-area__track ave-scroll-area__track--vertical"}
+                    className={"ave-scroll-container__track ave-scroll-container__track--vertical"}
                     aria-hidden={"true"}
                     onPointerDown={(event) => jumpToTrackPosition("vertical", event)}
                     onWheel={forwardWheel}
                 >
                     <div
-                        className={"ave-scroll-area__slider"}
+                        className={"ave-scroll-container__slider"}
                         style={{
                             height: bars.vertical.size,
                             transform: `translateY(${bars.vertical.offset}px)`,
@@ -427,13 +427,13 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
             ) : null}
             {horizontal && bars.horizontal.scrollable ? (
                 <div
-                    className={"ave-scroll-area__track ave-scroll-area__track--horizontal"}
+                    className={"ave-scroll-container__track ave-scroll-container__track--horizontal"}
                     aria-hidden={"true"}
                     onPointerDown={(event) => jumpToTrackPosition("horizontal", event)}
                     onWheel={forwardWheel}
                 >
                     <div
-                        className={"ave-scroll-area__slider"}
+                        className={"ave-scroll-container__slider"}
                         style={{
                             width: bars.horizontal.size,
                             transform: `translateX(${bars.horizontal.offset}px)`,
@@ -449,4 +449,4 @@ const AveScrollArea = forwardRef<HTMLDivElement, AveScrollAreaProps>(function Av
     );
 });
 
-export default AveScrollArea;
+export default AveScrollContainer;
