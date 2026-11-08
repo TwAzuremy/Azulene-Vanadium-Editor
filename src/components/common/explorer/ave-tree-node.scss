@@ -27,6 +27,8 @@
 
             line-height: var(--size-line-height);
             user-select: none;
+
+            transition: color var(--duration-theme-switch) var(--cb-theme-switch);
         }
     }
 
@@ -35,6 +37,11 @@
     }
 
     .explorer-file:hover {
+        background: var(--file-hover-bg);
+    }
+
+    .explorer-file[data-active="true"] {
+        color: var(--file-active-color);
         background: var(--file-hover-bg);
     }
 }

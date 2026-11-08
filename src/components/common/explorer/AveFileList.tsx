@@ -10,6 +10,7 @@ import type { FileEntry } from "@/types/explorer/fs.ts";
 import type { FolderState, VisibleNode } from "@/types/explorer/workspace.ts";
 import { OVERSCAN, estimateRowSize, observeElementOffsetOnFrame } from "./virtualizer.ts";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
+import { useTabStore } from "@/stores/tab.ts";
 
 type AveFileListProps = {
     scrollRef: RefObject<HTMLDivElement | null>;
@@ -52,6 +53,11 @@ function AveFileList({
         (index: number) => rows[index]?.node.path ?? `row-${index}`,
         [rows],
     );
+
+    // Tabs are identified by file name today (see `stores/tab.ts`), so the
+    // active tab is what decides which row is highlighted, under the same
+    // identity `openTab` uses to look for an already open tab.
+    const activeTabId = useTabStore((state) => state.activeTabId);
 
     // Bumped only to force a synchronous commit when the rendered range has
     // fallen too far behind the scroll offset.
@@ -142,10 +148,12 @@ function AveFileList({
                                 data-key={String(virtualRow.key)}
                                 ref={registerRow}
                             >
+                                {/* Folders never open as tabs, so only a file can match the active tab. */}
                                 <AveTreeNode
                                     node={row.node}
                                     depth={row.depth}
                                     isExpanded={folders.get(row.node.path)?.expanded ?? false}
+                                    active={!row.node.isFolder && row.node.name === activeTabId}
                                     onToggle={onToggle}
                                     onOpen={onOpenFile}
                                 />

@@ -11,6 +11,14 @@ type AveTreeNodeProps = {
     depth: number;
     /** Whether this folder's children are currently part of the visible rows. */
     isExpanded: boolean;
+
+    /**
+     * Whether this entry's file is the active tab; rendered as `data-active`.
+     *
+     * Always `false` for folders: they toggle instead of opening a tab.
+     */
+    active: boolean;
+
     onToggle: (node: FileEntry) => void;
     /** Opens a file entry as a tab; folders toggle instead of opening. */
     onOpen: (node: FileEntry) => void;
@@ -20,13 +28,19 @@ type AveTreeNodeProps = {
  * One row of the virtualized tree.
  *
  * Memoized because the virtualizer re-renders the list whenever the visible
- * range changes: a row whose entry, depth, expansion state and toggle callback
- * are unchanged must not re-render just because the range moved.
+ * range changes: a row whose entry, depth, expansion state, active state and
+ * toggle callback are unchanged must not re-render just because the range
+ * moved.
+ *
+ * The active state is a `data-active` attribute, mirroring `AveTabItem`: it is
+ * written for both states, so a bare `[data-active]` selector would still match
+ * an inactive row and is never used.
  */
 const AveTreeNode = memo(function AveTreeNode({
     node,
     depth,
     isExpanded,
+    active,
     onToggle,
     onOpen,
 }: AveTreeNodeProps) {
@@ -40,6 +54,7 @@ const AveTreeNode = memo(function AveTreeNode({
         <div className={"node-container"} title={node.path}>
             <div
                 className={`explorer-${node.isFolder ? "folder" : "file"}`}
+                data-active={String(active)}
                 style={{
                     paddingLeft: `calc(var(--padding-2) + ${depth} * var(--padding-3))`,
                 }}
