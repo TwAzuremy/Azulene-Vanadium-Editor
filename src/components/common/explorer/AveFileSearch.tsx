@@ -17,7 +17,7 @@ import {
     saveSearchOptions,
     toSearchFlags,
     type SearchOption,
-} from "./fileSearchOptions.ts";
+} from "@features/explorer/fileSearchOptions.ts";
 
 type AveFileSearchProps = {
     /** Absolute path of the open workspace; there is nothing to search without one. */

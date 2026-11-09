@@ -4,7 +4,7 @@ import {
     addWorkspaceToHistory,
     readWorkspaceHistory,
     saveWorkspaceHistory,
-} from "./workspaceHistory.ts";
+} from "@features/explorer/workspaceHistory.ts";
 
 type UseWorkspaceHistoryResult = {
     /** Recently opened workspaces, newest first. */

@@ -10,8 +10,8 @@ import type { FolderState, Workspace } from "@/types/explorer/workspace.ts";
 import { log } from "@/log/log.ts";
 import AveExplorerHeader from "./AveExplorerHeader.tsx";
 import AveFileList from "./AveFileList.tsx";
-import { flattenTree } from "./flattenTree.ts";
-import { useWorkspaceHistory } from "./useWorkspaceHistory.ts";
+import { flattenTree } from "@features/explorer/flattenTree.ts";
+import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
 
@@ -74,7 +74,7 @@ const AveExplorer = () => {
                     multiple: false,
                 });
 
-                // `null` means the dialog was cancelled: keep the current workspace.
+                // `null` means the dialog was canceled: keep the current workspace.
                 if (selected === null) return;
             }
 

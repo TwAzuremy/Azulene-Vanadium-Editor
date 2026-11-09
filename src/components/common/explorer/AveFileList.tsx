@@ -9,7 +9,11 @@ import WorkspaceEmptyIll from "@illustrations/workspace-empty.svg?react";
 import SearchEmptyIll from "@illustrations/search-empty.svg?react";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import type { FolderState, VisibleNode } from "@/types/explorer/workspace.ts";
-import { OVERSCAN, estimateRowSize, observeElementOffsetOnFrame } from "./virtualizer.ts";
+import {
+    OVERSCAN,
+    estimateRowSize,
+    observeElementOffsetOnFrame,
+} from "@features/explorer/virtualizer.ts";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import { useTabStore } from "@/stores/tab.ts";
 
