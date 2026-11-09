@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 use tauri_plugin_log::log;
 
+use crate::search_exclusions::SearchExclusions;
+use crate::utils::gitignore::GitIgnore;
 use crate::utils::search::{
     MAX_RESULTS, SearchError, SearchOptions, canonical_folder, compile_matcher, fuzzy_match,
     fuzzy_needle, strip_verbatim_prefix,
@@ -24,10 +26,15 @@ use crate::utils::search::{
 ///
 /// Directories that cannot be read are skipped with a warning; only a failure to
 /// read `folder` itself is an error.
+///
+/// The folder's `.gitignore`, when it has one, and the user's exclusion list
+/// (see [`crate::search_exclusions`]) decide what is skipped as well (see
+/// [`crate::utils::gitignore`]): an ignored directory is not walked at all.
 pub fn search(
     folder: &Path,
     query: &str,
     options: SearchOptions,
+    excluded: &SearchExclusions,
 ) -> Result<Vec<PathBuf>, SearchError> {
     let folder = canonical_folder(folder)?;
     let query = query.trim();
@@ -53,6 +60,10 @@ pub fn search(
     if matcher.is_none() && needle.is_empty() {
         return Ok(Vec::new());
     }
+
+    // The folder's own `.gitignore` says what its author does not consider
+    // source. Loading it once here keeps the walk's inner loop free of I/O.
+    let ignore = GitIgnore::load(&folder, excluded);
 
     let mut matches = Vec::new();
     let mut pending = VecDeque::from([folder.clone()]);
@@ -94,6 +105,13 @@ pub fn search(
             };
 
             if file_type.is_dir() {
+                // An ignored directory is never entered, so a single
+                // `node_modules/` line hides everything inside it instead of
+                // every file in it.
+                if ignore.is_ignored(&path, true) {
+                    continue;
+                }
+
                 // Following a link or junction can revisit a directory that is
                 // already queued, or walk into another volume, so the walk stops
                 // at reparse points.
@@ -106,6 +124,10 @@ pub fn search(
             // Files only. A symlink reports neither `is_file` nor `is_dir`; it
             // counts when it resolves to a file, so fall back to the target.
             if !file_type.is_file() && !path.is_file() {
+                continue;
+            }
+
+            if ignore.is_ignored(&path, false) {
                 continue;
             }
 
@@ -186,6 +208,16 @@ mod tests {
 
     fn search_fuzzy(dir: &Path, query: &str) -> Vec<PathBuf> {
         search(dir, query, SearchOptions::default()).expect("search")
+    }
+
+    /// [`super::search`] with the default exclusions, so the fixtures below stay
+    /// focused on matching instead of repeating the folder list.
+    fn search(
+        folder: &Path,
+        query: &str,
+        options: SearchOptions,
+    ) -> Result<Vec<PathBuf>, SearchError> {
+        super::search(folder, query, options, &SearchExclusions::default())
     }
 
     #[test]
@@ -306,5 +338,45 @@ mod tests {
         }
 
         assert_eq!(search_fuzzy(&dir, "file").len(), MAX_RESULTS);
+    }
+
+    #[test]
+    fn skips_what_the_ignore_file_excludes() {
+        let dir = temp_dir("gitignore");
+        // `generated` is not on the default exclusion list, so only the ignore
+        // file can hide it.
+        write_file(&dir.join(".gitignore"), "generated/\n*.log\n");
+        write_file(&dir.join("main.rs"), "");
+        write_file(&dir.join("debug.log"), "");
+        write_file(&dir.join("generated").join("dep").join("index.js"), "");
+
+        // `.` matches every name, so the result is everything not ignored; the
+        // ignored directory is pruned, not walked file by file.
+        let options = SearchOptions {
+            use_regex: true,
+            ..SearchOptions::default()
+        };
+        let mut found = names(&search(&dir, ".", options).expect("search"));
+        found.sort();
+        assert_eq!(found, [".gitignore", "main.rs"]);
+    }
+
+    #[test]
+    fn skips_folders_on_the_exclusion_list() {
+        // No ignore file at all: `.git`, `target` and `dist` come from the
+        // default exclusion list and are still skipped.
+        let dir = temp_dir("exclusions");
+        write_file(&dir.join("main.rs"), "");
+        write_file(&dir.join(".git").join("HEAD"), "ref: refs/heads/main\n");
+        write_file(&dir.join("target").join("debug").join("app.exe"), "");
+        write_file(&dir.join("dist").join("index.js"), "");
+
+        let options = SearchOptions {
+            use_regex: true,
+            ..SearchOptions::default()
+        };
+        let mut found = names(&search(&dir, ".", options).expect("search"));
+        found.sort();
+        assert_eq!(found, ["main.rs"]);
     }
 }

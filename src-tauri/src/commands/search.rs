@@ -7,7 +7,9 @@ use tauri::State;
 use tauri_plugin_log::log;
 
 use crate::error::AppError;
+use crate::search_exclusions::SearchExclusions;
 use crate::utils::everything::EverythingState;
+use crate::utils::layered_fs::FsState;
 use crate::utils::native_search;
 use crate::utils::search::SearchOptions;
 
@@ -72,6 +74,10 @@ pub struct SearchMatch {
 /// `request.backend` selects the search service: Everything (default) or the
 /// native fallback, which needs no running client.
 ///
+/// Folder names on the user's exclusion list (see [`SearchExclusions`]) are
+/// skipped by both backends. The list is re-read here, once per search, so a
+/// hand-edited file applies to the next search instead of the next launch.
+///
 /// Returns at most `MAX_RESULTS` (512) matches, or an empty list when nothing
 /// matched. Kept `async` so Tauri runs it off the main thread: enumerating a
 /// large folder for a whole-word or regex search can take longer than a single
@@ -80,6 +86,7 @@ pub struct SearchMatch {
 #[specta::specta]
 pub async fn search_files(
     state: State<'_, EverythingState>,
+    fs: State<'_, FsState>,
     request: SearchRequest,
 ) -> Result<Vec<SearchMatch>, AppError> {
     log::debug!(
@@ -99,9 +106,10 @@ pub async fn search_files(
     };
 
     let folder = Path::new(&request.folder);
+    let excluded = SearchExclusions::load(&fs.0);
     let found = match request.backend {
-        SearchBackend::Everything => state.search(folder, &request.query, options)?,
-        SearchBackend::Native => native_search::search(folder, &request.query, options)?,
+        SearchBackend::Everything => state.search(folder, &request.query, options, &excluded)?,
+        SearchBackend::Native => native_search::search(folder, &request.query, options, &excluded)?,
     };
 
     Ok(found.into_iter().map(to_match).collect())

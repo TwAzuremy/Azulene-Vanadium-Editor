@@ -8,6 +8,7 @@ use tauri_specta::Builder;
 mod commands;
 mod config;
 mod error;
+mod search_exclusions;
 mod utils;
 use crate::utils::{everything, layered_fs};
 pub use error::{AppError, FsError};
@@ -143,6 +144,11 @@ pub fn run() {
             // `config::load` never fails; it falls back to defaults and writes those
             // back through the `fs` it was given, so no extra `LayeredFs` is needed.
             let cfg = config::load(&fs);
+
+            // Seeds `search-exclusions.json` beside `config.json` so the folder
+            // list can be edited right away; every search re-reads the file, so a
+            // later edit applies without a restart.
+            let _ = search_exclusions::SearchExclusions::load(&fs);
 
             if let Some(window) = app.get_webview_window("main") {
                 if cfg.is_maximized {

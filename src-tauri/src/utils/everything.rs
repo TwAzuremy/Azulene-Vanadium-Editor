@@ -21,6 +21,12 @@
 //! Everything's regex mode would also be a poor fit for folder scoping: a global
 //! regex matches files anywhere on the disk, so scoping would cost O(matches on
 //! all volumes) instead of O(entries in the requested folder).
+//!
+//! Everything knows nothing about the workspace's `.gitignore`, so the rules are
+//! applied to each returned path, together with the folders that are never
+//! source (see [`crate::utils::gitignore`]). Skipped results do not count toward
+//! [`MAX_RESULTS`], so paging continues until enough unignored matches are
+//! collected.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -30,6 +36,8 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_log::log;
 
+use crate::search_exclusions::SearchExclusions;
+use crate::utils::gitignore::GitIgnore;
 use crate::utils::search::{
     MAX_RESULTS, SearchError, SearchOptions, canonical_folder, compile_matcher, is_plain_char,
     strip_verbatim_prefix,
@@ -133,18 +141,24 @@ impl Everything {
     /// Searches `folder` recursively for files matching `query`.
     ///
     /// Returns up to [`MAX_RESULTS`] matches, in Everything's name order; an
-    /// empty vector means nothing matched.
+    /// empty vector means nothing matched. Paths the `.gitignore` or the user's
+    /// exclusion list (see [`crate::search_exclusions`]) excludes are dropped
+    /// before they count toward that limit.
     fn search(
         &self,
         folder: &Path,
         query: &str,
         options: SearchOptions,
+        excluded: &SearchExclusions,
     ) -> Result<Vec<PathBuf>, SearchError> {
         let folder = canonical_folder(folder)?;
         let query = query.trim();
         if query.is_empty() {
             return Ok(Vec::new());
         }
+
+        // Read once per search; the result loop only matches paths against it.
+        let ignore = GitIgnore::load(&folder, excluded);
 
         // Whole-word and regex both need the file name in Rust: Everything only
         // offers a global regex mode, and its whole-word option also applies to
@@ -209,6 +223,9 @@ impl Everything {
 
                 // One unreadable path must not drop the rest of the matches.
                 match self.full_path(index, &mut buffer) {
+                    // Everything matched the name; the workspace's `.gitignore`
+                    // decides whether the file is part of the search.
+                    Ok(path) if ignore.is_ignored(&path, false) => {}
                     Ok(path) => matches.push(path),
                     Err(error) => {
                         log::warn!("Everything result {index} has no readable path: {error}");
@@ -392,11 +409,13 @@ impl EverythingState {
     /// Searches `folder` recursively and returns the matching files.
     ///
     /// `Ok(Vec::new())` means "nothing matched"; an invalid folder is an error.
+    /// `excluded` is the user's folder list, applied to every result.
     pub fn search(
         &self,
         folder: &Path,
         query: &str,
         options: SearchOptions,
+        excluded: &SearchExclusions,
     ) -> Result<Vec<PathBuf>, SearchError> {
         let mut client = self
             .client
@@ -417,7 +436,7 @@ impl EverythingState {
         client
             .as_ref()
             .expect("the SDK is loaded right above")
-            .search(folder, query, options)
+            .search(folder, query, options, excluded)
     }
 }
 
@@ -563,7 +582,12 @@ mod tests {
         let folder = std::env::temp_dir();
 
         let error = client
-            .search(&folder, "azulene", SearchOptions::default())
+            .search(
+                &folder,
+                "azulene",
+                SearchOptions::default(),
+                &SearchExclusions::default(),
+            )
             .expect_err("no Everything client is running");
         assert!(
             matches!(error, SearchError::NotRunning),

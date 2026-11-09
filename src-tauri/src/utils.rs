@@ -5,6 +5,7 @@
 //! location.
 
 pub mod everything;
+pub mod gitignore;
 pub mod layered_fs;
 pub mod native_search;
 pub mod search;

@@ -117,6 +117,10 @@ export const commands = {
 	 *  `request.backend` selects the search service: Everything (default) or the
 	 *  native fallback, which needs no running client.
 	 * 
+	 *  Folder names on the user's exclusion list (see [`SearchExclusions`]) are
+	 *  skipped by both backends. The list is re-read here, once per search, so a
+	 *  hand-edited file applies to the next search instead of the next launch.
+	 * 
 	 *  Returns at most `MAX_RESULTS` (512) matches, or an empty list when nothing
 	 *  matched. Kept `async` so Tauri runs it off the main thread: enumerating a
 	 *  large folder for a whole-word or regex search can take longer than a single

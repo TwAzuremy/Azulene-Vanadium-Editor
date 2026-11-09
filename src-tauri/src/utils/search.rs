@@ -4,6 +4,11 @@
 //! matching rules. The options, the error type and the matchers live here so
 //! the two backends cannot drift apart: a search that finds a file with one
 //! backend finds it with the other.
+//!
+//! Both backends also drop the paths the searched folder's `.gitignore`
+//! excludes and the folders on the user's exclusion list (see
+//! [`crate::utils::gitignore`] and [`crate::search_exclusions`]), so they agree
+//! on what does not belong to the workspace either.
 
 use std::path::{Path, PathBuf};
 
