@@ -1,4 +1,4 @@
-//! Everything-backed file search, exposed to the frontend.
+//! File search exposed to the frontend, backed by Everything or a native walk.
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,23 @@ use tauri::State;
 use tauri_plugin_log::log;
 
 use crate::error::AppError;
-use crate::utils::everything::{EverythingState, SearchOptions};
+use crate::utils::everything::EverythingState;
+use crate::utils::native_search;
+use crate::utils::search::SearchOptions;
+
+/// Which backend answers a search.
+///
+/// `Everything` asks the Everything service through its SDK; `Native` walks the
+/// folder with the file system APIs. The native backend exists for systems where
+/// Everything is missing, closed, or unsupported — it is slower, so Everything
+/// stays the default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchBackend {
+    #[default]
+    Everything,
+    Native,
+}
 
 /// Arguments for [`search_files`].
 ///
@@ -22,6 +38,9 @@ pub struct SearchRequest {
     pub folder: String,
     /// Text to search for.
     pub query: String,
+    /// Which backend answers the search; `everything` when omitted.
+    #[serde(default)]
+    pub backend: SearchBackend,
     /// Match the query's casing exactly; `false` (the default) ignores case.
     #[serde(default)]
     pub match_case: bool,
@@ -47,13 +66,16 @@ pub struct SearchMatch {
 
 /// Searches `request.folder` recursively for files matching the query.
 ///
-/// Matching defaults to Everything's fuzzy mode: every character of the query
-/// must appear in the file name, in order, ignoring case.
+/// Matching defaults to fuzzy mode: every character of the query must appear in
+/// the file name, in order, ignoring case.
 ///
-/// Returns at most `MAX_RESULTS` (512) matches in Everything's name order, or
-/// an empty list when nothing matched. Kept `async` so Tauri runs it off the
-/// main thread: enumerating a large folder for a whole-word or regex search can
-/// take longer than a single query.
+/// `request.backend` selects the search service: Everything (default) or the
+/// native fallback, which needs no running client.
+///
+/// Returns at most `MAX_RESULTS` (512) matches, or an empty list when nothing
+/// matched. Kept `async` so Tauri runs it off the main thread: enumerating a
+/// large folder for a whole-word or regex search can take longer than a single
+/// query.
 #[tauri::command]
 #[specta::specta]
 pub async fn search_files(
@@ -61,7 +83,8 @@ pub async fn search_files(
     request: SearchRequest,
 ) -> Result<Vec<SearchMatch>, AppError> {
     log::debug!(
-        "search_files: query = {:?}, folder = {}, case = {}, whole_word = {}, regex = {}",
+        "search_files: backend = {:?}, query = {:?}, folder = {}, case = {}, whole_word = {}, regex = {}",
+        request.backend,
         request.query,
         request.folder,
         request.match_case,
@@ -75,7 +98,12 @@ pub async fn search_files(
         use_regex: request.use_regex,
     };
 
-    let found = state.search(Path::new(&request.folder), &request.query, options)?;
+    let folder = Path::new(&request.folder);
+    let found = match request.backend {
+        SearchBackend::Everything => state.search(folder, &request.query, options)?,
+        SearchBackend::Native => native_search::search(folder, &request.query, options)?,
+    };
+
     Ok(found.into_iter().map(to_match).collect())
 }
 
@@ -89,5 +117,32 @@ fn to_match(path: PathBuf) -> SearchMatch {
     SearchMatch {
         path: path.to_string_lossy().into_owned(),
         name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backend_defaults_to_everything() {
+        let request: SearchRequest =
+            serde_json::from_str(r#"{"folder":"C:\\tmp","query":"abc"}"#).expect("parse request");
+
+        assert_eq!(request.backend, SearchBackend::Everything);
+        assert!(!request.match_case);
+        assert!(!request.match_whole_word);
+        assert!(!request.use_regex);
+    }
+
+    #[test]
+    fn backend_accepts_the_bindings_variant_names() {
+        let request: SearchRequest = serde_json::from_str(
+            r#"{"folder":"C:\\tmp","query":"abc","backend":"native","matchCase":true}"#,
+        )
+        .expect("parse request");
+
+        assert_eq!(request.backend, SearchBackend::Native);
+        assert!(request.match_case);
     }
 }

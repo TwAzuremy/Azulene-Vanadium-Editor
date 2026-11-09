@@ -4,7 +4,7 @@
 //! (see `Everything::load`) and forwards queries to the *running* Everything
 //! client over IPC. Everything answers from its index, so searching a folder
 //! costs one query; when the client is not running the SDK reports
-//! `EVERYTHING_ERROR_IPC` and the search fails with [`EverythingError::NotRunning`].
+//! `EVERYTHING_ERROR_IPC` and the search fails with [`SearchError::NotRunning`].
 //!
 //! Matching is mapped to the cheapest Everything query with the same semantics:
 //!
@@ -26,12 +26,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use libloading::Library;
-use regex::Regex;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_log::log;
 
-use crate::error::AppError;
+use crate::utils::search::{
+    MAX_RESULTS, SearchError, SearchOptions, canonical_folder, compile_matcher, is_plain_char,
+    strip_verbatim_prefix,
+};
 
 /// `Everything_GetLastError` value for "the client could not be reached".
 const ERROR_IPC: u32 = 2;
@@ -53,71 +55,9 @@ const SORT_NAME_ASCENDING: u32 = 1;
 /// matches are collected across pages.
 const PAGE_SIZE: u32 = 1024;
 
-/// Upper bound for the matches one search reports.
-///
-/// The file list is virtualized, so a broad query could otherwise hand the
-/// frontend thousands of rows it will never scroll to; the search stops once
-/// this many files matched.
-pub const MAX_RESULTS: usize = 512;
-
 /// Upper bound for SDK-owned strings. NTFS allows 255-character names and paths
 /// up to 32k, so this covers anything the SDK can legitimately return.
 const STRING_BUFFER_LEN: usize = 32_768;
-
-/// Options for [`EverythingState::search`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SearchOptions {
-    /// Match the query's casing exactly; `false` (the default) ignores case.
-    pub match_case: bool,
-    /// Match the query as a whole word instead of as a fuzzy subsequence.
-    pub match_whole_word: bool,
-    /// Treat the query as a regular expression.
-    pub use_regex: bool,
-}
-
-/// Errors produced by the Everything integration.
-///
-/// Converted to [`AppError`] at the command boundary so IPC clients only ever
-/// see the application's error shape.
-#[derive(Debug, thiserror::Error)]
-pub enum EverythingError {
-    /// The request itself is malformed (relative or non-directory folder).
-    #[error("{0}")]
-    Invalid(String),
-    /// The requested folder does not exist.
-    #[error("{0}")]
-    NotFound(String),
-    /// The folder could not be inspected.
-    #[error("{0}")]
-    Io(String),
-    /// The regular expression did not compile.
-    #[error("{0}")]
-    Regex(String),
-    /// The SDK could reach no Everything client (not running, or its window
-    /// class/IPC endpoint is unavailable).
-    #[error("Everything is not running; start Everything and try again")]
-    NotRunning,
-    /// Loading the DLL or calling into it failed.
-    #[error("{0}")]
-    Sdk(String),
-}
-
-impl From<EverythingError> for AppError {
-    fn from(error: EverythingError) -> Self {
-        match error {
-            EverythingError::Invalid(message) | EverythingError::Regex(message) => {
-                AppError::Validation(message)
-            }
-            EverythingError::NotFound(message) => AppError::NotFound(message),
-            EverythingError::Io(message) => AppError::Io(message),
-            // Everything being closed is an environment problem, not a bad
-            // request: the frontend can retry after the client starts.
-            EverythingError::NotRunning | EverythingError::Sdk(_) => {
-                AppError::Internal(error.to_string())
-            }
-        }
-    }
-}
 
 type SetString = unsafe extern "system" fn(*const u16);
 type SetBool = unsafe extern "system" fn(i32);
@@ -156,13 +96,13 @@ struct Everything {
 
 impl Everything {
     /// Loads the SDK from `path`.
-    fn load(path: &Path) -> Result<Self, EverythingError> {
+    fn load(path: &Path) -> Result<Self, SearchError> {
         // SAFETY: `path` points at the Everything SDK DLL bundled with the app;
         // `_library` keeps it loaded, and every symbol below is fetched with the
         // signature documented in the SDK header.
         unsafe {
             let library = Library::new(path).map_err(|error| {
-                EverythingError::Sdk(format!("cannot load {}: {error}", path.display()))
+                SearchError::Sdk(format!("cannot load {}: {error}", path.display()))
             })?;
 
             Ok(Self {
@@ -199,7 +139,7 @@ impl Everything {
         folder: &Path,
         query: &str,
         options: SearchOptions,
-    ) -> Result<Vec<PathBuf>, EverythingError> {
+    ) -> Result<Vec<PathBuf>, SearchError> {
         let folder = canonical_folder(folder)?;
         let query = query.trim();
         if query.is_empty() {
@@ -315,12 +255,12 @@ impl Everything {
     }
 
     /// Copies result `index`'s absolute path into `buffer`.
-    fn full_path(&self, index: u32, buffer: &mut [u16]) -> Result<PathBuf, EverythingError> {
+    fn full_path(&self, index: u32, buffer: &mut [u16]) -> Result<PathBuf, SearchError> {
         let written = unsafe {
             (self.get_result_full_path_name)(index, buffer.as_mut_ptr(), buffer.len() as u32)
         };
         if written == 0 {
-            return Err(EverythingError::Sdk(format!(
+            return Err(SearchError::Sdk(format!(
                 "cannot read the path of result {index}"
             )));
         }
@@ -338,11 +278,11 @@ impl Everything {
 /// # Safety
 /// `T` must be the exact signature of the named export; calling a pointer with
 /// a mismatched signature is undefined behaviour.
-unsafe fn load_symbol<T: Copy>(library: &Library, name: &[u8]) -> Result<T, EverythingError> {
+unsafe fn load_symbol<T: Copy>(library: &Library, name: &[u8]) -> Result<T, SearchError> {
     // SAFETY: the caller guarantees `T` matches the named export; `library` is
     // alive for at least as long as the returned pointer is used.
     let symbol = unsafe { library.get::<T>(name) }.map_err(|error| {
-        EverythingError::Sdk(format!(
+        SearchError::Sdk(format!(
             "Everything64.dll does not export {}: {error}",
             String::from_utf8_lossy(&name[..name.len() - 1])
         ))
@@ -351,40 +291,12 @@ unsafe fn load_symbol<T: Copy>(library: &Library, name: &[u8]) -> Result<T, Ever
 }
 
 /// Converts an `Everything_GetLastError` code into a search error.
-fn query_error(code: u32) -> EverythingError {
+fn query_error(code: u32) -> SearchError {
     if code == ERROR_IPC {
-        EverythingError::NotRunning
+        SearchError::NotRunning
     } else {
-        EverythingError::Sdk(format!("Everything query failed (error code {code})"))
+        SearchError::Sdk(format!("Everything query failed (error code {code})"))
     }
-}
-
-/// Canonicalizes `folder` to its on-disk casing.
-///
-/// Two reasons: `match_case` must not reject a folder term the caller spelled
-/// with different casing than the file system stores, and canonical paths have
-/// no `.`/`..` segments for Everything's path matcher to trip over.
-fn canonical_folder(folder: &Path) -> Result<PathBuf, EverythingError> {
-    if !folder.is_absolute() {
-        return Err(EverythingError::Invalid(format!(
-            "path must be absolute: {}",
-            folder.display()
-        )));
-    }
-
-    let canonical = std::fs::canonicalize(folder).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => EverythingError::NotFound(folder.display().to_string()),
-        _ => EverythingError::Io(format!("{}: {error}", folder.display())),
-    })?;
-
-    if !canonical.is_dir() {
-        return Err(EverythingError::Invalid(format!(
-            "not a directory: {}",
-            folder.display()
-        )));
-    }
-
-    Ok(canonical)
 }
 
 /// Formats a folder path as an Everything path term.
@@ -393,17 +305,9 @@ fn canonical_folder(folder: &Path) -> Result<PathBuf, EverythingError> {
 /// without it `C:\Media` would also match `C:\Media2`. Paths containing
 /// whitespace are quoted so Everything keeps them as one term.
 fn folder_term(folder: &Path) -> String {
-    let canonical = folder.to_string_lossy().into_owned();
-
     // `canonicalize` returns verbatim `\\?\` paths; Everything parses the plain
-    // form, so strip the prefix and re-expand the UNC variant.
-    let mut path = if let Some(unc) = canonical.strip_prefix(r"\\?\UNC\") {
-        format!(r"\\{unc}")
-    } else if let Some(plain) = canonical.strip_prefix(r"\\?\") {
-        plain.to_owned()
-    } else {
-        canonical
-    };
+    // form.
+    let mut path = strip_verbatim_prefix(folder).to_string_lossy().into_owned();
 
     if !path.ends_with('\\') {
         path.push('\\');
@@ -419,9 +323,8 @@ fn folder_term(folder: &Path) -> String {
 /// Turns a query into an Everything wildcard pattern matching file names that
 /// contain the query's characters in order (`abc` → `*a*b*c*`).
 ///
-/// Characters that could act as Everything syntax (whitespace, quotes, `:`,
-/// wildcards, ...) are dropped: they cannot appear literally in the query's
-/// intended subsequence, and passing them through would change its meaning.
+/// The same characters feed [`crate::utils::search::fuzzy_match`] in the native
+/// backend, so both backends agree on what the query means.
 fn fuzzy_pattern(query: &str) -> String {
     let mut pattern = String::with_capacity(query.len() + 1);
 
@@ -435,39 +338,6 @@ fn fuzzy_pattern(query: &str) -> String {
     }
 
     pattern
-}
-
-/// Whether `ch` can be embedded in a wildcard term without escaping.
-fn is_plain_char(ch: char) -> bool {
-    ch.is_alphanumeric() || matches!(ch, '_' | '-' | '.')
-}
-
-/// Compiles the Rust-side matcher used for whole-word and regex searches.
-///
-/// Non-regex queries are escaped first, so a literal query such as `report(1)`
-/// is matched literally instead of as a group.
-///
-/// `match_whole_word` requires the match to be delimited by non-word characters
-/// (or the ends of the name). `\b` cannot express that for queries that start or
-/// end with punctuation — `\b` before `.env` needs a word character *before* the
-/// dot — so the pattern consumes the delimiters instead.
-fn compile_matcher(query: &str, options: SearchOptions) -> Result<Regex, EverythingError> {
-    let pattern = if options.use_regex {
-        query.to_owned()
-    } else {
-        regex::escape(query)
-    };
-
-    let pattern = if options.match_whole_word {
-        format!(r"(?:^|\W)(?:{pattern})(?:\W|$)")
-    } else {
-        pattern
-    };
-
-    regex::RegexBuilder::new(&pattern)
-        .case_insensitive(!options.match_case)
-        .build()
-        .map_err(|error| EverythingError::Regex(format!("invalid regular expression: {error}")))
 }
 
 /// Copies an SDK-owned, NUL-terminated UTF-16 string.
@@ -527,7 +397,7 @@ impl EverythingState {
         folder: &Path,
         query: &str,
         options: SearchOptions,
-    ) -> Result<Vec<PathBuf>, EverythingError> {
+    ) -> Result<Vec<PathBuf>, SearchError> {
         let mut client = self
             .client
             .lock()
@@ -535,7 +405,7 @@ impl EverythingState {
 
         if client.is_none() {
             let dll = self.dll.as_deref().ok_or_else(|| {
-                EverythingError::Sdk(
+                SearchError::Sdk(
                     "Everything64.dll was not found in the resource directory or in \
                      resources/everything/"
                         .to_owned(),
@@ -613,7 +483,7 @@ mod tests {
     fn folder_validation_rejects_relative_and_missing_paths() {
         assert!(matches!(
             canonical_folder(Path::new("relative")),
-            Err(EverythingError::Invalid(_))
+            Err(SearchError::Invalid(_))
         ));
 
         let missing = std::env::temp_dir().join(format!(
@@ -622,7 +492,7 @@ mod tests {
         ));
         assert!(matches!(
             canonical_folder(&missing),
-            Err(EverythingError::NotFound(_))
+            Err(SearchError::NotFound(_))
         ));
     }
 
@@ -696,7 +566,7 @@ mod tests {
             .search(&folder, "azulene", SearchOptions::default())
             .expect_err("no Everything client is running");
         assert!(
-            matches!(error, EverythingError::NotRunning),
+            matches!(error, SearchError::NotRunning),
             "unexpected error: {error}"
         );
     }

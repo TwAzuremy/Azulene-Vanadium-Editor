@@ -111,13 +111,16 @@ export const commands = {
 	/**
 	 *  Searches `request.folder` recursively for files matching the query.
 	 * 
-	 *  Matching defaults to Everything's fuzzy mode: every character of the query
-	 *  must appear in the file name, in order, ignoring case.
+	 *  Matching defaults to fuzzy mode: every character of the query must appear in
+	 *  the file name, in order, ignoring case.
 	 * 
-	 *  Returns at most `MAX_RESULTS` (512) matches in Everything's name order, or
-	 *  an empty list when nothing matched. Kept `async` so Tauri runs it off the
-	 *  main thread: enumerating a large folder for a whole-word or regex search can
-	 *  take longer than a single query.
+	 *  `request.backend` selects the search service: Everything (default) or the
+	 *  native fallback, which needs no running client.
+	 * 
+	 *  Returns at most `MAX_RESULTS` (512) matches, or an empty list when nothing
+	 *  matched. Kept `async` so Tauri runs it off the main thread: enumerating a
+	 *  large folder for a whole-word or regex search can take longer than a single
+	 *  query.
 	 */
 	searchFiles: (request: SearchRequest) => typedError<SearchMatch[], AppError>(__TAURI_INVOKE("search_files", { request })),
 };
@@ -177,6 +180,16 @@ export type ConfigPatch_Serialize = {
 };
 
 /**
+ *  Which backend answers a search.
+ * 
+ *  `Everything` asks the Everything service through its SDK; `Native` walks the
+ *  folder with the file system APIs. The native backend exists for systems where
+ *  Everything is missing, closed, or unsupported — it is slower, so Everything
+ *  stays the default.
+ */
+export type SearchBackend = "everything" | "native";
+
+/**
  *  One file returned by a search.
  * 
  *  Carries the name next to the path: the list renders the name, and deriving
@@ -202,6 +215,8 @@ export type SearchRequest = {
 	folder: string,
 	/**  Text to search for. */
 	query: string,
+	/**  Which backend answers the search; `everything` when omitted. */
+	backend?: SearchBackend,
 	/**  Match the query's casing exactly; `false` (the default) ignores case. */
 	matchCase?: boolean,
 	/**  Match the query as a whole word instead of as a fuzzy subsequence. */
