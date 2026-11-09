@@ -15,5 +15,9 @@
     "explorer.history.empty": "无历史记录",
     "explorer.workspace.empty": "打开工作区",
     "placeholder.search": "搜索",
+    "search.config": "搜索配置",
+    "search.config.case": "大小写匹配",
+    "search.config.word": "全字匹配",
+    "search.config.regex": "正则表达式",
     "content.outline": "大纲"
 }

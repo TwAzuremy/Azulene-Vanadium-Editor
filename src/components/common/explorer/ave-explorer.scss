@@ -152,8 +152,30 @@
         }
     }
 
+    &__search {
+        display: flex;
+        align-items: center;
+        gap: var(--padding-2);
+
+        padding-right: var(--padding-3);
+        padding-top: var(--padding-2);
+
+        .ave-popover {
+            --popover-distance: calc(var(--padding-3) + var(--padding-2));
+            --popover-radius: 0 16px 16px;
+        }
+
+        .ave-checkbox-group {
+            padding: var(--padding-2) var(--padding-3);
+        }
+
+        .ave-checkbox {
+            width: 100%;
+        }
+    }
+
     .ave-input__container {
-        margin: var(--padding-2) var(--padding-3) 0;
+        margin: 0 0 0 var(--padding-3);
     }
 
     .file-list {

@@ -1,9 +1,5 @@
 import "./ave-explorer.scss";
-import AveInput from "@/components/ui/input/AveInput";
 import AveDivider from "@ui/divider/AveDivider.tsx";
-import AveIcon from "@ui/icon/AveIcon.tsx";
-import { useTranslation } from "react-i18next";
-import type { InputEvent } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { basename } from "@tauri-apps/api/path";
@@ -17,9 +13,9 @@ import AveFileList from "./AveFileList.tsx";
 import { flattenTree } from "./flattenTree.ts";
 import { useWorkspaceHistory } from "./useWorkspaceHistory.ts";
 import { useTabStore } from "@/stores/tab.ts";
+import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
 
 const AveExplorer = () => {
-    const { t } = useTranslation();
     const [workspace, setWorkspace] = useState<Workspace | null>(null);
     const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
     const { history, remember, clear } = useWorkspaceHistory();
@@ -33,13 +29,6 @@ const AveExplorer = () => {
         () => flattenTree(workspace?.entries ?? [], folders),
         [workspace, folders],
     );
-
-    // TODO: Test debounce and the operation during Pinyin input.
-    function onInput(e: InputEvent<HTMLInputElement>) {
-        const el: HTMLInputElement = e.currentTarget;
-
-        console.log("onInput: ", el.value);
-    }
 
     /**
      * Opens the directory at `path` and records it in the history.
@@ -154,12 +143,7 @@ const AveExplorer = () => {
                 }}
                 onClearHistory={clear}
             />
-            <AveInput
-                size={"small"}
-                icon={<AveIcon name={"search"} size={"small"} />}
-                placeholder={t("placeholder.search")}
-                onInput={onInput}
-            />
+            <AveFileSearch />
             <AveDivider />
             <AveFileList
                 scrollRef={scrollRef}

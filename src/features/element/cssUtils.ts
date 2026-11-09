@@ -1,3 +1,5 @@
+import { stringToMilliseconds } from "@features/convert/stringTo.ts";
+
 /**
  * Reads a computed CSS custom property from `el`, defaulting to `:root`.
  *
@@ -130,6 +132,25 @@ export function cssLengthToPx(value: string, el: Element): number {
 }
 
 /**
+ * Converts a CSS `<time>` to seconds, the unit animation libraries such as GSAP
+ * take for `duration`.
+ *
+ * `var(...)` references are expanded against `el` first, so a token defined as a
+ * reference resolves the same way it does for {@link cssLengthToPx}. Returns
+ * `null` for anything that is not a literal time (`calc()`, a missing unit,
+ * `"fast"`) — a silent zero would turn an animation into an instant jump, so the
+ * caller picks the fallback.
+ */
+export function cssTimeToSeconds(
+    value: string,
+    el: Element = document.documentElement,
+): number | null {
+    const milliseconds = stringToMilliseconds(expandVars(value, el));
+
+    return milliseconds === null ? null : milliseconds / 1000;
+}
+
+/**
  * Measures a length by rendering a hidden, absolutely-positioned probe `<div>` in
  * `<body>` and reading its rendered width.
  *
@@ -151,8 +172,7 @@ export function cssLengthToPx(value: string, el: Element): number {
  */
 function measureLength(value: string): number {
     const probe = document.createElement("div");
-    probe.style.cssText =
-        "position:absolute;visibility:hidden;pointer-events:none;";
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;";
     probe.style.width = value;
     // A rejected declaration never reaches the inline style, so an empty
     // `style.width` is how "invalid" (`NaN`) is told apart from a legitimate
