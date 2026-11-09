@@ -15,9 +15,9 @@
     "explorer.history.empty": "No History",
     "explorer.workspace.empty": "Open the workspace",
     "placeholder.search": "Search",
-    "search.config": "Search Config",
-    "search.config.case": "Match Case",
-    "search.config.word": "Whole Word",
-    "search.config.regex": "Regex",
+    "search.options": "Search Options",
+    "search.options.case": "Match Case",
+    "search.options.word": "Whole Word",
+    "search.options.regex": "Regex",
     "content.outline": "Outline"
 }
