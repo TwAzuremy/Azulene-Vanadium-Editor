@@ -13,6 +13,8 @@
     border-radius: 0 24px 24px 0;
     box-shadow: 4px 0 8px 0 var(--theme-color-shadow);
 
+    z-index: 1;
+
     transition: width var(--duration-long-interaction) var(--cb-ease-spring-soft);
 
     >* {

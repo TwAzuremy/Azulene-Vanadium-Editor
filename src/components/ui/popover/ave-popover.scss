@@ -43,6 +43,8 @@
         grid-template-columns: 1fr;
         border-radius: var(--popover-radius);
         pointer-events: auto;
+
+        z-index: var(--popover-z-index);
     }
 
     $placement: (top, bottom, left, right);

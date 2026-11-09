@@ -1,7 +1,7 @@
 .ave-dialog {
     position: fixed;
     inset: 0;
-    z-index: 100;
+    z-index: var(--dialog-z-index);
 
     background: var(--theme-bg-modal);
     backdrop-filter: blur(8px);

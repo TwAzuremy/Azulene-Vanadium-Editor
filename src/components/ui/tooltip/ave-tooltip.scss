@@ -31,7 +31,7 @@
         user-select: none;
         pointer-events: none;
 
-        z-index: 5;
+        z-index: var(--tooltip-z-index);
 
         transition:
             margin var(--duration-micro-interaction) var(--cb-status-indicator),

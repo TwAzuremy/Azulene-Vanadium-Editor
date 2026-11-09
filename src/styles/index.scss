@@ -142,6 +142,12 @@
 
     // Scrollbar styles
     --scroll-slider-width: 6px;
+
+    // z-index
+    --popover-z-index: 5;
+    --tooltip-z-index: 10;
+    --drawer-z-index: 15;
+    --dialog-z-index: 100;
 }
 
 *,
