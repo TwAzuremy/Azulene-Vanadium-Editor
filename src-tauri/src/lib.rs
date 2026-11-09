@@ -9,8 +9,8 @@ mod commands;
 mod config;
 mod error;
 mod utils;
+use crate::utils::{everything, layered_fs};
 pub use error::{AppError, FsError};
-use crate::utils::layered_fs;
 
 /// Creates the `tauri-specta` builder and registers all IPC commands on it.
 ///
@@ -154,6 +154,9 @@ pub fn run() {
 
             app.manage(config::ConfigState(Mutex::new(cfg)));
             app.manage(layered_fs::FsState(fs));
+            // Resolves (but does not load) the Everything SDK here, so a search
+            // after startup does not need to resolve paths on the hot path.
+            app.manage(everything::EverythingState::new(app.handle()));
 
             builder.mount_events(app);
             Ok(())

@@ -4,4 +4,5 @@
 //! (e.g. `crate::utils::layered_fs::LayeredFs`) rather than by concrete file
 //! location.
 
+pub mod everything;
 pub mod layered_fs;

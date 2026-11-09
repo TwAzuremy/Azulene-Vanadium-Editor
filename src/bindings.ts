@@ -108,6 +108,17 @@ export const commands = {
 	 */
 	size: number,
 })[], AppError>(__TAURI_INVOKE("list_dir", { path })),
+	/**
+	 *  Searches `request.folder` recursively for the first file matching the query.
+	 * 
+	 *  Matching defaults to Everything's fuzzy mode: every character of the query
+	 *  must appear in the file name, in order, ignoring case.
+	 * 
+	 *  Returns the absolute path of the match, or `null` when nothing matched.
+	 *  Kept `async` so Tauri runs it off the main thread: enumerating a large
+	 *  folder for a whole-word or regex search can take longer than a single query.
+	 */
+	searchFiles: (request: SearchRequest) => typedError<string | null, AppError>(__TAURI_INVOKE("search_files", { request })),
 };
 
 /* Types */
@@ -162,6 +173,27 @@ export type ConfigPatch_Deserialize = {
 export type ConfigPatch_Serialize = {
 	is_dark?: boolean | null,
 	is_maximized?: boolean | null,
+};
+
+/**
+ *  Arguments for [`search_files`].
+ * 
+ *  One struct instead of four positional arguments: `tauri-specta` renames
+ *  struct fields according to serde while command arguments keep their Rust
+ *  names, so a struct is the only shape whose TypeScript names follow
+ *  `rename_all`.
+ */
+export type SearchRequest = {
+	/**  Absolute path of the folder to search, recursively. */
+	folder: string,
+	/**  Text to search for. */
+	query: string,
+	/**  Match the query's casing exactly; `false` (the default) ignores case. */
+	matchCase?: boolean,
+	/**  Match the query as a whole word instead of as a fuzzy subsequence. */
+	matchWholeWord?: boolean,
+	/**  Treat the query as a regular expression (matched against file names). */
+	useRegex?: boolean,
 };
 
 /* Tauri Specta runtime */

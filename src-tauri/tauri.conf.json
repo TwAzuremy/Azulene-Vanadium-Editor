@@ -37,7 +37,8 @@
             "icons/icon.ico"
         ],
         "resources": {
-            "resources/lang/": "lang/"
+            "resources/lang/": "lang/",
+            "resources/everything/": "everything/"
         }
     }
 }
