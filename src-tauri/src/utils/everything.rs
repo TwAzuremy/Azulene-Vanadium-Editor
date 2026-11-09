@@ -49,9 +49,16 @@ const SORT_NAME_ASCENDING: u32 = 1;
 
 /// Results requested per `Everything_QueryW` round trip. Enumerating a folder
 /// for whole-word/regex matching can touch many entries and one unbounded reply
-/// would allocate the whole result list; this keeps memory flat and lets a match
-/// found on an early page end the search immediately.
+/// would allocate the whole result list; this keeps memory flat while the
+/// matches are collected across pages.
 const PAGE_SIZE: u32 = 1024;
+
+/// Upper bound for the matches one search reports.
+///
+/// The file list is virtualized, so a broad query could otherwise hand the
+/// frontend thousands of rows it will never scroll to; the search stops once
+/// this many files matched.
+pub const MAX_RESULTS: usize = 512;
 
 /// Upper bound for SDK-owned strings. NTFS allows 255-character names and paths
 /// up to 32k, so this covers anything the SDK can legitimately return.
@@ -183,17 +190,20 @@ impl Everything {
         }
     }
 
-    /// Searches `folder` recursively for the first file matching `query`.
+    /// Searches `folder` recursively for files matching `query`.
+    ///
+    /// Returns up to [`MAX_RESULTS`] matches, in Everything's name order; an
+    /// empty vector means nothing matched.
     fn search(
         &self,
         folder: &Path,
         query: &str,
         options: SearchOptions,
-    ) -> Result<Option<PathBuf>, EverythingError> {
+    ) -> Result<Vec<PathBuf>, EverythingError> {
         let folder = canonical_folder(folder)?;
         let query = query.trim();
         if query.is_empty() {
-            return Ok(None);
+            return Ok(Vec::new());
         }
 
         // Whole-word and regex both need the file name in Rust: Everything only
@@ -212,12 +222,13 @@ impl Everything {
             None => {
                 let pattern = fuzzy_pattern(query);
                 if pattern.is_empty() {
-                    return Ok(None);
+                    return Ok(Vec::new());
                 }
                 format!("{scope} {pattern}")
             }
         };
 
+        let mut matches = Vec::new();
         let mut offset: u32 = 0;
         let mut buffer = vec![0u16; STRING_BUFFER_LEN];
 
@@ -232,8 +243,8 @@ impl Everything {
 
             // `true` = wait for the reply. The reply is capped at `PAGE_SIZE`
             // entries, so a folder holding hundreds of thousands of files never
-            // materializes its whole result list in one go, and a match found on
-            // an early page ends the search without asking for the rest.
+            // materializes its whole result list in one go; the remaining
+            // matches are fetched page by page until `MAX_RESULTS` is reached.
             let ok = unsafe { (self.query)(1) };
             if ok == 0 {
                 return Err(query_error(unsafe { (self.get_last_error)() }));
@@ -256,14 +267,24 @@ impl Everything {
                     }
                 }
 
-                return self.full_path(index, &mut buffer).map(Some);
+                // One unreadable path must not drop the rest of the matches.
+                match self.full_path(index, &mut buffer) {
+                    Ok(path) => matches.push(path),
+                    Err(error) => {
+                        log::warn!("Everything result {index} has no readable path: {error}");
+                    }
+                }
+
+                if matches.len() >= MAX_RESULTS {
+                    return Ok(matches);
+                }
             }
 
             // A short page means the folder is exhausted: `SetMax` caps every
             // reply at `PAGE_SIZE`, so `count < PAGE_SIZE` is the last page.
             offset = offset.saturating_add(count);
             if count < PAGE_SIZE {
-                return Ok(None);
+                return Ok(matches);
             }
         }
     }
@@ -498,15 +519,15 @@ impl EverythingState {
         }
     }
 
-    /// Searches `folder` recursively and returns the first matching file.
+    /// Searches `folder` recursively and returns the matching files.
     ///
-    /// `Ok(None)` means "nothing matched"; an invalid folder is an error.
+    /// `Ok(Vec::new())` means "nothing matched"; an invalid folder is an error.
     pub fn search(
         &self,
         folder: &Path,
         query: &str,
         options: SearchOptions,
-    ) -> Result<Option<PathBuf>, EverythingError> {
+    ) -> Result<Vec<PathBuf>, EverythingError> {
         let mut client = self
             .client
             .lock()

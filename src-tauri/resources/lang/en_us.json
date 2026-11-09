@@ -13,6 +13,7 @@
     "explorer.workspace": "Select Workspace",
     "explorer.history.clear": "Clear",
     "explorer.history.empty": "No History",
+    "explorer.search.empty": "No Result",
     "explorer.workspace.empty": "Open the workspace",
     "placeholder.search": "Search",
     "search.options": "Search Options",

@@ -109,16 +109,17 @@ export const commands = {
 	size: number,
 })[], AppError>(__TAURI_INVOKE("list_dir", { path })),
 	/**
-	 *  Searches `request.folder` recursively for the first file matching the query.
+	 *  Searches `request.folder` recursively for files matching the query.
 	 * 
 	 *  Matching defaults to Everything's fuzzy mode: every character of the query
 	 *  must appear in the file name, in order, ignoring case.
 	 * 
-	 *  Returns the absolute path of the match, or `null` when nothing matched.
-	 *  Kept `async` so Tauri runs it off the main thread: enumerating a large
-	 *  folder for a whole-word or regex search can take longer than a single query.
+	 *  Returns at most `MAX_RESULTS` (512) matches in Everything's name order, or
+	 *  an empty list when nothing matched. Kept `async` so Tauri runs it off the
+	 *  main thread: enumerating a large folder for a whole-word or regex search can
+	 *  take longer than a single query.
 	 */
-	searchFiles: (request: SearchRequest) => typedError<string | null, AppError>(__TAURI_INVOKE("search_files", { request })),
+	searchFiles: (request: SearchRequest) => typedError<SearchMatch[], AppError>(__TAURI_INVOKE("search_files", { request })),
 };
 
 /* Types */
@@ -173,6 +174,19 @@ export type ConfigPatch_Deserialize = {
 export type ConfigPatch_Serialize = {
 	is_dark?: boolean | null,
 	is_maximized?: boolean | null,
+};
+
+/**
+ *  One file returned by a search.
+ * 
+ *  Carries the name next to the path: the list renders the name, and deriving
+ *  it in the frontend would cost one IPC round trip per match.
+ */
+export type SearchMatch = {
+	/**  Absolute path of the file. */
+	path: string,
+	/**  File name without its parent path. */
+	name: string,
 };
 
 /**

@@ -6,6 +6,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import AveTreeNode from "./AveTreeNode.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import WorkspaceEmptyIll from "@illustrations/workspace-empty.svg?react";
+import SearchEmptyIll from "@illustrations/search-empty.svg?react";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import type { FolderState, VisibleNode } from "@/types/explorer/workspace.ts";
 import { OVERSCAN, estimateRowSize, observeElementOffsetOnFrame } from "./virtualizer.ts";
@@ -19,6 +20,14 @@ type AveFileListProps = {
     onToggle: (node: FileEntry) => void;
     /** Opens a clicked file as a tab; folders are left to `onToggle`. */
     onOpenFile: (node: FileEntry) => void;
+    /**
+     * Matches of the active file search, or `null` while the search box is
+     * empty and the workspace tree is shown instead.
+     *
+     * Non-empty results replace the tree; an empty array means the search
+     * matched nothing and gets its own placeholder.
+     */
+    searchResults: FileEntry[] | null;
     /**
      * Whether a workspace is open. Without one the list shows a placeholder
      * instead of the virtualized container, which has nothing to virtualize.
@@ -45,6 +54,7 @@ function AveFileList({
     folders,
     onToggle,
     onOpenFile,
+    searchResults,
     hasWorkspace,
     onOpenWorkspace,
 }: AveFileListProps) {
@@ -135,9 +145,26 @@ function AveFileList({
 
     return (
         <AveScrollContainer className="file-list" ref={scrollRef} horizontal={false} fade={true}>
-            {hasWorkspace ? (
+            {/*
+              Every branch is keyed: all three render a bare `<div>` in the same
+              slot, so React would otherwise reuse one DOM node across states.
+              `containerRef` writes the sizer's height as an inline style, and a
+              reused node would carry that height into the empty placeholders.
+            */}
+            {searchResults === null && !hasWorkspace ? (
+                <div key="workspace-empty" className="file-list__empty" onClick={onOpenWorkspace}>
+                    <WorkspaceEmptyIll className={"file-list__empty__icon"} />
+                    <AveText tKey={"explorer.workspace.empty"} canSelect={false} />
+                </div>
+            ) : searchResults !== null && searchResults.length === 0 ? (
+                // A query is running and matched nothing; styled by the search UI.
+                <div key="search-empty" className={"file-search__empty"}>
+                    <SearchEmptyIll className={"file-search__empty__icon"} />
+                    <AveText tKey={"explorer.search.empty"} canSelect={false} />
+                </div>
+            ) : (
                 // `containerRef` owns the inner height; do not also render it.
-                <div className="file-list__inner" ref={virtualizer.containerRef}>
+                <div key="rows" className="file-list__inner" ref={virtualizer.containerRef}>
                     {virtualizer.getVirtualItems().map((virtualRow) => {
                         const row = rows[virtualRow.index];
 
@@ -160,11 +187,6 @@ function AveFileList({
                             </div>
                         );
                     })}
-                </div>
-            ) : (
-                <div className="file-list__empty" onClick={onOpenWorkspace}>
-                    <WorkspaceEmptyIll className={"file-list__empty__icon"} />
-                    <AveText tKey={"explorer.workspace.empty"} canSelect={false} />
                 </div>
             )}
         </AveScrollContainer>

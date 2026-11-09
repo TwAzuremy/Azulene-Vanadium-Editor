@@ -1,37 +1,95 @@
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { InputEvent } from "react";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AvePopover from "@ui/popover/AvePopover.tsx";
 import AveCheckbox, { type AveCheckboxValue } from "@ui/checkbox/AveCheckbox.tsx";
+import { searchApi } from "@/api/search.ts";
+import type { FileEntry } from "@/types/explorer/fs.ts";
+import { log } from "@/log/log.ts";
 import {
     isSearchOption,
     readSearchOptions,
     saveSearchOptions,
+    toSearchFlags,
     type SearchOption,
 } from "./fileSearchOptions.ts";
 
-function AveFileSearch() {
+type AveFileSearchProps = {
+    /** Absolute path of the open workspace; there is nothing to search without one. */
+    workspacePath: string | null;
+    /**
+     * Reports what the list should show in place of the workspace tree: the
+     * current matches, or `null` once the box is empty again.
+     */
+    onResults: (results: FileEntry[] | null) => void;
+};
+
+function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
     const { t } = useTranslation();
 
     // Read lazily, like the workspace history: the popover must not open with
     // every toggle unchecked and correct itself one frame later.
     const [searchOptions, setSearchOptions] = useState<SearchOption[]>(readSearchOptions);
 
+    // Bumped by every input, so a slow search for an older query cannot replace
+    // the results of the query the user has already typed past.
+    const latestSearch = useRef(0);
+
     // Mirror every change, so the toggles on screen are the toggles a reload gets.
     useEffect(() => {
         saveSearchOptions(searchOptions);
     }, [searchOptions]);
 
-    // TODO: Test debounce and the operation during Pinyin input.
-    function onInput(e: InputEvent<HTMLInputElement>) {
-        const el: HTMLInputElement = e.currentTarget;
+    /**
+     * Searches the open workspace and hands the matches to the file list.
+     *
+     * `AveInput` already debounces `onInput` (200 ms) and drops IME
+     * composition, so this runs once the user pauses; Enter and blur flush a
+     * pending query immediately.
+     */
+    async function onInput(e: InputEvent<HTMLInputElement>) {
+        const query = e.currentTarget.value.trim();
+        const searchId = ++latestSearch.current;
 
-        console.log("onInput: ", el.value);
+        // An empty query or no workspace ends the search: the list goes back to
+        // the tree. The id is bumped first so a search in flight is dropped.
+        if (query === "" || workspacePath === null) {
+            onResults(null);
+            return;
+        }
+
+        try {
+            const matches = await searchApi.find({
+                folder: workspacePath,
+                query,
+                ...toSearchFlags(searchOptions),
+            });
+
+            // A result for an older query is dropped instead of replacing what
+            // the latest one reports.
+            if (searchId !== latestSearch.current) return;
+
+            // The backend reports the path and the file name; `ext` and `size`
+            // stay unknown — the list renders neither.
+            onResults(
+                matches.map((match) => ({
+                    path: match.path,
+                    name: match.name,
+                    isFolder: false,
+                    ext: "",
+                    size: 0,
+                })),
+            );
+        } catch (error) {
+            log.error("Failed to search the workspace: ", error);
+
+            if (searchId === latestSearch.current) onResults([]);
+        }
     }
 
     // The group emits plain values; keep only the toggles this build persists.
@@ -58,13 +116,13 @@ function AveFileSearch() {
                 </AvePopover.Content>
                 <AvePopover.Trigger>
                     <AveCheckbox.Group value={searchOptions} onChange={onOptionsChange}>
-                        <AveCheckbox value={"case"}>
+                        <AveCheckbox value={"matchCase"}>
                             <AveText tKey={"search.options.case"} />
                         </AveCheckbox>
-                        <AveCheckbox value={"word"}>
+                        <AveCheckbox value={"matchWholeWord"}>
                             <AveText tKey={"search.options.word"} />
                         </AveCheckbox>
-                        <AveCheckbox value={"regex"}>
+                        <AveCheckbox value={"useRegex"}>
                             <AveText tKey={"search.options.regex"} />
                         </AveCheckbox>
                     </AveCheckbox.Group>

@@ -1,14 +1,20 @@
 import { log } from "@/log/log.ts";
 
 /**
- * The toggles offered by the file search popover. The names double as the
- * persisted ids, so renaming one silently resets that toggle for every user —
- * treat them as storage keys, not as labels.
+ * The toggles offered by the file search popover.
+ *
+ * The ids are the `matchCase` / `matchWholeWord` / `useRegex` fields of a
+ * search request, so an enabled toggle maps onto the request without a table.
+ * They are also the persisted ids: renaming one silently resets that toggle for
+ * every user — treat them as storage keys, not as labels.
  */
-const SEARCH_OPTIONS = ["case", "word", "regex"] as const;
+const SEARCH_OPTIONS = ["matchCase", "matchWholeWord", "useRegex"] as const;
 
 /** One search toggle that the popover can show and persist. */
 export type SearchOption = (typeof SEARCH_OPTIONS)[number];
+
+/** Match flags of a search request, keyed by the same ids as the toggles. */
+export type SearchFlags = Record<SearchOption, boolean>;
 
 /** `localStorage` key holding the enabled search toggles. */
 const FILE_SEARCH_OPTIONS_KEY = "file-search-options";
@@ -21,6 +27,15 @@ const FILE_SEARCH_OPTIONS_KEY = "file-search-options";
  */
 export function isSearchOption(value: unknown): value is SearchOption {
     return SEARCH_OPTIONS.some((option) => option === value);
+}
+
+/** Collects the enabled `options` into the flags a search request carries. */
+export function toSearchFlags(options: SearchOption[]): SearchFlags {
+    return {
+        matchCase: options.includes("matchCase"),
+        matchWholeWord: options.includes("matchWholeWord"),
+        useRegex: options.includes("useRegex"),
+    };
 }
 
 /**

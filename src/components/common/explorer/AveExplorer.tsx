@@ -18,6 +18,8 @@ import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
 const AveExplorer = () => {
     const [workspace, setWorkspace] = useState<Workspace | null>(null);
     const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
+    // Matches of the active file search; `null` means the tree is shown instead.
+    const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
     const { history, remember, clear } = useWorkspaceHistory();
     const openTab = useTabStore((state) => state.openTab);
 
@@ -25,9 +27,14 @@ const AveExplorer = () => {
     // Guards against a second request for a folder that is still loading.
     const loadingFolders = useRef<Set<string>>(new Set());
 
+    // Search results replace the tree while a query is active. They are flat,
+    // so every match sits at depth 0.
     const rows = useMemo(
-        () => flattenTree(workspace?.entries ?? [], folders),
-        [workspace, folders],
+        () =>
+            searchResults === null
+                ? flattenTree(workspace?.entries ?? [], folders)
+                : searchResults.map((node) => ({ node, depth: 0 })),
+        [searchResults, workspace, folders],
     );
 
     /**
@@ -45,6 +52,8 @@ const AveExplorer = () => {
         setWorkspace({ path, name, entries });
         // A new workspace starts collapsed, at the top of the list.
         setFolders(new Map());
+        // Results from the previous workspace would otherwise cover the new one.
+        setSearchResults(null);
         scrollRef.current?.scrollTo({ top: 0 });
 
         // Only a workspace that listed successfully is worth remembering.
@@ -143,7 +152,13 @@ const AveExplorer = () => {
                 }}
                 onClearHistory={clear}
             />
-            <AveFileSearch />
+            <AveFileSearch
+                // Remounting clears the box: a query from the previous workspace
+                // no longer means anything, and `AveInput` has no controlled value.
+                key={workspace?.path ?? ""}
+                workspacePath={workspace?.path ?? null}
+                onResults={setSearchResults}
+            />
             <AveDivider />
             <AveFileList
                 scrollRef={scrollRef}
@@ -153,6 +168,7 @@ const AveExplorer = () => {
                 onOpenFile={(node) => {
                     openTab(node.name);
                 }}
+                searchResults={searchResults}
                 hasWorkspace={workspace !== null}
                 onOpenWorkspace={() => {
                     void getWorkspaceFileList();
