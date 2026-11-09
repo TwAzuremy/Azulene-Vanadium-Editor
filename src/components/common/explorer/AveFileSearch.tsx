@@ -99,11 +99,13 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
 
     return (
         <div className={"ave-explorer__search"}>
+            {/* The workspace is the search root: without one there is nothing to query. */}
             <AveInput
                 size={"small"}
                 icon={<AveIcon name={"search"} size={"small"} />}
                 placeholder={t("placeholder.search")}
                 onInput={onInput}
+                disabled={workspacePath === null}
             />
             <AvePopover placement={"right"} alignment={"start"}>
                 <AvePopover.Content>

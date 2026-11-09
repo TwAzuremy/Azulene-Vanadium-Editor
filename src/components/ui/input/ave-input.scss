@@ -11,8 +11,18 @@
     border-radius: 8px;
 
     &:focus-within {
-        >.ave-icon {
+        > .ave-icon {
             color: var(--theme-color-primary);
+        }
+    }
+
+    /// A disabled box cannot be edited, so it must not look editable.
+    &:has(> .ave-input:disabled) {
+        cursor: not-allowed;
+
+        > .ave-icon,
+        > .ave-input {
+            color: var(--theme-color-text-placeholder);
         }
     }
 }
@@ -39,15 +49,16 @@
     font-size: var(--size-font--md);
 
     &::placeholder {
-        font-family: var(--font-app) var(--font-fallback);
+        font-family: var(--font-app) var(--font-fallback), serif;
         color: var(--theme-color-text-placeholder);
     }
 
-    &~&__clear {
+    & ~ &__clear {
         opacity: 0;
         pointer-events: none;
 
-        transition: opacity var(--duration-micro-interaction) var(--duration-micro-interaction),
+        transition:
+            opacity var(--duration-micro-interaction) var(--duration-micro-interaction),
             transform var(--duration-micro-interaction) var(--cb-status-indicator);
 
         &:hover .ave-icon {
@@ -56,7 +67,7 @@
     }
 
     &:not(:placeholder-shown) {
-        ~.ave-input__clear {
+        ~ .ave-input__clear {
             opacity: 1;
             pointer-events: auto;
         }
