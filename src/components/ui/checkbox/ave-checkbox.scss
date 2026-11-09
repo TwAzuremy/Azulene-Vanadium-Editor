@@ -1,0 +1,91 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-checkbox {
+    @include mx.component-size;
+
+    --ave-checkbox-icon-size: var(--size-svg--sm);
+
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--padding-2);
+    color: var(--theme-color-text-primary);
+    cursor: pointer;
+    user-select: none;
+    transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+
+    // Visually hidden rather than `display: none`: removing the input would
+    // also remove it from the tab order, and the native control is what makes
+    // keyboard activation, label clicks and form submission behave.
+    input[type="checkbox"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        border: 0;
+        clip-path: inset(50%);
+        opacity: 0;
+    }
+
+    .ave-text {
+        transition: color var(--duration-theme-switch) var(--cb-theme-switch);
+    }
+
+    .ave-text,
+    .ave-icon {
+        color: var(--theme-color-text-secondary);
+    }
+
+    &__icon {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: var(--ave-checkbox-icon-size);
+        height: var(--ave-checkbox-icon-size);
+        transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+    }
+
+    // The mixed state's dash, drawn over the closed frame.
+    &__dash {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 52%;
+        height: 2px;
+        border-radius: 1px;
+        background-color: currentColor;
+        transform: translate(-50%, -50%);
+    }
+
+    &__size--large {
+        --ave-checkbox-icon-size: var(--size-svg--md);
+    }
+
+    &:hover {
+        .ave-icon,
+        .ave-text {
+            color: var(--theme-color-primary);
+        }
+    }
+
+    &:has(input[type="checkbox"]:checked) {
+        .ave-icon {
+            color: var(--theme-color-success);
+        }
+
+        .ave-text {
+            color: var(--theme-color-primary);
+        }
+    }
+
+    &:has(input[type="checkbox"]:disabled) {
+        .ave-icon,
+        .ave-text {
+            color: var(--theme-color-text-placeholder);
+        }
+    }
+}
