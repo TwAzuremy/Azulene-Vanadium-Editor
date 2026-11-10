@@ -24,11 +24,17 @@ use crate::error::AppError;
 pub const MAX_RESULTS: usize = 512;
 
 /// Options for a file search.
+///
+/// `match_case` and `match_whole_word` describe a literal query: they decide how
+/// the typed text is matched. A regular expression spells out its own casing and
+/// boundaries, so both are ignored when `use_regex` is set.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SearchOptions {
     /// Match the query's casing exactly; `false` (the default) ignores case.
+    /// Ignored by a regular expression, which opts into casing with `(?i)`.
     pub match_case: bool,
     /// Match the query as a whole word instead of as a fuzzy subsequence.
+    /// Ignored by a regular expression, which delimits with `\b` itself.
     pub match_whole_word: bool,
     /// Treat the query as a regular expression.
     pub use_regex: bool,
@@ -163,30 +169,36 @@ fn chars_equal(a: char, b: char, case_sensitive: bool) -> bool {
 
 /// Compiles the Rust-side matcher used for whole-word and regex searches.
 ///
-/// Non-regex queries are escaped first, so a literal query such as `report(1)`
-/// is matched literally instead of as a group.
+/// A regular expression is compiled exactly as the user wrote it: the case and
+/// whole-word switches describe a literal query, so neither is applied to a
+/// pattern that spells out its own casing (`(?i)`) and boundaries (`\b`).
 ///
+/// A literal query is escaped first, so `report(1)` is matched literally instead
+/// of as a group. The case switch then decides whether the match ignores case —
+/// a whole-word match is still a literal match, so it follows the switch too.
 /// `match_whole_word` requires the match to be delimited by non-word characters
 /// (or the ends of the name). `\b` cannot express that for queries that start or
 /// end with punctuation — `\b` before `.env` needs a word character *before* the
 /// dot — so the pattern consumes the delimiters instead.
 pub(crate) fn compile_matcher(query: &str, options: SearchOptions) -> Result<Regex, SearchError> {
-    let pattern = if options.use_regex {
-        query.to_owned()
-    } else {
-        regex::escape(query)
-    };
+    let invalid =
+        |error: regex::Error| SearchError::Regex(format!("invalid regular expression: {error}"));
 
+    if options.use_regex {
+        return Regex::new(query).map_err(invalid);
+    }
+
+    let body = regex::escape(query);
     let pattern = if options.match_whole_word {
-        format!(r"(?:^|\W)(?:{pattern})(?:\W|$)")
+        format!(r"(?:^|\W)(?:{body})(?:\W|$)")
     } else {
-        pattern
+        body
     };
 
     regex::RegexBuilder::new(&pattern)
         .case_insensitive(!options.match_case)
         .build()
-        .map_err(|error| SearchError::Regex(format!("invalid regular expression: {error}")))
+        .map_err(invalid)
 }
 
 #[cfg(test)]
@@ -211,6 +223,64 @@ mod tests {
         assert!(!fuzzy_match("acb.txt", &needle, false));
         // An empty needle matches nothing, not everything.
         assert!(!fuzzy_match("abc.txt", "", false));
+    }
+
+    #[test]
+    fn whole_word_follows_the_case_toggle() {
+        let insensitive = SearchOptions {
+            match_whole_word: true,
+            ..SearchOptions::default()
+        };
+        assert!(
+            compile_matcher("readme", insensitive)
+                .unwrap()
+                .is_match("README.md")
+        );
+        assert!(
+            compile_matcher("README", insensitive)
+                .unwrap()
+                .is_match("readme.md")
+        );
+
+        let sensitive = SearchOptions {
+            match_whole_word: true,
+            match_case: true,
+            ..SearchOptions::default()
+        };
+        assert!(
+            !compile_matcher("readme", sensitive)
+                .unwrap()
+                .is_match("README.md")
+        );
+        assert!(
+            compile_matcher("README", sensitive)
+                .unwrap()
+                .is_match("README.md")
+        );
+    }
+
+    #[test]
+    fn regex_queries_ignore_the_case_and_whole_word_toggles() {
+        let options = SearchOptions {
+            use_regex: true,
+            match_case: false,
+            match_whole_word: true,
+        };
+
+        // The toggles do not make a pattern case-insensitive...
+        assert!(!compile_matcher("foo", options).unwrap().is_match("FOO.txt"));
+        // ...and do not delimit it as a whole word either.
+        assert!(
+            compile_matcher("foo", options)
+                .unwrap()
+                .is_match("foobar.txt")
+        );
+        // The pattern decides for itself; inline flags still apply.
+        assert!(
+            compile_matcher("(?i)foo", options)
+                .unwrap()
+                .is_match("FOO.txt")
+        );
     }
 
     #[test]

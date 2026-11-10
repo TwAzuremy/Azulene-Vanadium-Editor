@@ -279,6 +279,36 @@ mod tests {
     }
 
     #[test]
+    fn whole_word_ignores_case_unless_case_is_on() {
+        let dir = temp_dir("whole-word-case");
+        write_file(&dir.join("README.md"), "");
+
+        let insensitive = SearchOptions {
+            match_whole_word: true,
+            ..SearchOptions::default()
+        };
+        assert_eq!(
+            names(&search(&dir, "readme", insensitive).expect("search")),
+            ["README.md"]
+        );
+
+        let sensitive = SearchOptions {
+            match_whole_word: true,
+            match_case: true,
+            ..SearchOptions::default()
+        };
+        assert!(
+            search(&dir, "readme", sensitive)
+                .expect("search")
+                .is_empty()
+        );
+        assert_eq!(
+            names(&search(&dir, "README", sensitive).expect("search")),
+            ["README.md"]
+        );
+    }
+
+    #[test]
     fn regex_uses_rust_syntax() {
         let dir = temp_dir("regex");
         write_file(&dir.join("report-2024.md"), "");
@@ -297,6 +327,20 @@ mod tests {
             search(&dir, "(", options),
             Err(SearchError::Regex(_))
         ));
+
+        // The other two switches do not shape a pattern: it is matched as
+        // written, so `report` still matches the middle of a name and the
+        // missing uppercase letter is not forgiven.
+        let toggles = SearchOptions {
+            use_regex: true,
+            match_whole_word: true,
+            match_case: false,
+        };
+        assert_eq!(
+            names(&search(&dir, "report", toggles).expect("search")),
+            ["report-2024.md", "report-2025.md"]
+        );
+        assert!(search(&dir, "REPORT", toggles).expect("search").is_empty());
     }
 
     #[test]

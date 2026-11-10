@@ -44,9 +44,11 @@ pub struct SearchRequest {
     #[serde(default)]
     pub backend: SearchBackend,
     /// Match the query's casing exactly; `false` (the default) ignores case.
+    /// Ignored by a regular expression, which opts into casing with `(?i)`.
     #[serde(default)]
     pub match_case: bool,
     /// Match the query as a whole word instead of as a fuzzy subsequence.
+    /// Ignored by a regular expression, which delimits with `\b` itself.
     #[serde(default)]
     pub match_whole_word: bool,
     /// Treat the query as a regular expression (matched against file names).
@@ -69,7 +71,13 @@ pub struct SearchMatch {
 /// Searches `request.folder` recursively for files matching the query.
 ///
 /// Matching defaults to fuzzy mode: every character of the query must appear in
-/// the file name, in order, ignoring case.
+/// the file name, in order, ignoring case. `match_whole_word` requires the query
+/// as one delimited word instead; either way `match_case` decides whether casing
+/// matters.
+///
+/// `use_regex` replaces all of that: the query is compiled as written and the
+/// two switches are ignored, because a pattern already states its own casing
+/// (`(?i)`) and boundaries (`\b`).
 ///
 /// `request.backend` selects the search service: Everything (default) or the
 /// native fallback, which needs no running client.

@@ -21,8 +21,13 @@ export const searchApi = {
      *
      * Matching defaults to fuzzy mode: every character of the query must appear
      * in the file name, in order, ignoring case. Set `matchWholeWord` to require
-     * the query as a whole word, or `useRegex` to treat it as a regular
-     * expression matched against file names. Folders are never returned.
+     * the query as a whole word instead; either way `matchCase` decides whether
+     * casing matters.
+     *
+     * `useRegex` replaces all of that: the query is a regular expression matched
+     * against file names, used exactly as written — `matchCase` and
+     * `matchWholeWord` do not apply to it, so the pattern controls its own
+     * casing (`(?i)`) and word boundaries (`\b`). Folders are never returned.
      *
      * An explicit `request.backend` is honored as-is. With none set, the search
      * asks Everything first and, when the client is missing, closed or its SDK
