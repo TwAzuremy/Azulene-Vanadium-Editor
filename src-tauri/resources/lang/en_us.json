@@ -20,5 +20,12 @@
     "search.options.case": "Match Case",
     "search.options.word": "Whole Word",
     "search.options.regex": "Regex",
-    "content.outline": "Outline"
+    "content.outline": "Outline",
+    "context-menu.file.cut": "Cut",
+    "context-menu.file.copy": "Copy",
+    "context-menu.file.copy-path": "Copy path",
+    "context-menu.file.paste": "Paste",
+    "context-menu.file.new": "New",
+    "context-menu.file.new.file": "File",
+    "context-menu.file.new.folder": "Folder"
 }

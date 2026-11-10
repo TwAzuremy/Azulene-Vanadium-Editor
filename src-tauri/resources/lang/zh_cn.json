@@ -20,5 +20,12 @@
     "search.options.case": "大小写匹配",
     "search.options.word": "全字匹配",
     "search.options.regex": "正则表达式",
-    "content.outline": "大纲"
+    "content.outline": "大纲",
+    "context-menu.file.cut": "剪切",
+    "context-menu.file.copy": "复制",
+    "context-menu.file.copy-path": "复制路径",
+    "context-menu.file.paste": "粘贴",
+    "context-menu.file.new": "新建",
+    "context-menu.file.new.file": "文件",
+    "context-menu.file.new.folder": "文件夹"
 }

@@ -16,6 +16,8 @@ import {
 } from "@features/explorer/virtualizer.ts";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import { useTabStore } from "@/stores/tab.ts";
+import { useContextMenuProvider } from "@/stores/contextMenu.ts";
+import FileMenu from "@layout/context-menu/FileMenu.tsx";
 
 type AveFileListProps = {
     scrollRef: RefObject<HTMLDivElement | null>;
@@ -52,16 +54,17 @@ type AveFileListProps = {
  * DOM while the visible range is unchanged, so scrolling does not commit a
  * React render per frame.
  */
-function AveFileList({
-    scrollRef,
-    rows,
-    folders,
-    onToggle,
-    onOpenFile,
-    searchResults,
-    hasWorkspace,
-    onOpenWorkspace,
-}: AveFileListProps) {
+function AveFileList(
+    {
+        scrollRef,
+        rows,
+        folders,
+        onToggle,
+        onOpenFile,
+        searchResults,
+        hasWorkspace,
+        onOpenWorkspace,
+    }: AveFileListProps) {
     const getScrollElement = useCallback(() => scrollRef.current, [scrollRef]);
     const getItemKey = useCallback(
         (index: number) => rows[index]?.node.path ?? `row-${index}`,
@@ -72,6 +75,14 @@ function AveFileList({
     // active tab is what decides which row is highlighted, under the same
     // identity `openTab` uses to look for an already open tab.
     const activeTabId = useTabStore((state) => state.activeTabId);
+
+    // Rows opt into the custom menu through `data-context-menu="enable"` on
+    // `file-list__inner`; this provider only decides *which* menu those
+    // right-clicks show. Placeholders and the scroll container stay opted out.
+    useContextMenuProvider(
+        (context) => context.target.closest(".file-list__row") !== null,
+        () => <FileMenu />,
+    );
 
     // Bumped only to force a synchronous commit when the rendered range has
     // fallen too far behind the scroll offset.
@@ -168,7 +179,8 @@ function AveFileList({
                 </div>
             ) : (
                 // `containerRef` owns the inner height; do not also render it.
-                <div key="rows" className="file-list__inner" ref={virtualizer.containerRef}>
+                <div key="rows" className="file-list__inner"
+                     ref={virtualizer.containerRef} data-context-menu="enable">
                     {virtualizer.getVirtualItems().map((virtualRow) => {
                         const row = rows[virtualRow.index];
 

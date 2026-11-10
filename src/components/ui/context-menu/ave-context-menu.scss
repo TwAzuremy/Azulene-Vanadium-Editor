@@ -1,0 +1,42 @@
+.ave-context-menu {
+    position: absolute;
+
+    min-width: 256px;
+
+    border-radius: 0 16px 16px;
+    background: var(--theme-bg-component);
+    box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
+
+    // The renderer only flips `data-show`; without this the empty shell would
+    // still catch clicks while closed. Panel styling is still to be written.
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+
+    transition:
+        opacity var(--duration-micro-interaction) var(--cb-status-indicator),
+        visibility 0s linear var(--duration-micro-interaction);
+
+    z-index: var(--context-meun-z-index);
+
+    > * {
+        display: flex;
+        flex-direction: column;
+
+        padding: var(--padding-2);
+    }
+
+    &[data-show="true"] {
+        // The base rule delays `visibility` by one duration so a closing menu
+        // keeps fading instead of vanishing at once — `visibility` is discrete,
+        // so without the delay the panel would be hidden before `opacity`
+        // finishes. Every transition reads its delay from the *destination*
+        // style, so opening must reset it: otherwise the menu stays `hidden`
+        // for that duration and only pops in once the fade would have ended.
+        transition-delay: 0s;
+
+        visibility: visible;
+        opacity: 1;
+        pointer-events: auto;
+    }
+}

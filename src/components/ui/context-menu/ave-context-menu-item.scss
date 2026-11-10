@@ -1,0 +1,111 @@
+.ave-context-menu__item {
+    display: flex;
+    align-items: center;
+    gap: var(--padding-2);
+
+    height: var(--size-component--sm);
+
+    border-radius: 8px;
+    padding: 0 var(--padding-2);
+
+    transition: background var(--duration-theme-switch) var(--cb-theme-switch);
+    cursor: pointer;
+
+    > .ave-text {
+        flex: 1;
+
+        color: var(--theme-color-text-secondary);
+        font-size: var(--size-font--md);
+
+        transition: color var(--duration-theme-switch) var(--cb-theme-switch);
+        user-select: none;
+    }
+
+    > .ave-icon,
+    > .ave-context-menu__item-icon .ave-icon {
+        color: var(--theme-color-text-secondary);
+
+        transition: color var(--duration-theme-switch) var(--cb-theme-switch);
+    }
+
+    // The open dropdown is a descendant of the row, so `:hover` also covers the
+    // panel: the row stays highlighted while the pointer is inside its submenu.
+    // `>` keeps the highlight out of the rows nested inside that panel.
+    &:hover:not([data-disabled="true"]),
+    &[data-hover="true"] {
+        background: rgb(var(--theme-color-primary-rgb) / var(--theme-opacity-general));
+
+        > .ave-text,
+        > .ave-icon,
+        > .ave-context-menu__item-icon .ave-icon {
+            color: var(--theme-color-primary);
+        }
+    }
+
+    &[data-disabled="true"] {
+        cursor: default;
+
+        > .ave-text,
+        > .ave-icon,
+        > .ave-context-menu__item-icon .ave-icon {
+            color: var(--theme-color-text-placeholder);
+        }
+    }
+}
+
+// Fixed-size slot instead of indenting icon-less labels: text stays on the same
+// column whether or not a row has an icon.
+.ave-context-menu__item-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+
+    min-width: var(--size-svg--sm);
+}
+
+.ave-context-submenu {
+    position: relative;
+
+    &__container {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+
+        top: 0;
+        left: 100%;
+
+        min-width: 192px;
+        padding: var(--padding-2);
+
+        border-radius: 0 16px 16px;
+        background: var(--theme-bg-component);
+        box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
+
+        opacity: 0;
+        // `visibility` keeps the hidden panel out of the hit test and the tab
+        // order, which `opacity` alone does not. It is discrete, so the closing
+        // fade is given the full duration before the panel is taken out of play;
+        // the open state overrides the delay below.
+        visibility: hidden;
+        pointer-events: none;
+
+        transition:
+            opacity var(--duration-micro-interaction) var(--cb-status-indicator),
+            visibility 0s linear var(--duration-micro-interaction);
+    }
+
+    // `>` matters: the panel is a child of the row, and a descendant selector
+    // would also match the nested submenu containers inside it.
+    &[data-hover="true"] {
+        > .ave-context-submenu__container {
+            z-index: 1;
+
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+
+            transition-delay: 0s;
+        }
+    }
+}
