@@ -196,7 +196,7 @@ function AveFileList(
                                     node={row.node}
                                     depth={row.depth}
                                     isExpanded={folders.get(row.node.path)?.expanded ?? false}
-                                    active={!row.node.isFolder && row.node.name === activeTabId}
+                                    active={!row.node.isFolder && row.node.path === activeTabId}
                                     onToggle={onToggle}
                                     onOpen={onOpenFile}
                                 />

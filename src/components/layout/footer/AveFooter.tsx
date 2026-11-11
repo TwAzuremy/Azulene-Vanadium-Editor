@@ -5,6 +5,7 @@ import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import { useCallback, useEffect, useState } from "react";
+import AveBreadcrumb from "@ui/breadcrumb/AveBreadcrumb.tsx";
 
 /**
  * Reads the collapse flag already present on `<html>`, if any, so mounting this
@@ -70,6 +71,7 @@ function AveFooter() {
                 />
             </AveTooltip>
             <AveDivider direction={"vertical"} />
+            <AveBreadcrumb />
         </footer>
     );
 }

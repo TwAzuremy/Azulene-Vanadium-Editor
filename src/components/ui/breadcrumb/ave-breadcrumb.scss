@@ -1,0 +1,142 @@
+@use "@styles/abstracts/mixins" as mx;
+
+.ave-breadcrumb {
+    display: flex;
+    align-items: center;
+    flex: 1;
+
+    min-width: 0;
+
+    > .ave-icon {
+        flex: none;
+
+        margin: 0 var(--space-2);
+    }
+
+    // Every folder segment is wrapped in its own popover root, which is a flex
+    // item of the path; it must not shrink away from the label it wraps.
+    &__path .ave-popover {
+        --popover-radius: 16px 16px 16px 0;
+
+        flex: none;
+    }
+
+    &__path {
+        flex: 1;
+        min-width: 0;
+
+        > .ave-scroll-container__viewport > .ave-scroll-container__content {
+            min-width: 0;
+
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+
+            white-space: nowrap;
+        }
+
+        .ave-icon {
+            flex: none;
+
+            color: var(--color-brand);
+        }
+    }
+
+    &__item {
+        flex: none;
+
+        font-size: var(--font-size-sm);
+        line-height: var(--line-height-base);
+
+        user-select: none;
+        white-space: nowrap;
+
+        // A folder segment is a button so it can be reached with the keyboard;
+        // the file segment stays inert, so only the button is reset and styled.
+        &:is(button) {
+            padding: 0;
+            border: 0;
+            border-radius: 4px;
+            background: none;
+
+            color: inherit;
+            font-family: inherit;
+
+            cursor: pointer;
+
+            transition: color var(--duration-fast) var(--ease-out);
+
+            &:hover {
+                color: var(--color-brand);
+            }
+
+            &:focus-visible {
+                outline: 2px solid var(--color-brand);
+                outline-offset: 2px;
+            }
+        }
+    }
+
+    &__list {
+        .ave-scroll-container__viewport {
+            max-height: 50vh;
+        }
+
+        .ave-scroll-container__content {
+            padding: 0 var(--space-2);
+        }
+    }
+
+    &__fixed--container {
+        min-height: 0;
+
+        padding: var(--space-2) 0;
+    }
+
+    &__entry {
+        display: flex;
+        align-items: center;
+
+        height: var(--size-component-sm);
+        padding: 0 var(--space-2);
+        border-radius: 8px;
+
+        font-size: var(--font-size-sm);
+        line-height: var(--line-height-base);
+
+        cursor: pointer;
+        user-select: none;
+
+        transition:
+            background var(--duration-fast) var(--ease-out),
+            color var(--duration-fast) var(--ease-out);
+
+        .ave-icon {
+            flex: none;
+
+            color: var(--color-tree-file-active);
+        }
+
+        &-name {
+            @include mx.ellipsis;
+
+            flex: 1;
+            margin-left: var(--space-2);
+        }
+
+        &:hover {
+            &[data-kind="folder"] {
+                color: var(--color-tree-folder-active);
+            }
+
+            &[data-kind="file"] {
+                color: var(--color-tree-file-active);
+            }
+        }
+
+        &[data-active="true"] {
+            background: var(--color-tree-file-hover-bg);
+            color: var(--color-tree-file-active);
+        }
+    }
+}

@@ -6,17 +6,19 @@ import { basename } from "@tauri-apps/api/path";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { fsApi } from "@/api/fs";
 import type { FileEntry } from "@/types/explorer/fs.ts";
-import type { FolderState, Workspace } from "@/types/explorer/workspace.ts";
+import type { FolderState } from "@/types/explorer/workspace.ts";
 import { log } from "@/log/log.ts";
 import AveExplorerHeader from "./AveExplorerHeader.tsx";
 import AveFileList from "./AveFileList.tsx";
 import { flattenTree } from "@features/explorer/flattenTree.ts";
 import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useTabStore } from "@/stores/tab.ts";
+import { useWorkspaceStore } from "@/stores/workspace.ts";
 import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
 
 const AveExplorer = () => {
-    const [workspace, setWorkspace] = useState<Workspace | null>(null);
+    const workspace = useWorkspaceStore((state) => state.workspace);
+    const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
     const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
     // Matches of the active file search; `null` means the tree is shown instead.
     const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
@@ -166,7 +168,7 @@ const AveExplorer = () => {
                 folders={folders}
                 onToggle={toggleFolder}
                 onOpenFile={(node) => {
-                    openTab(node.name);
+                    openTab(node.path, node.name);
                 }}
                 searchResults={searchResults}
                 hasWorkspace={workspace !== null}

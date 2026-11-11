@@ -3,17 +3,20 @@ import { create } from "zustand/react";
 /**
  * One open editor tab.
  *
- * Tabs are identified by file name only for now: the explorer passes the name
- * it renders, so opening a file whose name is already open reuses that tab
- * instead of stacking a duplicate. Paths are not tracked yet, which also means
- * two files that share a name cannot be opened at the same time.
+ * Tabs are identified by the file's absolute path: opening the same file twice
+ * reuses its tab, and two files that happen to share a name (a `package.json`
+ * in two folders) get separate tabs. The path is also what the footer
+ * breadcrumb resolves against the workspace root.
  */
 export type Tab = {
-    /** Stable identifier; currently the file name. */
+    /** Absolute path of the file; also the tab's stable identifier. */
     id: string;
 
     /** File name shown in the tab. */
     name: string;
+
+    /** Absolute path of the file, as reported by the explorer. */
+    path: string;
 };
 
 /**
@@ -27,12 +30,12 @@ type TabStore = {
     activeTabId: string | null;
 
     /**
-     * Opens `name` as a tab and makes it active.
+     * Opens the file at `path` as a tab and makes it active.
      *
      * Existing tabs are reused rather than duplicated, and opening a file is
      * what should show it, so the active tab always follows this call.
      */
-    openTab: (name: string) => void;
+    openTab: (path: string, name: string) => void;
 
     /** Makes an already open tab the active one. */
     activateTab: (id: string) => void;
@@ -58,8 +61,8 @@ export const useTabStore = create<TabStore>((set, get) => ({
     tabs: [],
     activeTabId: null,
 
-    openTab: (name) => {
-        const existing = get().tabs.find((tab) => tab.name === name);
+    openTab: (path, name) => {
+        const existing = get().tabs.find((tab) => tab.path === path);
 
         if (existing) {
             set({ activeTabId: existing.id });
@@ -67,8 +70,8 @@ export const useTabStore = create<TabStore>((set, get) => ({
         }
 
         set((state) => ({
-            tabs: [...state.tabs, { id: name, name }],
-            activeTabId: name,
+            tabs: [...state.tabs, { id: path, name, path }],
+            activeTabId: path,
         }));
     },
 

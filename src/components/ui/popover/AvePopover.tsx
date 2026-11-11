@@ -5,6 +5,7 @@ import React, {
     useCallback,
     useContext,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -25,19 +26,59 @@ export type AvePopoverAlignment = "start" | "center" | "end";
  */
 export type AvePopoverProps = {
     /**
-     * Emitted as `data-placement`. Positioning itself lives in CSS — this component
-     * never measures the anchor or the panel.
+     * Emitted as `data-placement`: the side of the wrapped element the panel is
+     * anchored to. With the default absolute strategy the placement is carried out
+     * in CSS alone; the fixed strategy measures the anchor instead.
      *
      * @default "top"
      */
     placement?: AvePopoverPlacement;
 
     /**
-     * Emitted as `data-alignment`.
+     * Emitted as `data-alignment`: where the panel sits along that side.
      *
      * @default "center"
      */
     alignment?: AvePopoverAlignment;
+
+    /**
+     * How the panel is positioned. `"absolute"` anchors it to the popover's own box
+     * in CSS, so a scrolling or clipping ancestor cuts it off. `"fixed"` pins it to
+     * the viewport against the anchor's measured box instead, which lets it leave an
+     * `overflow: hidden` container — the panel stays a DOM child of the root, so the
+     * outside-press check keeps working. Its coordinates are refreshed on resize and
+     * on any ancestor scroll while open, because the anchor may move under them.
+     *
+     * A transformed ancestor becomes the containing block of a fixed element and
+     * would clip it again, so keep the popover outside such an ancestor.
+     *
+     * @default "absolute"
+     */
+    strategy?: "absolute" | "fixed";
+
+    /**
+     * Controlled open state. When provided, the popover never applies a change on
+     * its own: clicks on the wrapped element and presses outside are reported
+     * through {@link AvePopoverProps.onOpenChange}, and the caller decides. That is
+     * what lets a caller fill the panel *before* revealing it, so the open
+     * transition plays against the final content instead of an empty box.
+     */
+    open?: boolean;
+
+    /**
+     * Open state of the built-in toggle, used only while {@link AvePopoverProps.open}
+     * is `undefined`.
+     *
+     * @default false
+     */
+    defaultOpen?: boolean;
+
+    /**
+     * Called whenever the popover asks to change its open state — on every click on
+     * the wrapped element, and when a press outside closes it. With a controlled
+     * `open` the caller is the only one that applies the change.
+     */
+    onOpenChange?: (open: boolean) => void;
 } & React.HTMLAttributes<HTMLDivElement>;
 
 /** Props of {@link AvePopoverContent}; it renders no element of its own. */
@@ -50,8 +91,19 @@ export type AvePopoverContentProps = {
 export type AvePopoverTriggerProps = React.HTMLAttributes<HTMLDivElement>;
 
 type AvePopoverContextValue = {
-    /** Flips the owning {@link AvePopover}'s open state, so a second click closes it. */
+    /**
+     * Asks the owning {@link AvePopover} to flip its open state, so a second click
+     * closes it. A controlled owner reports the request through `onOpenChange`
+     * instead of applying it, and can leave the popover closed.
+     */
     toggle: () => void;
+
+    /**
+     * Inline viewport coordinates for a fixed panel, or `undefined` while the panel
+     * is positioned by the stylesheet. Owned by the root because only it holds the
+     * anchor and knows when layout moves it.
+     */
+    panelStyle?: React.CSSProperties;
 };
 
 const AvePopoverContext = createContext<AvePopoverContextValue | null>(null);
@@ -189,21 +241,98 @@ function AvePopoverContent({ children }: AvePopoverContentProps) {
     return <>{mapChildren(children, toggle)}</>;
 }
 
+/** Fallback gap between the anchor and the panel when `--popover-distance` is unreadable. */
+const POPOVER_DISTANCE_FALLBACK = 8;
+
+/** Reads `--popover-distance` off the popover root so a theme can retune the gap. */
+function readPopoverDistance(element: HTMLElement): number {
+    const distance = Number.parseFloat(
+        getComputedStyle(element).getPropertyValue("--popover-distance"),
+    );
+
+    return Number.isFinite(distance) ? distance : POPOVER_DISTANCE_FALLBACK;
+}
+
+/**
+ * Viewport coordinates for a fixed panel, derived from the anchor's measured box.
+ *
+ * Centering uses `transform` percentages rather than measured panel dimensions:
+ * a percentage translate resolves against the element's own size, so the panel
+ * lands at its final spot on the first paint — before the open transition has
+ * given it a size to measure.
+ */
+function getFixedPanelStyle(
+    anchor: DOMRect,
+    placement: AvePopoverPlacement,
+    alignment: AvePopoverAlignment,
+    distance: number,
+): React.CSSProperties {
+    // Every side is pinned explicitly: the stylesheet's absolute placement rules
+    // set some of them, and a leftover edge would fight the coordinates below.
+    const style: React.CSSProperties = {
+        position: "fixed",
+        top: "auto",
+        right: "auto",
+        bottom: "auto",
+        left: "auto",
+    };
+
+    if (placement === "top" || placement === "bottom") {
+        if (placement === "top") style.bottom = window.innerHeight - anchor.top + distance;
+        else style.top = anchor.bottom + distance;
+
+        if (alignment === "start") style.left = anchor.left;
+        else if (alignment === "center") {
+            style.left = anchor.left + anchor.width / 2;
+            style.transform = "translateX(-50%)";
+        } else {
+            style.left = anchor.right;
+            style.transform = "translateX(-100%)";
+        }
+
+        return style;
+    }
+
+    if (placement === "left") style.right = window.innerWidth - anchor.left + distance;
+    else style.left = anchor.right + distance;
+
+    if (alignment === "start") style.top = anchor.top;
+    else if (alignment === "center") {
+        style.top = anchor.top + anchor.height / 2;
+        style.transform = "translateY(-50%)";
+    } else {
+        style.top = anchor.bottom;
+        style.transform = "translateY(-100%)";
+    }
+
+    return style;
+}
+
 /**
  * The panel of a {@link AvePopover}, rendered inside a `div.ave-popover__trigger`.
  *
  * The outer wrapper is the positioned box the stylesheet moves around, so a
- * caller-supplied `className` lands there. The panel content sits one level deeper,
- * inside `div.ave-popover__trigger--animation`, which the stylesheet animates
- * independently of the positioning; visibility itself is driven entirely by the
- * root's `data-open`.
+ * caller-supplied `className` lands there. Under the fixed strategy the root also
+ * hands down the viewport coordinates for that box. The panel content sits one
+ * level deeper, inside `div.ave-popover__trigger--animation`, which the stylesheet
+ * animates independently of the positioning; visibility itself is driven entirely
+ * by the root's `data-open`.
  */
 const AvePopoverTrigger = forwardRef<HTMLDivElement, AvePopoverTriggerProps>(
-    ({ className, children, ...props }, ref) => (
-        <div {...props} ref={ref} className={combinedClassName("ave-popover__trigger", className)}>
-            <div className="ave-popover__trigger--animation">{children}</div>
-        </div>
-    ),
+    ({ className, style, children, ...props }, ref) => {
+        const { panelStyle } = useAvePopoverContext("AvePopover.Trigger");
+
+        return (
+            <div
+                {...props}
+                ref={ref}
+                className={combinedClassName("ave-popover__trigger", className)}
+                style={panelStyle === undefined ? style : { ...style, ...panelStyle }}
+            >
+                <div className="ave-popover__trigger--animation">{children}</div>
+            </div>
+        );
+    },
 );
 
 /**
@@ -211,9 +340,16 @@ const AvePopoverTrigger = forwardRef<HTMLDivElement, AvePopoverTriggerProps>(
  * `data-open` — `"false"` initially, flipped by every click on the wrapped element
  * — plus the `data-placement` / `data-alignment` consumed by the stylesheet.
  *
+ * The popover is uncontrolled by default. Passing `open` hands the state to the
+ * caller: clicks and outside presses then only *ask* for a change via
+ * `onOpenChange`, which lets a caller load the panel's content first and reveal it
+ * afterwards.
+ *
  * While open, a pointer press anywhere outside the root dismisses it. The root
  * contains both the wrapped element and the panel, so interacting with either one
- * leaves it open; geometry and boundary correction are out of scope here.
+ * leaves it open. Boundary correction — flipping or shifting the panel so it stays
+ * inside the viewport — is out of scope; the fixed strategy only pins the panel to
+ * the viewport instead of the root.
  *
  * The parts are split the other way round from the DOM order: {@link AvePopoverContent}
  * wraps the element the user clicks, {@link AvePopoverTrigger} holds the panel. Both
@@ -221,10 +357,26 @@ const AvePopoverTrigger = forwardRef<HTMLDivElement, AvePopoverTriggerProps>(
  */
 const AvePopover = Object.assign(
     forwardRef<HTMLDivElement, AvePopoverProps>(function AvePopover(
-        { placement = "top", alignment = "center", className, children, ...props },
+        {
+            placement = "top",
+            alignment = "center",
+            strategy = "absolute",
+            open,
+            defaultOpen = false,
+            onOpenChange,
+            className,
+            children,
+            ...props
+        },
         ref,
     ) {
-        const [isOpen, setIsOpen] = useState(false);
+        const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+
+        const isControlled = open !== undefined;
+        const isOpen = isControlled ? open : uncontrolledOpen;
+
+        /** Viewport coordinates of a fixed panel; `undefined` uses the stylesheet. */
+        const [panelStyle, setPanelStyle] = useState<React.CSSProperties>();
 
         // The root node is needed for the outside-press check, while `ref` is the
         // caller's. A memoised callback ref forwards to it without making React
@@ -241,14 +393,25 @@ const AvePopover = Object.assign(
             [ref],
         );
 
-        // Stable identity: a fresh `toggle` per render would re-render every consumer
-        // (Content clones its child) on unrelated parent updates. The functional
-        // update keeps the flip correct even if two clicks land before a re-render.
+        // One request path for both the wrapped click and the outside press, so a
+        // controlled owner receives the same `onOpenChange` for either and stays
+        // the only writer of its own state.
+        const requestOpenChange = useCallback(
+            (next: boolean) => {
+                if (!isControlled) setUncontrolledOpen(next);
+                onOpenChange?.(next);
+            },
+            [isControlled, onOpenChange],
+        );
+
+        // Re-created only when the open state or the measured panel position
+        // changes: consumers re-render exactly on the change they care about.
         const contextValue = useMemo(
             () => ({
-                toggle: () => setIsOpen((previous) => !previous),
+                toggle: () => requestOpenChange(!isOpen),
+                panelStyle,
             }),
-            [],
+            [isOpen, panelStyle, requestOpenChange],
         );
 
         // Mounted only while open: a closed popover has nothing to dismiss, and
@@ -267,13 +430,49 @@ const AvePopover = Object.assign(
                 if (root === null) return;
                 if (event.target instanceof Node && root.contains(event.target)) return;
 
-                setIsOpen(false);
+                requestOpenChange(false);
             };
 
             document.addEventListener("pointerdown", handlePointerDown, true);
 
             return () => document.removeEventListener("pointerdown", handlePointerDown, true);
-        }, [isOpen]);
+        }, [isOpen, requestOpenChange]);
+
+        // A fixed panel is laid out against the viewport, not against the popover
+        // root, so a scrolling or clipping ancestor cannot cut it off. Its position
+        // comes from the anchor's measured box and has to follow that box whenever
+        // the page or an ancestor scrolls; the layout effect keeps the coordinates
+        // in the same commit as the open state, so the first paint is already right.
+        useLayoutEffect(() => {
+            if (!isOpen || strategy !== "fixed") {
+                setPanelStyle(undefined);
+                return;
+            }
+
+            const anchor = rootRef.current;
+            if (anchor === null) return;
+
+            const update = () => {
+                setPanelStyle(
+                    getFixedPanelStyle(
+                        anchor.getBoundingClientRect(),
+                        placement,
+                        alignment,
+                        readPopoverDistance(anchor),
+                    ),
+                );
+            };
+
+            update();
+
+            window.addEventListener("resize", update);
+            document.addEventListener("scroll", update, true);
+
+            return () => {
+                window.removeEventListener("resize", update);
+                document.removeEventListener("scroll", update, true);
+            };
+        }, [alignment, isOpen, placement, strategy]);
 
         return (
             <AvePopoverContext.Provider value={contextValue}>
