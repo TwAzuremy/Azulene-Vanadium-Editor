@@ -9,35 +9,15 @@ import React, {
     useState,
 } from "react";
 import AveIcon from "@ui/icon/AveIcon.tsx";
-import AvePopover from "@ui/popover/AvePopover.tsx";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
-import FileIcon from "@icons/file.svg?react";
-import FolderIcon from "@icons/folder-close.svg?react";
 import { combinedClassName } from "@features/element/idProcessing.ts";
 import { fsApi } from "@/api/fs.ts";
 import { log } from "@/log/log.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import type { FileEntry } from "@/types/explorer/fs.ts";
-
-/** One segment of the rendered path. */
-export type AveBreadcrumbItem = {
-    /** Folder or file name shown to the user. */
-    name: string;
-
-    /**
-     * Absolute path of that folder or file, used to list it when clicked.
-     * Separators are unified to `/` so every segment can be compared and
-     * joined the same way, whatever platform the path came from.
-     */
-    path: string;
-};
-
-/** What the breadcrumb needs from the active tab. */
-type BreadcrumbFile = {
-    name: string;
-    path: string;
-};
+import AveBreadcrumbItem from "./AveBreadcrumbItem.tsx";
+import { buildBreadcrumbItems, pathName, type BreadcrumbSegment } from "./breadcrumbPath.ts";
 
 /**
  * `AveBreadcrumb` renders the path of the active file, from the workspace root
@@ -48,95 +28,15 @@ type BreadcrumbFile = {
  * content. Picking a folder from the panel keeps it open on that folder; picking
  * a file opens it in a tab and returns the breadcrumb to the active file.
  *
+ * This component owns the state: which folder is being browsed, which panel is
+ * open, and which listing the panel shows. `AveBreadcrumbItem` renders one
+ * segment from those values, and `breadcrumbPath.ts` decides what the path
+ * itself looks like.
+ *
  * Native `<div>` attributes are forwarded to the root element; `className` is
  * **merged** with `ave-breadcrumb`.
  */
 export type AveBreadcrumbProps = React.HTMLAttributes<HTMLDivElement>;
-
-/**
- * Unifies separators so Windows (`C:\a\b`) and POSIX (`/a/b`) paths can share
- * the same comparison and splitting code, and drops a trailing separator so a
- * root and a file inside it cannot disagree about their prefix.
- */
-function normalizePath(path: string): string {
-    const unified = path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
-    return unified.length > 1 ? unified.replace(/\/$/, "") : unified;
-}
-
-/** Splits a normalized path into its segments (`C:/a/b` → `["C:", "a", "b"]`). */
-function pathSegments(path: string): string[] {
-    return path.split("/").filter(Boolean);
-}
-
-/** Label of a folder while the user browses it: its last path segment. */
-function pathName(path: string): string {
-    const segments = pathSegments(normalizePath(path));
-    return segments[segments.length - 1] ?? path;
-}
-
-/**
- * Builds the visible path from the workspace root to the active file.
- *
- * - no workspace and no file → no path, so the component renders nothing;
- * - workspace, no file → just the workspace folder;
- * - file inside the workspace → the workspace name, then one segment per
- *   folder, ending with the file;
- * - file outside the workspace (or no workspace at all) → its parent folder,
- *   then the file, so the path never starts with a folder that is not on
- *   screen.
- *
- * Containment is checked case-insensitively and on a segment boundary:
- * `C:\work` must not claim `C:\workspace\a.ts` as its own.
- */
-function buildBreadcrumbItems(
-    workspace: { name: string; path: string } | null,
-    file: BreadcrumbFile | null,
-): AveBreadcrumbItem[] {
-    if (workspace !== null && file !== null) {
-        const root = normalizePath(workspace.path);
-        const filePath = normalizePath(file.path);
-        const prefix = root.endsWith("/") ? root : `${root}/`;
-        const inside =
-            filePath.toLowerCase() === root.toLowerCase() ||
-            filePath.toLowerCase().startsWith(prefix.toLowerCase());
-
-        if (inside) {
-            const items: AveBreadcrumbItem[] = [{ name: workspace.name, path: root }];
-            let current = root;
-
-            for (const segment of pathSegments(filePath.slice(prefix.length))) {
-                current = current.endsWith("/") ? `${current}${segment}` : `${current}/${segment}`;
-                items.push({ name: segment, path: current });
-            }
-
-            return items;
-        }
-    }
-
-    if (workspace !== null && file === null) {
-        return [{ name: workspace.name, path: normalizePath(workspace.path) }];
-    }
-
-    if (file !== null) {
-        const filePath = normalizePath(file.path);
-        const segments = pathSegments(filePath);
-        const name = segments[segments.length - 1] ?? file.name;
-        const items: AveBreadcrumbItem[] = [];
-
-        // A file at a drive or filesystem root has no parent folder to name.
-        if (segments.length > 1) {
-            items.push({
-                name: segments[segments.length - 2],
-                path: filePath.slice(0, filePath.length - name.length - 1),
-            });
-        }
-
-        items.push({ name, path: filePath });
-        return items;
-    }
-
-    return [];
-}
 
 function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
     const workspace = useWorkspaceStore((state) => state.workspace);
@@ -222,13 +122,13 @@ function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
     );
 
     const handleSegmentClick = useCallback(
-        (item: AveBreadcrumbItem) => {
-            if (menuOpen && menuPath === item.path) {
+        (segment: BreadcrumbSegment) => {
+            if (menuOpen && menuPath === segment.path) {
                 setMenuOpen(false);
                 return;
             }
 
-            openFolder(item.path);
+            openFolder(segment.path);
         },
         [menuOpen, menuPath, openFolder],
     );
@@ -276,96 +176,23 @@ function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
             >
                 {items.map((item, index) => {
                     const isLast = index === items.length - 1;
-                    const isOpen = menuOpen && menuPath === item.path;
-
-                    // Only the last segment can be a file, and only while the user
-                    // has not drilled into a folder: a file has no children, so it
-                    // gets no popover.
-                    const isFile = isFileItem && isLast;
 
                     return (
                         <Fragment key={item.path}>
                             {index > 0 ? (
                                 <AveIcon aria-hidden={true} name={"right"} size={"small"} />
                             ) : null}
-                            {isFile ? (
-                                <span className={"ave-breadcrumb__item"} aria-current={"page"}>
-                                    {item.name}
-                                </span>
-                            ) : (
-                                <AvePopover
-                                    strategy={"fixed"}
-                                    placement={"top"}
-                                    alignment={"start"}
-                                    open={isOpen}
-                                    onOpenChange={(next) =>
-                                        handlePopoverOpenChange(item.path, next)
-                                    }
-                                >
-                                    <AvePopover.Content>
-                                        <button
-                                            type={"button"}
-                                            className={"ave-breadcrumb__item"}
-                                            aria-current={isLast ? "page" : undefined}
-                                            aria-expanded={isOpen}
-                                            onClick={() => handleSegmentClick(item)}
-                                        >
-                                            {item.name}
-                                        </button>
-                                    </AvePopover.Content>
-                                    <AvePopover.Trigger>
-                                        <div className={"ave-breadcrumb__fixed--container"}>
-                                            <AveScrollContainer
-                                                className={"ave-breadcrumb__list"}
-                                                horizontal={false}
-                                                style={
-                                                    {
-                                                        "--ave-breadcrumb-list-rows":
-                                                            menuPath === item.path ? entries.length : 0,
-                                                    } as React.CSSProperties
-                                                }
-                                            >
-                                                {(menuPath === item.path ? entries : []).map(
-                                                    (entry) => (
-                                                        <div
-                                                            key={entry.path}
-                                                            className={"ave-breadcrumb__entry"}
-                                                            data-kind={
-                                                                entry.isFolder ? "folder" : "file"
-                                                            }
-                                                            data-active={String(
-                                                                !entry.isFolder &&
-                                                                entry.path === activeTab?.path,
-                                                            )}
-                                                            title={entry.path}
-                                                            onClick={() => handleEntryClick(entry)}
-                                                        >
-                                                            {entry.isFolder ? (
-                                                                <FolderIcon
-                                                                    className={
-                                                                        "ave-icon ave-icon__size--small"
-                                                                    }
-                                                                />
-                                                            ) : (
-                                                                <FileIcon
-                                                                    className={
-                                                                        "ave-icon ave-icon__size--small"
-                                                                    }
-                                                                />
-                                                            )}
-                                                            <span
-                                                                className={"ave-breadcrumb__entry-name"}
-                                                            >
-                                                            {entry.name}
-                                                        </span>
-                                                        </div>
-                                                    ),
-                                                )}
-                                            </AveScrollContainer>
-                                        </div>
-                                    </AvePopover.Trigger>
-                                </AvePopover>
-                            )}
+                            <AveBreadcrumbItem
+                                segment={item}
+                                isLast={isLast}
+                                isFile={isFileItem && isLast}
+                                open={menuOpen && menuPath === item.path}
+                                entries={menuPath === item.path ? entries : []}
+                                activePath={activeTab?.path ?? null}
+                                onOpenChange={(next) => handlePopoverOpenChange(item.path, next)}
+                                onSelect={() => handleSegmentClick(item)}
+                                onEntrySelect={handleEntryClick}
+                            />
                         </Fragment>
                     );
                 })}
