@@ -81,6 +81,7 @@
     --palette-neutral-250: 224 224 224; // #E0E0E0
     --palette-neutral-350: 196 196 198; // #C4C4C6
     --palette-neutral-500: 152 152 157; // #98989D
+    --palette-neutral-550: 145 146 149; // #919295 — placeholder text on dark surfaces
     --palette-neutral-600: 109 109 111; // #6D6D6F
     --palette-neutral-650: 99 99 102; // #636366
     --palette-neutral-800: 64 64 64; // #404040
@@ -91,30 +92,42 @@
     --palette-neutral-990: 18 18 18; // #121212
     --palette-neutral-1000: 11 11 11; // #0B0B0B
 
-    // Brand
-    --palette-brand-500: 64 145 255; // #4091FF
+    // Brand — 400/600/700 are the accessible foreground steps (see §2).
+    --palette-brand-400: 92 160 255; // #5CA0FF — AA text on dark tints
+    --palette-brand-500: 64 145 255; // #4091FF — identity color, tints
+    --palette-brand-600: 22 108 215; // #166CD7 — AA text on light surfaces
+    --palette-brand-700: 6 100 206; // #0664CE — AA text on brand-subtle
 
-    // Feedback
-    --palette-blue-600: 0 122 255; // #007AFF
-    --palette-orange-500: 255 149 0; // #FF9500
-    --palette-red-400: 245 108 108; // #F56C6C
-    --palette-green-500: 52 199 89; // #34C759
+    // Feedback — the 500-level hue is the identity color; the outer steps
+    // are its accessible foreground variants.
+    --palette-blue-400: 67 145 255; // #4391FF — AA text on dark surfaces
+    --palette-blue-600: 0 122 255; // #007AFF — info identity
+    --palette-blue-700: 0 107 224; // #006BE0 — AA text on light surfaces
+    --palette-orange-500: 255 149 0; // #FF9500 — warning identity
+    --palette-orange-700: 164 94 0; // #A45E00 — AA text on light surfaces
+    --palette-red-400: 245 108 108; // #F56C6C — error identity
+    --palette-red-550: 221 86 88; // #DD5658 — 3:1 icon on light tints
+    --palette-green-500: 52 199 89; // #34C759 — success identity
+    --palette-green-600: 0 161 61; // #00A13D — 3:1 icon on light surfaces
 
-    // Explorer accents
-    --palette-blue-500: 33 150 243; // #2196F3
-    --palette-yellow-300: 255 213 73; // #FFD549
+    // Explorer accents — tree rows
+    --palette-azure-400: 57 164 255; // #39A4FF — AA text on dark tints
+    --palette-azure-500: 33 150 243; // #2196F3 — identity color
+    --palette-azure-600: 0 106 180; // #006AB4 — AA text on light tints
+    --palette-yellow-300: 255 213 73; // #FFD549 — folder hover wash
 
     /* ======================================================================
      * 2. Semantic colors — light theme
      *
-     * Components consume only these. A dark-theme block overrides the roles
-     * whose value changes; roles absent from it (brand, feedback, tree,
-     * scrollbar) are shared by both themes.
+     * Components consume only these. The dark-theme block overrides every
+     * role whose value changes; the shared `-subtle` tints and the scrollbar
+     * are the only roles that stay identical in both themes.
      *
-     * WCAG note — values are intentionally unchanged: `--color-text-tertiary`,
-     * `--color-brand` and the feedback colors fall below 4.5:1 on the light
-     * surfaces. Treat them as icon / border / large-text colors, not as body
-     * text.
+     * WCAG note — foreground tokens are chosen for their role, against the
+     * lightest surface they can sit on: text and icons-on-tint ≥ 4.5:1,
+     * icons and controls ≥ 3:1. Disabled text is exempt (1.4.3 applies to
+     * active controls). Bright identity hues stay in the palette for fills,
+     * tints and decoration; the roles below carry the accessible steps.
      * ==================================================================== */
 
     /* Alpha shared by every `-subtle` tint (hover, selection, notice). */
@@ -126,10 +139,13 @@
     --color-surface-subtle: rgb(var(--palette-neutral-100)); // inputs, buttons, rows
     --color-overlay: rgb(var(--palette-neutral-1000) / 0.5); // modal scrim
 
-    // Text
+    // Text — every role is AA on the light surfaces. Placeholder text needs
+    // the same 4.5:1, so it shares the secondary tone; keep hierarchy on
+    // placeholder rows via weight or size, not via a paler gray.
     --color-text-primary: rgb(var(--palette-neutral-900));
     --color-text-secondary: rgb(var(--palette-neutral-600));
-    --color-text-tertiary: rgb(var(--palette-neutral-350)); // placeholder, disabled
+    --color-text-placeholder: rgb(var(--palette-neutral-600));
+    --color-text-disabled: rgb(var(--palette-neutral-350)); // exempt (1.4.3)
 
     // Borders
     --color-border: rgb(var(--palette-neutral-200));
@@ -138,24 +154,25 @@
     // Elevation
     --color-shadow: rgb(60 64 67 / 0.15); // neutral-tinted, not pure black
 
-    // Brand
-    --color-brand: rgb(var(--palette-brand-500));
+    // Brand — `-strong` is brand text on `-subtle` rows (hover, selection).
+    --color-brand: rgb(var(--palette-brand-600));
+    --color-brand-strong: rgb(var(--palette-brand-700));
     --color-brand-subtle: rgb(var(--palette-brand-500) / var(--opacity-subtle));
 
-    // Feedback
-    --color-info: rgb(var(--palette-blue-600));
+    // Feedback — text roles are AA; error/success are icon-first (3:1).
+    --color-info: rgb(var(--palette-blue-700));
     --color-info-subtle: rgb(var(--palette-blue-600) / var(--opacity-subtle));
-    --color-warning: rgb(var(--palette-orange-500));
+    --color-warning: rgb(var(--palette-orange-700));
     --color-warning-subtle: rgb(var(--palette-orange-500) / var(--opacity-subtle));
-    --color-error: rgb(var(--palette-red-400));
+    --color-error: rgb(var(--palette-red-550));
     --color-error-subtle: rgb(var(--palette-red-400) / var(--opacity-subtle));
-    --color-success: rgb(var(--palette-green-500));
+    --color-success: rgb(var(--palette-green-600));
     --color-success-subtle: rgb(var(--palette-green-500) / var(--opacity-subtle));
 
     // Explorer tree — folder and file accents
     --color-tree-folder-hover-bg: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
-    --color-tree-file-hover-bg: rgb(var(--palette-blue-500) / var(--opacity-subtle));
-    --color-tree-file-active: rgb(var(--palette-blue-500));
+    --color-tree-file-hover-bg: rgb(var(--palette-azure-500) / var(--opacity-subtle));
+    --color-tree-file-active: rgb(var(--palette-azure-600));
 
     // Scrollbar
     --color-scrollbar-thumb: rgb(var(--palette-brand-500) / 0.25);
@@ -250,7 +267,8 @@ html[data-theme="dark"] {
     // Text
     --color-text-primary: rgb(var(--palette-neutral-100));
     --color-text-secondary: rgb(var(--palette-neutral-500));
-    --color-text-tertiary: rgb(var(--palette-neutral-650));
+    --color-text-placeholder: rgb(var(--palette-neutral-550));
+    --color-text-disabled: rgb(var(--palette-neutral-650)); // exempt (1.4.3)
 
     // Borders
     --color-border: rgb(var(--palette-neutral-850));
@@ -258,6 +276,16 @@ html[data-theme="dark"] {
 
     // Elevation
     --color-shadow: rgb(20 20 20 / 0.5);
+
+    // Brand, feedback and tree accents: the accessible step flips to the
+    // lighter end of the ramp so the same role stays readable on dark.
+    --color-brand: rgb(var(--palette-brand-500));
+    --color-brand-strong: rgb(var(--palette-brand-400));
+    --color-info: rgb(var(--palette-blue-400));
+    --color-warning: rgb(var(--palette-orange-500));
+    --color-error: rgb(var(--palette-red-400));
+    --color-success: rgb(var(--palette-green-500));
+    --color-tree-file-active: rgb(var(--palette-azure-400));
 }
 
 *,

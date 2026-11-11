@@ -22,7 +22,7 @@
 
         > .ave-icon,
         > .ave-input {
-            color: var(--color-text-tertiary);
+            color: var(--color-text-disabled);
         }
     }
 }
@@ -50,7 +50,7 @@
 
     &::placeholder {
         font-family: var(--font-family-sans), var(--font-family-fallback), serif;
-        color: var(--color-text-tertiary);
+        color: var(--color-text-placeholder);
     }
 
     & ~ &__clear {

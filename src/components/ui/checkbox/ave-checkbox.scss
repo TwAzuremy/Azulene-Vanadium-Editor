@@ -85,7 +85,7 @@
     &:has(input[type="checkbox"]:disabled) {
         .ave-icon,
         .ave-text {
-            color: var(--color-text-tertiary);
+            color: var(--color-text-disabled);
         }
     }
 }

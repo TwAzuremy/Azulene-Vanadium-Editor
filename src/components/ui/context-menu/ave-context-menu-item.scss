@@ -38,7 +38,7 @@
         > .ave-text,
         > .ave-icon,
         > .ave-context-menu__item-icon .ave-icon {
-            color: var(--color-brand);
+            color: var(--color-brand-strong);
         }
     }
 
@@ -48,7 +48,7 @@
         > .ave-text,
         > .ave-icon,
         > .ave-context-menu__item-icon .ave-icon {
-            color: var(--color-text-tertiary);
+            color: var(--color-text-disabled);
         }
     }
 }
