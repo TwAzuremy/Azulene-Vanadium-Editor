@@ -33,6 +33,20 @@ export type AveScrollContainerProps = {
     horizontal?: boolean;
 
     /**
+     * Whether the custom scrollbars are shown.
+     *
+     * The bars only mirror the native scroll position: scrolling itself stays
+     * native either way (wheel, trackpad, keyboard, focus). Turning them off
+     * drops the tracks and skips the measurement pipeline that feeds them —
+     * both observers, the `load` listener and the scroll measurement — which is
+     * the expensive part of this component. The edge fade still measures when
+     * it is on, because its sides come from the same metrics.
+     *
+     * @default true
+     */
+    scrollbar?: boolean;
+
+    /**
      * Fades the edges that still have content hidden beyond them, so the
      * content dissolves where it is cut off. A side whose content is fully
      * visible (the top of the list, the right end of a row) stays sharp.
@@ -194,6 +208,7 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
         {
             vertical = true,
             horizontal = true,
+            scrollbar = true,
             fade = false,
             className,
             children,
@@ -216,6 +231,15 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
             vertical: EMPTY_BAR,
             horizontal: EMPTY_BAR,
         });
+
+        /**
+         * Whether anything on screen consumes the measurements.
+         *
+         * The bars need them, and the fade needs the edge flags; with neither
+         * there is no reason to keep observers or scroll listeners around, and
+         * doing so would only burn layout reads on every mutation.
+         */
+        const needsMeasurement = scrollbar || fade;
 
         /** Re-reads the viewport and refreshes both bars. */
         const measure = useCallback(() => {
@@ -261,9 +285,9 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
         const handleScroll = useCallback(
             (event: React.UIEvent<HTMLDivElement>) => {
                 onScroll?.(event);
-                measure();
+                if (needsMeasurement) measure();
             },
-            [measure, onScroll],
+            [measure, needsMeasurement, onScroll],
         );
 
         // Three signals, because a scroll container can grow in ways its own box does not
@@ -275,6 +299,8 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
         // - `load` in the capture phase: async media changes the scroll extent
         //   without resizing the wrapper.
         useEffect(() => {
+            if (!needsMeasurement) return;
+
             const viewport = viewportRef.current;
             const content = contentRef.current;
             if (viewport === null || content === null) return;
@@ -306,7 +332,7 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
                     frameRef.current = null;
                 }
             };
-        }, [measure, scheduleMeasure]);
+        }, [measure, needsMeasurement, scheduleMeasure]);
 
         // A drag that outlives the component would otherwise leave selection off.
         useEffect(() => {
@@ -314,6 +340,17 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
                 document.body.style.userSelect = "";
             };
         }, []);
+
+        /**
+         * Whether wheel gestures need replaying on the viewport.
+         *
+         * Two cases need it: a bar is a sibling of the viewport, so a wheel over
+         * a track has to be forwarded, and horizontal gestures (Shift + wheel,
+         * or a horizontal-only container) are not portable across platforms. With
+         * no bars and no horizontal axis there is nothing to replay, so the
+         * listener is not attached at all.
+         */
+        const routesWheel = scrollbar || horizontal;
 
         /**
          * Routes wheel gestures to the axis the user means.
@@ -329,6 +366,8 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
          * applying the gesture natively.
          */
         useEffect(() => {
+            if (!routesWheel) return;
+
             const root = rootRef.current;
             if (root === null) return;
 
@@ -371,7 +410,7 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
             root.addEventListener("wheel", handleWheel, { passive: false });
 
             return () => root.removeEventListener("wheel", handleWheel);
-        }, [horizontal, vertical]);
+        }, [horizontal, routesWheel, vertical]);
 
         /** Keeps the internal viewport ref and the caller's ref in sync. */
         const setViewportRef = useCallback(
@@ -527,7 +566,7 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
                         {children}
                     </div>
                 </div>
-                {vertical && bars.vertical.scrollable ? (
+                {scrollbar && vertical && bars.vertical.scrollable ? (
                     <div
                         className={
                             "ave-scroll-container__track ave-scroll-container__track--vertical"
@@ -548,7 +587,7 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
                         />
                     </div>
                 ) : null}
-                {horizontal && bars.horizontal.scrollable ? (
+                {scrollbar && horizontal && bars.horizontal.scrollable ? (
                     <div
                         className={
                             "ave-scroll-container__track ave-scroll-container__track--horizontal"
