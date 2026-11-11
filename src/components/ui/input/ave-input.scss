@@ -20,6 +20,10 @@
     &:has(> .ave-input:disabled) {
         cursor: not-allowed;
 
+        input {
+            cursor: not-allowed;
+        }
+
         > .ave-icon,
         > .ave-input {
             color: var(--color-text-disabled);
