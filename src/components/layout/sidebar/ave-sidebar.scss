@@ -3,24 +3,24 @@
 .ave-sidebar {
     grid-area: 1 / 1 / 4 / 2;
 
-    --sidebar-padding: var(--padding-3);
+    --sidebar-padding: var(--space-3);
 
-    width: var(--layout-sidebar);
+    width: var(--layout-sidebar-width);
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--theme-bg-component);
+    background: var(--color-surface);
     border-radius: 0 24px 24px 0;
-    box-shadow: 4px 0 8px 0 var(--theme-color-shadow);
+    box-shadow: 4px 0 8px 0 var(--color-shadow);
 
     z-index: 1;
 
-    transition: width var(--duration-long-interaction) var(--cb-ease-spring-soft);
+    transition: width var(--duration-slow) var(--ease-spring-soft);
 
     >* {
-        width: var(--layout-sidebar);
+        width: var(--layout-sidebar-width);
         transform: translateX(0);
-        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator) var(--duration-micro-interaction);
+        transition: transform var(--duration-fast) var(--ease-out) var(--duration-fast);
     }
 
     .ave-title {
@@ -28,7 +28,7 @@
 
         display: flex;
         align-items: center;
-        gap: var(--padding-2);
+        gap: var(--space-2);
 
         &__logo {
             user-select: none;
@@ -37,7 +37,7 @@
         }
 
         &__text .ave-text {
-            color: var(--theme-color-primary);
+            color: var(--color-brand);
             font-size: 1.5rem;
             line-height: 1.5em;
         }
@@ -56,21 +56,21 @@
 
         .version-icon,
         .ave-version {
-            color: var(--theme-color-text-placeholder);
+            color: var(--color-text-tertiary);
         }
 
         .version-icon {
-            margin-left: var(--padding-2);
+            margin-left: var(--space-2);
         }
 
         .ave-version {
-            margin-left: var(--padding-1);
-            font-size: var(--size-font--md);
+            margin-left: var(--space-1);
+            font-size: var(--font-size-md);
             line-height: 1rem;
         }
 
         .ave-icon-toggle-button {
-            margin-right: var(--padding-2);
+            margin-right: var(--space-2);
         }
     }
 }
@@ -79,8 +79,8 @@ html[data-collapse-sidebar="true"] .ave-sidebar {
     width: 0;
 
     >* {
-        transform: translateX(calc(-1 * var(--layout-sidebar)));
+        transform: translateX(calc(-1 * var(--layout-sidebar-width)));
 
-        transition: transform var(--duration-micro-interaction) var(--cb-status-indicator);
+        transition: transform var(--duration-fast) var(--ease-out);
     }
 }

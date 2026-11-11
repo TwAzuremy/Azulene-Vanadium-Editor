@@ -104,8 +104,8 @@ const SEAL_ATTRIBUTE = "data-ave-checkbox-seal";
  * stretches out behind it; the medium step is the longer of the two, which is
  * what the slower draw-on needs.
  */
-const SEAL_DURATION_VAR = "--duration-micro-interaction";
-const CHECK_DURATION_VAR = "--duration-medium-interaction";
+const SEAL_DURATION_VAR = "--duration-fast";
+const CHECK_DURATION_VAR = "--duration-base";
 
 /** Token values at the time of writing, used only when a token is missing. */
 const SEAL_DURATION_FALLBACK = 0.2;

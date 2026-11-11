@@ -3,16 +3,16 @@
 .ave-checkbox {
     @include mx.component-size;
 
-    --ave-checkbox-icon-size: var(--size-svg--sm);
+    --ave-checkbox-icon-size: var(--size-icon-sm);
 
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: var(--padding-2);
-    color: var(--theme-color-text-primary);
+    gap: var(--space-2);
+    color: var(--color-text-primary);
     cursor: pointer;
     user-select: none;
-    transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+    transition: color var(--duration-fast) var(--ease-standard);
 
     // Visually hidden rather than `display: none`: removing the input would
     // also remove it from the tab order, and the native control is what makes
@@ -30,12 +30,12 @@
     }
 
     .ave-text {
-        transition: color var(--duration-theme-switch) var(--cb-theme-switch);
+        transition: color var(--duration-theme-switch) var(--ease-standard);
     }
 
     .ave-text,
     .ave-icon {
-        color: var(--theme-color-text-secondary);
+        color: var(--color-text-secondary);
     }
 
     &__icon {
@@ -46,7 +46,7 @@
         justify-content: center;
         width: var(--ave-checkbox-icon-size);
         height: var(--ave-checkbox-icon-size);
-        transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+        transition: color var(--duration-fast) var(--ease-standard);
     }
 
     // The mixed state's dash, drawn over the closed frame.
@@ -62,30 +62,30 @@
     }
 
     &__size--large {
-        --ave-checkbox-icon-size: var(--size-svg--md);
+        --ave-checkbox-icon-size: var(--size-icon-md);
     }
 
     &:hover {
         .ave-icon,
         .ave-text {
-            color: var(--theme-color-primary);
+            color: var(--color-brand);
         }
     }
 
     &:has(input[type="checkbox"]:checked) {
         .ave-icon {
-            color: var(--theme-color-success);
+            color: var(--color-success);
         }
 
         .ave-text {
-            color: var(--theme-color-primary);
+            color: var(--color-brand);
         }
     }
 
     &:has(input[type="checkbox"]:disabled) {
         .ave-icon,
         .ave-text {
-            color: var(--theme-color-text-placeholder);
+            color: var(--color-text-tertiary);
         }
     }
 }

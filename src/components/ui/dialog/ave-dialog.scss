@@ -1,16 +1,16 @@
 .ave-dialog {
     position: fixed;
     inset: 0;
-    z-index: var(--dialog-z-index);
+    z-index: var(--z-index-dialog);
 
-    background: var(--theme-bg-modal);
+    background: var(--color-overlay);
     backdrop-filter: blur(8px);
     opacity: 0;
     visibility: hidden;
 
     transition:
-        opacity var(--duration-medium-interaction) var(--cb-status-indicator),
-        visibility var(--duration-medium-interaction) var(--cb-status-indicator);
+        opacity var(--duration-base) var(--ease-out),
+        visibility var(--duration-base) var(--ease-out);
 
     &[data-show="true"] {
         opacity: 1;

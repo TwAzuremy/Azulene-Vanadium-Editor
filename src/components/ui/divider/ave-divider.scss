@@ -14,11 +14,11 @@
     }
 
     &.ave-divider__contrast--default::after {
-        background: var(--theme-color-divider);
+        background: var(--color-border);
     }
 
     &.ave-divider__contrast--strong::after {
-        background: var(--theme-color-divider-strong);
+        background: var(--color-border-strong);
     }
 
     &.ave-divider__direction--horizontal {

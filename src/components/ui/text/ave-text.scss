@@ -1,8 +1,8 @@
 .ave-text {
-    line-height: var(--size-line-height);
-    color: var(--theme-color-text-primary);
+    line-height: var(--line-height-base);
+    color: var(--color-text-primary);
 
-    font-family: var(--font-app), var(--font-fallback), sans-serif;
+    font-family: var(--font-family-sans), var(--font-family-fallback), sans-serif;
 
     &[data-select="false"] {
         user-select: none;

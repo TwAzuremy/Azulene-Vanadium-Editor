@@ -62,7 +62,7 @@
 ///
 /// Each modifier sets a fixed `height`, a `min-width` floor (so icon-only
 /// variants stay tappable — a long label can still widen it) and the matching
-/// `font-size`. Values come from the `--size-component--*` / `--size-font--*`
+/// `font-size`. Values come from the `--size-component-*` / `--font-size-*`
 /// custom properties, which must be defined on `:root` or an ancestor — there
 /// are no fallbacks, so a missing token leaves the declaration invalid.
 ///
@@ -74,21 +74,21 @@
 @mixin component-size {
     &__size {
         &--small {
-            height: var(--size-component--sm);
-            min-width: var(--size-component--sm);
-            font-size: var(--size-font--sm);
+            height: var(--size-component-sm);
+            min-width: var(--size-component-sm);
+            font-size: var(--font-size-sm);
         }
 
         &--medium {
-            height: var(--size-component--md);
-            min-width: var(--size-component--md);
-            font-size: var(--size-font--md);
+            height: var(--size-component-md);
+            min-width: var(--size-component-md);
+            font-size: var(--font-size-md);
         }
 
         &--large {
-            height: var(--size-component--lg);
-            min-width: var(--size-component--lg);
-            font-size: var(--size-font--lg);
+            height: var(--size-component-lg);
+            min-width: var(--size-component-lg);
+            font-size: var(--font-size-lg);
         }
     }
 }

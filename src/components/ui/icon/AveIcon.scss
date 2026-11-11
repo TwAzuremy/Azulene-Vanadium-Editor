@@ -1,31 +1,31 @@
 @use "@styles/abstracts/_mixins" as mx;
 
 .ave-icon {
-    color: var(--theme-color-text-secondary);
-    transition: color var(--duration-micro-interaction) var(--cb-theme-switch);
+    color: var(--color-text-secondary);
+    transition: color var(--duration-fast) var(--ease-standard);
 
     &__size {
         &--small {
-            @include mx.square-size(var(--size-svg--sm));
+            @include mx.square-size(var(--size-icon-sm));
 
             &[data-lock-size="true"] {
-                @include mx.lock-size(var(--size-svg--sm));
+                @include mx.lock-size(var(--size-icon-sm));
             }
         }
 
         &--medium {
-            @include mx.square-size(var(--size-svg--md));
+            @include mx.square-size(var(--size-icon-md));
 
             &[data-lock-size="true"] {
-                @include mx.lock-size(var(--size-svg--md));
+                @include mx.lock-size(var(--size-icon-md));
             }
         }
 
         &--large {
-            @include mx.square-size(var(--size-svg--lg));
+            @include mx.square-size(var(--size-icon-lg));
 
             &[data-lock-size="true"] {
-                @include mx.lock-size(var(--size-svg--lg));
+                @include mx.lock-size(var(--size-icon-lg));
             }
         }
     }

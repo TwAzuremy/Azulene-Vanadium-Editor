@@ -56,7 +56,7 @@ const AveTreeNode = memo(function AveTreeNode({
                 className={`explorer-${node.isFolder ? "folder" : "file"}`}
                 data-active={String(active)}
                 style={{
-                    paddingLeft: `calc(var(--padding-2) + ${depth} * var(--padding-3))`,
+                    paddingLeft: `calc(var(--space-2) + ${depth} * var(--space-3))`,
                 }}
                 onClick={node.isFolder ? () => onToggle(node) : () => onOpen(node)}
             >

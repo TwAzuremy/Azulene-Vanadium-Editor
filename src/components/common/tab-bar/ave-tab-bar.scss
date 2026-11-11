@@ -2,13 +2,13 @@
     display: flex;
     align-items: center;
 
-    padding: 0 var(--padding-3);
+    padding: 0 var(--space-3);
 
     .ave-tab__list {
         flex: 1;
 
         .ave-scroll-container__viewport {
-            padding: var(--padding-2) 0;
+            padding: var(--space-2) 0;
         }
 
         .ave-scroll-container__content {
@@ -17,7 +17,7 @@
             &::before,
             &::after {
                 content: "";
-                flex: 0 0 var(--padding-2);
+                flex: 0 0 var(--space-2);
             }
         }
 
@@ -26,17 +26,17 @@
 
             display: flex;
             align-items: center;
-            gap: var(--padding-2);
+            gap: var(--space-2);
 
             width: fit-content;
-            height: var(--size-component--md);
-            padding: var(--padding-2);
-            padding-left: var(--padding-4);
-            margin-left: var(--padding-2);
+            height: var(--size-component-md);
+            padding: var(--space-2);
+            padding-left: var(--space-4);
+            margin-left: var(--space-2);
 
             border-radius: 12px;
-            font-size: var(--size-font--md);
-            color: var(--theme-color-text-secondary);
+            font-size: var(--font-size-md);
+            color: var(--color-text-secondary);
             user-select: none;
 
             &:first-child {
@@ -45,23 +45,23 @@
 
             .file-name {
                 white-space: nowrap;
-                transition: color var(--duration-theme-switch) var(--cb-theme-switch);
+                transition: color var(--duration-theme-switch) var(--ease-standard);
             }
 
             &:hover {
-                color: var(--theme-color-primary);
+                color: var(--color-brand);
             }
 
             &[data-active="true"] {
-                background: var(--theme-bg-component);
-                color: var(--theme-color-primary);
+                background: var(--color-surface);
+                color: var(--color-brand);
                 font-weight: bold;
-                box-shadow: 0 2px 4px 0 var(--theme-color-shadow);
+                box-shadow: 0 2px 4px 0 var(--color-shadow);
             }
 
             .ave-button {
                 &:hover .ave-icon {
-                    color: var(--theme-color-error);
+                    color: var(--color-error);
                 }
             }
         }

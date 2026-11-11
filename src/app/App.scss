@@ -3,11 +3,11 @@
     height: 100vh;
 
     display: grid;
-    grid-template-columns: var(--layout-sidebar) 1fr;
-    grid-template-rows: var(--layout-top-bar) auto var(--layout-footer);
+    grid-template-columns: var(--layout-sidebar-width) 1fr;
+    grid-template-rows: var(--layout-topbar-height) auto var(--layout-footer-height);
     grid-gap: 0;
 
-    transition: grid-template-columns var(--duration-long-interaction) var(--cb-ease-spring-soft);
+    transition: grid-template-columns var(--duration-slow) var(--ease-spring-soft);
 }
 
 html[data-collapse-sidebar="true"] .app {

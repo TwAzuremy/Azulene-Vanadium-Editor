@@ -122,7 +122,7 @@ export const useDialogStore = create<DialogState>((set, get) => ({
     close: (result) => {
         // Read before `set`: afterward the style is dirty and getComputedStyle
         // would force a reflow on the very frame the exit transition starts.
-        const exitMs = stringToMilliseconds(getCssVar("--duration-medium-interaction")) ?? 300;
+        const exitMs = stringToMilliseconds(getCssVar("--duration-base")) ?? 300;
 
         const { id, _resolve } = get();
         set({ show: false });

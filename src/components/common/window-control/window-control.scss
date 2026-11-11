@@ -2,7 +2,7 @@
     display: flex;
     align-items: center;
 
-    padding: var(--padding-2);
+    padding: var(--space-2);
 
     .ave-button .icon--stack {
         position: relative;
@@ -19,6 +19,6 @@
     }
 
     .button--close:hover .ave-icon {
-        color: var(--theme-color-error);
+        color: var(--color-error);
     }
 }

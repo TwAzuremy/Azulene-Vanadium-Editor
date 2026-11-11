@@ -4,7 +4,7 @@
 @use "sass:map";
 
 .ave-popover {
-    --popover-distance: var(--padding-2);
+    --popover-distance: var(--space-2);
     --popover-radius: 12px;
 
     position: relative;
@@ -20,15 +20,15 @@
         width: max-content;
         overflow: hidden;
 
-        background: var(--theme-bg-component);
-        box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
+        background: var(--color-surface);
+        box-shadow: 0 4px 8px 0 var(--color-shadow);
         border-radius: 0;
 
         pointer-events: none;
 
-        transition: grid-template-rows var(--duration-micro-interaction) var(--cb-status-indicator),
-        grid-template-columns var(--duration-micro-interaction) var(--cb-status-indicator),
-        border-radius var(--duration-micro-interaction) var(--cb-status-indicator);
+        transition: grid-template-rows var(--duration-fast) var(--ease-out),
+        grid-template-columns var(--duration-fast) var(--ease-out),
+        border-radius var(--duration-fast) var(--ease-out);
 
         &--animation {
             min-height: 0;
@@ -44,7 +44,7 @@
         border-radius: var(--popover-radius);
         pointer-events: auto;
 
-        z-index: var(--popover-z-index);
+        z-index: var(--z-index-popover);
     }
 
     $placement: (top, bottom, left, right);

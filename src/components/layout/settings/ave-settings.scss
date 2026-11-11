@@ -5,10 +5,10 @@
     inset: var(--page-inset);
 
     border-radius: 12px;
-    background: var(--theme-bg-app);
-    box-shadow: 0 4px 8px 0 var(--theme-color-shadow);
+    background: var(--color-canvas);
+    box-shadow: 0 4px 8px 0 var(--color-shadow);
 
-    animation: in var(--duration-long-interaction) var(--cb-ease-spring-soft) forwards;
+    animation: in var(--duration-slow) var(--ease-spring-soft) forwards;
 
     @keyframes in {
         0% {
@@ -21,7 +21,7 @@
     }
 
     &__header {
-        height: calc(var(--size-component--md) + (var(--padding-2) + var(--padding-3)) * 2);
+        height: calc(var(--size-component-md) + (var(--space-2) + var(--space-3)) * 2);
 
         display: flex;
         align-items: center;
@@ -32,22 +32,22 @@
             display: flex;
             align-items: center;
 
-            font-size: var(--size-font--lg);
+            font-size: var(--font-size-lg);
 
             .ave-icon,
             .ave-text {
-                color: var(--theme-color-text-primary);
+                color: var(--color-text-primary);
             }
 
             .ave-text {
-                margin-left: var(--padding-3);
+                margin-left: var(--space-3);
             }
         }
     }
 
     &__close {
         &:hover .ave-icon {
-            color: var(--theme-color-error);
+            color: var(--color-error);
         }
     }
 }

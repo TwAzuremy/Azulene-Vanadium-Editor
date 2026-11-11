@@ -1,3 +1,17 @@
+/* ==========================================================================
+ * Azulene Vanadium — global stylesheet and design tokens
+ *
+ * Token layers
+ *   1. `--palette-*`  Raw color channels. Never referenced by components.
+ *   2. `--color-*`    Semantic roles. The public color API.
+ *   3. Typography, sizing, spacing, motion, layout and layering tokens.
+ *
+ * Palette entries are `r g b` channel triplets, so a color can be consumed at
+ * full strength or with an alpha:
+ *   rgb(var(--palette-brand-500))
+ *   rgb(var(--palette-brand-500) / 0.12)
+ * ========================================================================== */
+
 /* Poppins */
 @font-face {
     font-family: "Poppins";
@@ -51,104 +65,199 @@
 }
 
 :root {
-    // Font family
-    --font-app: "Poppins", "Source-HanSans";
-    --font-editor: "Jetbrains-mono", "Source-HanSans";
-    --font-fallback: system-ui, -apple-system;
+    /* ======================================================================
+     * 1. Palette
+     *
+     * Steps run from 0 (white) to 1000 (black): a higher step is darker. The
+     * neutral ramp is sampled from the surfaces and text colors this UI
+     * actually uses, so several steps sit close together.
+     * ==================================================================== */
 
-    // Opacity
-    --theme-opacity-bg-app: 1;
-    --theme-opacity-bg-component: 1;
-    --theme-opacity-bg-modal: 0.5;
-    --theme-opacity-bg-special: 1;
-    --theme-opacity-general: 0.12;
+    // Neutral
+    --palette-neutral-0: 255 255 255; // #FFFFFF
+    --palette-neutral-50: 248 249 250; // #F8F9FA
+    --palette-neutral-100: 245 245 245; // #F5F5F5
+    --palette-neutral-200: 232 232 232; // #E8E8E8
+    --palette-neutral-250: 224 224 224; // #E0E0E0
+    --palette-neutral-350: 196 196 198; // #C4C4C6
+    --palette-neutral-500: 152 152 157; // #98989D
+    --palette-neutral-600: 109 109 111; // #6D6D6F
+    --palette-neutral-650: 99 99 102; // #636366
+    --palette-neutral-800: 64 64 64; // #404040
+    --palette-neutral-850: 58 58 60; // #3A3A3C
+    --palette-neutral-900: 44 44 46; // #2C2C2E
+    --palette-neutral-950: 42 42 42; // #2A2A2A
+    --palette-neutral-975: 30 30 30; // #1E1E1E
+    --palette-neutral-990: 18 18 18; // #121212
+    --palette-neutral-1000: 11 11 11; // #0B0B0B
 
-    // Color - light mode
-    /* Used for the page background color. */
-    --theme-bg-app: rgba(248, 249, 250, var(--theme-opacity-bg-app, 1));
-    /* Used for larger containers such as sidebars and modals. */
-    --theme-bg-component: rgba(255, 255, 255, var(--theme-opacity-bg-component, 1));
-    /* Used for the dialog / modal background color. */
-    --theme-bg-modal: rgba(11, 11, 11, var(--theme-opacity-bg-modal, 0.5));
-    /* Used for some basic components. */
-    --theme-bg-special: rgba(245, 245, 245, var(--theme-opacity-bg-special, 1));
-    // Color - base color
-    /* Product color, used for decoration. */
-    --theme-color-primary-rgb: 64 145 255;
-    --theme-color-primary: rgb(var(--theme-color-primary-rgb));
-    /* The following four colors are generally used for information display. */
-    --theme-color-info-rgb: 0 122 255;
-    --theme-color-info: rgb(var(--theme-color-info-rgb));
-    --theme-color-warn-rgb: 255 149 0;
-    --theme-color-warn: rgb(var(--theme-color-warn-rgb));
-    --theme-color-error-rgb: 245 108 108;
-    --theme-color-error: rgb(var(--theme-color-error-rgb));
-    --theme-color-success-rgb: 52 199 89;
-    --theme-color-success: rgb(var(--theme-color-success-rgb));
-    // Color - text color
-    --theme-color-text-primary: rgb(44, 44, 46);
-    --theme-color-text-secondary: rgb(109, 109, 111);
-    /* Placeholder text, and the font color for disabled states. */
-    --theme-color-text-placeholder: rgb(196, 196, 198);
-    // Color - divider color
-    --theme-color-divider: rgb(232, 232, 232);
-    /* Strong variant: for dividers on a page-colored background. */
-    --theme-color-divider-strong: rgb(224, 224, 224);
-    // Color - shadow color
-    /* Material Design's recommended shadow color. */
-    --theme-color-shadow: rgba(60, 64, 67, 0.15);
+    // Brand
+    --palette-brand-500: 64 145 255; // #4091FF
 
-    // Font Weight
+    // Feedback
+    --palette-blue-600: 0 122 255; // #007AFF
+    --palette-orange-500: 255 149 0; // #FF9500
+    --palette-red-400: 245 108 108; // #F56C6C
+    --palette-green-500: 52 199 89; // #34C759
+
+    // Explorer accents
+    --palette-blue-500: 33 150 243; // #2196F3
+    --palette-yellow-300: 255 213 73; // #FFD549
+
+    /* ======================================================================
+     * 2. Semantic colors — light theme
+     *
+     * Components consume only these. A dark-theme block overrides the roles
+     * whose value changes; roles absent from it (brand, feedback, tree,
+     * scrollbar) are shared by both themes.
+     *
+     * WCAG note — values are intentionally unchanged: `--color-text-tertiary`,
+     * `--color-brand` and the feedback colors fall below 4.5:1 on the light
+     * surfaces. Treat them as icon / border / large-text colors, not as body
+     * text.
+     * ==================================================================== */
+
+    /* Alpha shared by every `-subtle` tint (hover, selection, notice). */
+    --opacity-subtle: 0.12;
+
+    // Surfaces
+    --color-canvas: rgb(var(--palette-neutral-50)); // app backdrop
+    --color-surface: rgb(var(--palette-neutral-0)); // sidebars, popovers, dialogs
+    --color-surface-subtle: rgb(var(--palette-neutral-100)); // inputs, buttons, rows
+    --color-overlay: rgb(var(--palette-neutral-1000) / 0.5); // modal scrim
+
+    // Text
+    --color-text-primary: rgb(var(--palette-neutral-900));
+    --color-text-secondary: rgb(var(--palette-neutral-600));
+    --color-text-tertiary: rgb(var(--palette-neutral-350)); // placeholder, disabled
+
+    // Borders
+    --color-border: rgb(var(--palette-neutral-200));
+    --color-border-strong: rgb(var(--palette-neutral-250));
+
+    // Elevation
+    --color-shadow: rgb(60 64 67 / 0.15); // neutral-tinted, not pure black
+
+    // Brand
+    --color-brand: rgb(var(--palette-brand-500));
+    --color-brand-subtle: rgb(var(--palette-brand-500) / var(--opacity-subtle));
+
+    // Feedback
+    --color-info: rgb(var(--palette-blue-600));
+    --color-info-subtle: rgb(var(--palette-blue-600) / var(--opacity-subtle));
+    --color-warning: rgb(var(--palette-orange-500));
+    --color-warning-subtle: rgb(var(--palette-orange-500) / var(--opacity-subtle));
+    --color-error: rgb(var(--palette-red-400));
+    --color-error-subtle: rgb(var(--palette-red-400) / var(--opacity-subtle));
+    --color-success: rgb(var(--palette-green-500));
+    --color-success-subtle: rgb(var(--palette-green-500) / var(--opacity-subtle));
+
+    // Explorer tree — folder and file accents
+    --color-tree-folder-hover-bg: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
+    --color-tree-file-hover-bg: rgb(var(--palette-blue-500) / var(--opacity-subtle));
+    --color-tree-file-active: rgb(var(--palette-blue-500));
+
+    // Scrollbar
+    --color-scrollbar-thumb: rgb(var(--palette-brand-500) / 0.25);
+    --color-scrollbar-thumb-active: rgb(var(--palette-brand-500) / 0.5);
+
+    /* ======================================================================
+     * 3. Typography
+     * ==================================================================== */
+
+    // Poppins for UI text, JetBrains Mono for editor/code; Source HanSans
+    // provides CJK glyphs in both stacks.
+    --font-family-sans: "Poppins", "Source-HanSans";
+    --font-family-mono: "Jetbrains-mono", "Source-HanSans";
+    --font-family-fallback: system-ui, -apple-system;
+
     --font-weight-regular: 400;
     --font-weight-semibold: 600;
 
-    // Size
-    /* Component height scale - `md` is the default. */
-    --size-component--sm: 2rem;
-    --size-component--md: 2.5rem;
-    --size-component--lg: 3rem;
-    /* Icon (svg) size scale. */
-    --size-svg--sm: 1rem;
-    --size-svg--md: 1.5rem;
-    --size-svg--lg: 2rem;
-    --size-illustration--default: 192px;
-    --size-line-height: 1.5em;
-    /* Font size scale. */
-    --size-font--sm: 0.75rem;
-    --size-font--md: 0.875rem;
-    --size-font--lg: 1rem;
+    // Type scale: 12 / 14 / 16 px.
+    --font-size-sm: 0.75rem;
+    --font-size-md: 0.875rem;
+    --font-size-lg: 1rem;
 
-    // Animation duration
-    --duration-micro-interaction: 200ms;
-    --duration-medium-interaction: 300ms;
-    --duration-long-interaction: 400ms;
-    --duration-theme-switch: 300ms;
+    --line-height-base: 1.5em;
 
-    // Animation cubic bezier
-    --cb-theme-switch: cubic-bezier(0.4, 0, 0.2, 1);
-    --cb-status-indicator: ease-out;
-    --cb-ease-spring-soft: cubic-bezier(0.35, 0.1, 0.45, 1.4);
+    /* ======================================================================
+     * 4. Sizing and spacing
+     * ==================================================================== */
 
-    // Layout size
-    --layout-sidebar: 292px;
-    --layout-top-bar: 56px;
-    --layout-footer: var(--size-component--sm, 32px);
+    // Control heights — `md` is the default.
+    --size-component-sm: 2rem;
+    --size-component-md: 2.5rem;
+    --size-component-lg: 3rem;
 
-    // Padding scale (multiples of 4px)
-    --padding-1: 4px;
-    --padding-2: 8px;
-    --padding-3: 12px;
-    --padding-4: 16px;
+    // Icon sizes (SVG).
+    --size-icon-sm: 1rem;
+    --size-icon-md: 1.5rem;
+    --size-icon-lg: 2rem;
 
-    // Scrollbar styles
-    --scroll-slider-width: 6px;
+    // Empty-state illustrations.
+    --size-illustration: 192px;
 
-    // z-index
-    --popover-z-index: 5;
-    --tooltip-z-index: 10;
-    --drawer-z-index: 15;
-    --context-meun-z-index: 50;
-    --dialog-z-index: 100;
+    // Scrollbar thickness.
+    --size-scrollbar: 6px;
+
+    // Spacing scale: one step = 4px.
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+
+    /* ======================================================================
+     * 5. Motion
+     * ==================================================================== */
+
+    --duration-fast: 200ms; // hover, press, micro-interactions
+    --duration-base: 300ms; // color and opacity transitions
+    --duration-slow: 400ms; // layout changes, entrances
+    --duration-theme-switch: var(--duration-base);
+
+    // Standard Material easing for color and theme transitions.
+    --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --ease-out: ease-out;
+    --ease-spring-soft: cubic-bezier(0.35, 0.1, 0.45, 1.4);
+
+    /* ======================================================================
+     * 6. Layout
+     * ==================================================================== */
+
+    --layout-sidebar-width: 292px;
+    --layout-topbar-height: 56px;
+    --layout-footer-height: var(--size-component-sm);
+
+    /* ======================================================================
+     * 7. Layering — higher wins; the gaps leave room for new layers.
+     * ==================================================================== */
+
+    --z-index-popover: 5;
+    --z-index-tooltip: 10;
+    --z-index-drawer: 15;
+    --z-index-context-menu: 50;
+    --z-index-dialog: 100;
+}
+
+/* Dark theme — semantic colors only; the palette stays shared. */
+html[data-theme="dark"] {
+    // Surfaces
+    --color-canvas: rgb(var(--palette-neutral-990));
+    --color-surface: rgb(var(--palette-neutral-975));
+    --color-surface-subtle: rgb(var(--palette-neutral-950));
+
+    // Text
+    --color-text-primary: rgb(var(--palette-neutral-100));
+    --color-text-secondary: rgb(var(--palette-neutral-500));
+    --color-text-tertiary: rgb(var(--palette-neutral-650));
+
+    // Borders
+    --color-border: rgb(var(--palette-neutral-850));
+    --color-border-strong: rgb(var(--palette-neutral-800));
+
+    // Elevation
+    --color-shadow: rgb(20 20 20 / 0.5);
 }
 
 *,
@@ -165,7 +274,7 @@
 }
 
 html {
-    color: var(--theme-color-text-primary);
+    color: var(--color-text-primary);
     font-size: 16px;
     font-weight: var(--font-weight-regular);
     font-synthesis: none;
@@ -175,27 +284,11 @@ html {
     -moz-osx-font-smoothing: grayscale;
 }
 
-/* Dark mode */
-html[data-theme="dark"] {
-    --theme-bg-app: rgba(18, 18, 18, var(--theme-opacity-bg-app, 1));
-    --theme-bg-component: rgba(30, 30, 30, var(--theme-opacity-bg-component, 1));
-    --theme-bg-special: rgba(42, 42, 42, var(--theme-opacity-bg-special, 1));
-    // Color - text color
-    --theme-color-text-primary: rgb(245, 245, 247);
-    --theme-color-text-secondary: rgb(152, 152, 157);
-    --theme-color-text-placeholder: rgb(99, 99, 102);
-    // Color - divider color
-    --theme-color-divider: rgb(58, 58, 60);
-    --theme-color-divider-strong: rgb(64, 64, 64);
-    // Color - shadow color
-    --theme-color-shadow: rgba(20, 20, 20, 0.5);
-}
-
 body {
     min-height: 100vh;
-    background: var(--theme-bg-app);
+    background: var(--color-canvas);
 
-    font-family: var(--font-app), var(--font-fallback), sans-serif;
+    font-family: var(--font-family-sans), var(--font-family-fallback), sans-serif;
 }
 
 .__flex--blank {

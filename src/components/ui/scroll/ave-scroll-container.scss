@@ -100,15 +100,15 @@
         pointer-events: none;
 
         transition:
-            opacity var(--duration-micro-interaction) var(--cb-status-indicator),
-            background-color var(--duration-micro-interaction) var(--cb-status-indicator);
+            opacity var(--duration-fast) var(--ease-out),
+            background-color var(--duration-fast) var(--ease-out);
 
         &--vertical {
             top: 0;
             right: 0;
             bottom: 0;
 
-            width: var(--scroll-slider-width);
+            width: var(--size-scrollbar);
         }
 
         &--horizontal {
@@ -116,7 +116,7 @@
             bottom: 0;
             left: 0;
 
-            height: var(--scroll-slider-width);
+            height: var(--size-scrollbar);
         }
     }
 
@@ -126,7 +126,7 @@
         left: 0;
 
         background: transparent;
-        border-radius: calc(var(--scroll-slider-width) / 2);
+        border-radius: calc(var(--size-scrollbar) / 2);
 
         pointer-events: auto;
 
@@ -135,7 +135,7 @@
         touch-action: none;
         user-select: none;
 
-        transition: background-color var(--duration-micro-interaction) var(--cb-status-indicator);
+        transition: background-color var(--duration-fast) var(--ease-out);
     }
 
     &__track--vertical &__slider {
@@ -157,10 +157,10 @@
     }
 
     &:hover &__slider {
-        background: rgb(var(--theme-color-primary-rgb) / 0.25);
+        background: var(--color-scrollbar-thumb);
     }
 
     &:active &__slider {
-        background: rgb(var(--theme-color-primary-rgb) / 0.5);
+        background: var(--color-scrollbar-thumb-active);
     }
 }

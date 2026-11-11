@@ -5,15 +5,15 @@
     @include pc.button-base;
 
     --button-radius: 12px;
-    --button-bg-primary: var(--theme-bg-special);
-    --button-hover-color: var(--theme-color-primary);
-    --button-el-spacing: var(--padding-2);
+    --button-bg-primary: var(--color-surface-subtle);
+    --button-hover-color: var(--color-brand);
+    --button-el-spacing: var(--space-2);
 
-    padding: var(--padding-2);
+    padding: var(--space-2);
     display: flex;
     flex-direction: column;
-    gap: var(--padding-2);
-    transition: transform var(--duration-micro-interaction) var(--cb-status-indicator);
+    gap: var(--space-2);
+    transition: transform var(--duration-fast) var(--ease-out);
 
     border-radius: var(--button-radius);
     cursor: pointer;
@@ -22,7 +22,7 @@
     @include mx.component-size();
 
     >.ave-icon {
-        color: var(--theme-color-text-secondary);
+        color: var(--color-text-secondary);
     }
 
     input[type="checkbox"] {
@@ -31,12 +31,12 @@
         &~.ave-icon {
             transform: translateY(0px);
             transition:
-                color var(--duration-micro-interaction) var(--cb-theme-switch),
-                transform var(--duration-theme-switch) var(--cb-ease-spring-soft);
+                color var(--duration-fast) var(--ease-standard),
+                transform var(--duration-theme-switch) var(--ease-spring-soft);
         }
 
         &:checked~.ave-icon {
-            transform: translateY(calc(-100% - var(--padding-2)));
+            transform: translateY(calc(-100% - var(--space-2)));
         }
     }
 }

@@ -2,13 +2,13 @@
     grid-area: 3 / 2 / 4 / 3;
 
     display: flex;
-    padding: 0 var(--padding-3) 0 var(--padding-2);
+    padding: 0 var(--space-3) 0 var(--space-2);
 
     .collapse-button .ave-icon {
         transform: rotate(0);
         transition:
-            transform var(--duration-micro-interaction) var(--cb-status-indicator),
-            color var(--duration-micro-interaction) var(--cb-theme-switch);
+            transform var(--duration-fast) var(--ease-out),
+            color var(--duration-fast) var(--ease-standard);
     }
 }
 

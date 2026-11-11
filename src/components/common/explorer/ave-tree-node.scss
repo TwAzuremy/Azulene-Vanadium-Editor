@@ -1,47 +1,43 @@
 @use "@styles/abstracts/_mixins" as mx;
 
 .node-container {
-    --folder-hover-bg: rgba(255, 213, 73, 0.12);
-    --file-hover-bg: rgba(33, 150, 243, 0.12);
-    --file-active-color: #2196f3;
-
-    height: var(--size-component--sm);
+    height: var(--size-component-sm);
 
     .explorer-folder,
     .explorer-file {
-        height: var(--size-component--sm);
-        font-size: var(--size-font--sm);
+        height: var(--size-component-sm);
+        font-size: var(--font-size-sm);
 
         display: flex;
         align-items: center;
-        padding: 0 var(--padding-2);
+        padding: 0 var(--space-2);
         border-radius: 8px;
 
-        transition: background var(--duration-theme-switch) var(--cb-theme-switch);
+        transition: background var(--duration-theme-switch) var(--ease-standard);
 
         .node-name {
             @include mx.ellipsis;
 
             flex: 1;
-            margin-left: var(--padding-2);
+            margin-left: var(--space-2);
 
-            line-height: var(--size-line-height);
+            line-height: var(--line-height-base);
             user-select: none;
 
-            transition: color var(--duration-theme-switch) var(--cb-theme-switch);
+            transition: color var(--duration-theme-switch) var(--ease-standard);
         }
     }
 
     .explorer-folder:hover {
-        background: var(--folder-hover-bg);
+        background: var(--color-tree-folder-hover-bg);
     }
 
     .explorer-file:hover {
-        background: var(--file-hover-bg);
+        background: var(--color-tree-file-hover-bg);
     }
 
     .explorer-file[data-active="true"] {
-        color: var(--file-active-color);
-        background: var(--file-hover-bg);
+        color: var(--color-tree-file-active);
+        background: var(--color-tree-file-hover-bg);
     }
 }

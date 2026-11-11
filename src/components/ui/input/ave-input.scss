@@ -4,15 +4,15 @@
     display: flex;
     align-items: center;
 
-    margin: 0 var(--padding-2);
-    padding: 0 var(--padding-2);
+    margin: 0 var(--space-2);
+    padding: 0 var(--space-2);
     padding-right: 0;
-    background: var(--theme-bg-special);
+    background: var(--color-surface-subtle);
     border-radius: 8px;
 
     &:focus-within {
         > .ave-icon {
-            color: var(--theme-color-primary);
+            color: var(--color-brand);
         }
     }
 
@@ -22,7 +22,7 @@
 
         > .ave-icon,
         > .ave-input {
-            color: var(--theme-color-text-placeholder);
+            color: var(--color-text-tertiary);
         }
     }
 }
@@ -42,15 +42,15 @@
     flex: 1;
     height: 100%;
     min-width: 0;
-    margin: 0 var(--padding-2);
+    margin: 0 var(--space-2);
 
     font: inherit;
     color: inherit;
-    font-size: var(--size-font--md);
+    font-size: var(--font-size-md);
 
     &::placeholder {
-        font-family: var(--font-app) var(--font-fallback), serif;
-        color: var(--theme-color-text-placeholder);
+        font-family: var(--font-family-sans), var(--font-family-fallback), serif;
+        color: var(--color-text-tertiary);
     }
 
     & ~ &__clear {
@@ -58,11 +58,11 @@
         pointer-events: none;
 
         transition:
-            opacity var(--duration-micro-interaction) var(--duration-micro-interaction),
-            transform var(--duration-micro-interaction) var(--cb-status-indicator);
+            opacity var(--duration-fast) var(--duration-fast),
+            transform var(--duration-fast) var(--ease-out);
 
         &:hover .ave-icon {
-            color: var(--theme-color-error);
+            color: var(--color-error);
         }
     }
 

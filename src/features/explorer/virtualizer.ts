@@ -1,7 +1,7 @@
 import { observeElementOffset } from "@tanstack/react-virtual";
 import type { Virtualizer } from "@tanstack/react-virtual";
 
-/** Row height in CSS pixels, matching `--size-component--sm`. */
+/** Row height in CSS pixels, matching `--size-component-sm`. */
 export const ROW_HEIGHT = 32;
 
 /** Rows mounted past either edge of the viewport. */
