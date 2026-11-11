@@ -125,6 +125,13 @@ function prefersReducedMotion(): boolean {
 const TRACK_SELECTOR = ".ave-scroll-container__track";
 
 /**
+ * Class of the scrolling viewport. A container nested inside another one is
+ * recognized by the viewport between the pointer and this root: the wheel belongs
+ * to that inner container and must not be replayed here.
+ */
+const VIEWPORT_SELECTOR = ".ave-scroll-container__viewport";
+
+/**
  * Derives one scrollbar from the viewport's scroll metrics.
  *
  * `scrollSize`/`clientSize` are `scrollHeight`/`clientHeight` (or the width
@@ -361,6 +368,10 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
          * which are siblings of the viewport and would otherwise swallow the
          * gesture.
          *
+         * A wheel over a nested container is left to that container: gestures
+         * travel from the deepest scroll area outwards, and an outer container
+         * must not redirect a gesture its inner list still needs.
+         *
          * The listener is native and non-passive on purpose: React's `onWheel` is
          * registered passively, so it could not stop the browser from also
          * applying the gesture natively.
@@ -372,8 +383,32 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
             if (root === null) return;
 
             const handleWheel = (event: WheelEvent) => {
+                // A nested container's handler sits deeper in the tree, so it has
+                // already run and consumed the gesture when it acted on it.
+                if (event.defaultPrevented) return;
+
                 const viewport = viewportRef.current;
                 if (viewport === null || event.ctrlKey) return;
+
+                // The innermost scroll container under the pointer owns the
+                // gesture. Without this check a horizontal-only container
+                // redirects every vertical wheel of content nested inside it onto
+                // its own horizontal axis, so a nested vertical list never scrolls
+                // and only its slider (which writes `scrollTop` directly) works.
+                // A viewport found *inside* this one marks a nested container; an
+                // outer container's viewport (the wheel is over this container's
+                // own bar) leaves the gesture here.
+                const target = event.target;
+                if (target instanceof Element) {
+                    const nestedViewport = target.closest(VIEWPORT_SELECTOR);
+                    if (
+                        nestedViewport !== null &&
+                        nestedViewport !== viewport &&
+                        viewport.contains(nestedViewport)
+                    ) {
+                        return;
+                    }
+                }
 
                 // Delta modes: 0 pixels, 1 lines, 2 pages.
                 const unit = (size: number) =>
@@ -399,7 +434,6 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
 
                 // A wheel over a bar has no scrollable ancestor to act on, so the
                 // vertical delta is applied to the viewport the bar mirrors.
-                const target = event.target;
                 if (!vertical || !(target instanceof Element)) return;
                 if (target.closest(TRACK_SELECTOR) === null) return;
 

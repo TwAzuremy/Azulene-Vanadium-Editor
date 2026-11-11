@@ -79,11 +79,15 @@
         );
     }
 
-    &[data-vertical="false"] &__viewport {
+    // The child combinator keeps the rule on this container's own viewport. As a
+    // descendant selector it also matched the viewports of scroll containers
+    // nested deeper -- a popover panel inside a horizontal path, for example --
+    // and took away the axis those containers were built to scroll.
+    &[data-vertical="false"] > &__viewport {
         overflow-y: hidden;
     }
 
-    &[data-horizontal="false"] &__viewport {
+    &[data-horizontal="false"] > &__viewport {
         overflow-x: hidden;
     }
 
