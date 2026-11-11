@@ -29,11 +29,11 @@
     }
 
     .explorer-folder:hover {
-        background: var(--color-tree-folder-hover-bg);
+        color: var(--color-tree-folder-active);
     }
 
     .explorer-file:hover {
-        background: var(--color-tree-file-hover-bg);
+        color: var(--color-tree-file-active);
     }
 
     .explorer-file[data-active="true"] {

@@ -114,7 +114,8 @@
     --palette-azure-400: 57 164 255; // #39A4FF — AA text on dark tints
     --palette-azure-500: 33 150 243; // #2196F3 — identity color
     --palette-azure-600: 0 106 180; // #006AB4 — AA text on light tints
-    --palette-yellow-300: 255 213 73; // #FFD549 — folder hover wash
+    --palette-yellow-300: 255 197 61; // #FFC53D — identity color, folder wash
+    --palette-yellow-700: 138 90 0; // #8A5A00 — AA text; shifted a touch toward amber
 
     /* ======================================================================
      * 2. Semantic colors — light theme
@@ -171,8 +172,13 @@
 
     // Explorer tree — folder and file accents
     --color-tree-folder-hover-bg: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
+    --color-tree-folder-active: rgb(var(--palette-yellow-700));
     --color-tree-file-hover-bg: rgb(var(--palette-azure-500) / var(--opacity-subtle));
     --color-tree-file-active: rgb(var(--palette-azure-600));
+
+    // Highlight — readable form of the yellow accent, for text and icons
+    // (folder names, search matches) rather than for fills.
+    --color-highlight: rgb(var(--palette-yellow-700));
 
     // Scrollbar
     --color-scrollbar-thumb: rgb(var(--palette-brand-500) / 0.25);
@@ -285,7 +291,9 @@ html[data-theme="dark"] {
     --color-warning: rgb(var(--palette-orange-500));
     --color-error: rgb(var(--palette-red-400));
     --color-success: rgb(var(--palette-green-500));
+    --color-tree-folder-active: rgb(var(--palette-yellow-300)); // #FFC53D
     --color-tree-file-active: rgb(var(--palette-azure-400));
+    --color-highlight: rgb(var(--palette-yellow-300));
 }
 
 *,
