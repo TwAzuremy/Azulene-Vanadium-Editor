@@ -89,9 +89,9 @@
         height: var(--size-progress);
         border-radius: calc(var(--size-progress) / 2);
 
-        // A shrinking `scaleX` is visually the same bar as `width: 100% → 0`,
-        // but stays on the compositor instead of forcing layout every frame.
-        transform-origin: right center;
+        // `width` keeps the pill's rounded ends intact as the bar shrinks; a
+        // `scaleX` would squash them flatter and flatter. The bar is 4px tall,
+        // so animating width costs far less than the distortion did.
         animation: ave-notification-countdown var(--countdown) linear forwards;
     }
 
@@ -109,10 +109,10 @@
 
 @keyframes ave-notification-countdown {
     from {
-        transform: scaleX(1);
+        width: 100%;
     }
 
     to {
-        transform: scaleX(0);
+        width: 0;
     }
 }
