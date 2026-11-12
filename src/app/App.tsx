@@ -5,6 +5,7 @@ import AveContent from "@layout/content/AveContent.tsx";
 import AveFooter from "@layout/footer/AveFooter.tsx";
 import AveDialog from "@ui/dialog/AveDialog.tsx";
 import AveContextMenu from "@ui/context-menu/AveContextMenu.tsx";
+import AveNotification from "@ui/notification/AveNotification.tsx";
 
 function App() {
     return (
@@ -15,6 +16,7 @@ function App() {
             <AveFooter />
             <AveDialog />
             <AveContextMenu />
+            <AveNotification />
         </div>
     );
 }

@@ -224,6 +224,9 @@
     // Scrollbar thickness.
     --size-scrollbar: 6px;
 
+    // Notification width
+    --size-notification: 350px;
+
     // Spacing scale: one step = 4px.
     --space-1: 4px;
     --space-2: 8px;
@@ -261,6 +264,7 @@
     --z-index-drawer: 15;
     --z-index-context-menu: 50;
     --z-index-dialog: 100;
+    --z-index-notification: 200;
 }
 
 /* Dark theme — semantic colors only; the palette stays shared. */

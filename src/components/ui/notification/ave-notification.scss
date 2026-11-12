@@ -1,0 +1,118 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+/**
+ * Stack of notifications pinned to the top-right corner of the window.
+ *
+ * `pointer-events: none` lets clicks fall through the gaps; the cards turn
+ * pointer events back on for themselves.
+ */
+.ave-notifications {
+    position: fixed;
+    top: var(--space-4);
+    right: var(--space-4);
+    z-index: var(--z-index-notification);
+
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+
+    pointer-events: none;
+}
+
+.ave-notification {
+    --size-progress: 4px;
+    --countdown: 3s;
+
+    position: relative;
+
+    display: flex;
+    align-items: center;
+
+    width: var(--size-notification);
+    padding: var(--space-3);
+
+    border-radius: 12px;
+    background: var(--color-surface);
+    box-shadow: 0 4px 8px 0 var(--color-shadow);
+
+    overflow: hidden;
+
+    pointer-events: auto;
+    will-change: transform;
+
+    $level: "info", "warning", "error", "success";
+
+    @each $l in $level {
+        &[data-level="#{$l}"] {
+            .ave-notification__icon {
+                color: var(--color-#{$l});
+            }
+
+            .ave-notification__progress {
+                background: var(--color-#{$l});
+            }
+        }
+    }
+
+    &__icon {
+        flex: none;
+        margin-left: var(--space-2);
+    }
+
+    &__message {
+        flex: 1;
+        min-width: 0;
+        margin-left: var(--space-2);
+
+        font-size: var(--font-size-md);
+        line-height: var(--line-height-base);
+        color: var(--color-text-primary);
+
+        @include mx.ellipsis(3);
+    }
+
+    &__close {
+        flex: none;
+        justify-content: center;
+
+        &:hover .ave-icon {
+            color: var(--color-error);
+        }
+    }
+
+    &__progress {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+
+        width: 100%;
+        height: var(--size-progress);
+        border-radius: calc(var(--size-progress) / 2);
+
+        // A shrinking `scaleX` is visually the same bar as `width: 100% → 0`,
+        // but stays on the compositor instead of forcing layout every frame.
+        transform-origin: right center;
+        animation: ave-notification-countdown var(--countdown) linear forwards;
+    }
+
+    // No countdown means no bar to animate.
+    &[data-countdown="false"] &__progress {
+        display: none;
+    }
+
+    // An early close freezes the bar where it is instead of letting it run on
+    // under the fly-out.
+    &[data-leaving="true"] &__progress {
+        animation-play-state: paused;
+    }
+}
+
+@keyframes ave-notification-countdown {
+    from {
+        transform: scaleX(1);
+    }
+
+    to {
+        transform: scaleX(0);
+    }
+}
