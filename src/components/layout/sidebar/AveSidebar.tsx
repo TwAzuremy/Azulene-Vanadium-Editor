@@ -170,10 +170,6 @@ function AveSidebar() {
             });
 
             log.debug("Settings dialog closed with result:", ok);
-
-            // TODO: placeholder, behaviour to be decided. `ok` may be `undefined`
-            // (dismissed), which is not the same as "user chose false".
-            if (ok) void 0;
         } catch (e) {
             log.error("Failed to open the settings dialog:", e);
         }
