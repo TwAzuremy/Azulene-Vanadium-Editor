@@ -74,4 +74,13 @@ export interface PasteResult {
 export interface FsChanged {
     /** Parent folders of the changed entries, deduplicated. */
     folders: string[];
+
+    /**
+     * Whether the watcher could not name the affected folders.
+     *
+     * Set when its change buffer overflowed, the read failed or the watched
+     * root disappeared: the reported changes were lost, so the explorer has to
+     * re-list everything instead of trusting {@link folders}.
+     */
+    full: boolean;
 }

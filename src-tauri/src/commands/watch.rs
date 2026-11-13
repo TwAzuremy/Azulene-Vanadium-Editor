@@ -12,7 +12,10 @@
 //!
 //! Events are debounced: a burst (copying a folder, extracting an archive)
 //! produces many notifications within a few milliseconds, and one event per
-//! burst is enough to refresh the affected folders.
+//! burst is enough to refresh the affected folders. When a batch cannot be
+//! attributed to folders — the change buffer overflowed, the read failed or the
+//! root disappeared — the event carries `full: true` instead, which makes the
+//! explorer re-list everything rather than lose those changes.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -25,8 +28,8 @@ use crate::error::AppError;
 
 /// Event carrying the folders whose listings changed.
 ///
-/// Payload shape: `{ folders: string[] }`, mirrored by the `FsChanged`
-/// interface in `src/types/explorer/fs.ts`.
+/// Payload shape: `{ folders: string[], full: boolean }`, mirrored by the
+/// `FsChanged` interface in `src/types/explorer/fs.ts`.
 pub const FS_CHANGED_EVENT: &str = "fs-changed";
 
 /// Payload of [`FS_CHANGED_EVENT`].
@@ -36,6 +39,10 @@ pub struct FsChanged {
     /// Parent folders of the changed entries, deduplicated and in arrival
     /// order. Paths use the platform's separators, like [`super::fs::FileEntry`].
     pub folders: Vec<String>,
+    /// `true` when the watcher cannot name the affected folders — the change
+    /// buffer overflowed, the read failed or the watched root disappeared — so
+    /// the explorer should re-list everything rather than lose the changes.
+    pub full: bool,
 }
 
 /// Managed state holding the watcher of the current workspace.
@@ -153,18 +160,32 @@ mod platform {
     const OPEN_EXISTING: u32 = 3;
     /// `FILE_FLAG_BACKUP_SEMANTICS`: required to open a directory handle.
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    /// `FILE_FLAG_OVERLAPPED`: the reads are issued asynchronously, which is what
+    /// makes them cancellable while they are still pending.
+    const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
 
     /// `FILE_NOTIFY_CHANGE_FILE_NAME`: files created, deleted or renamed.
     const FILE_NOTIFY_CHANGE_FILE_NAME: u32 = 0x0000_0001;
     /// `FILE_NOTIFY_CHANGE_DIR_NAME`: same, for folders.
     const FILE_NOTIFY_CHANGE_DIR_NAME: u32 = 0x0000_0002;
-    /// `FILE_NOTIFY_CHANGE_SIZE`: a write changed a file's size.
-    const FILE_NOTIFY_CHANGE_SIZE: u32 = 0x0000_0008;
-    /// `FILE_NOTIFY_CHANGE_LAST_WRITE`: in-place edits of the same length.
-    const FILE_NOTIFY_CHANGE_LAST_WRITE: u32 = 0x0000_0010;
 
+    /// Changes that can alter a listing the explorer shows.
+    ///
+    /// Size and last-write are deliberately left out: no column displays them,
+    /// and watching them would re-list a folder on every save of an editor,
+    /// including the autosaves that arrive while typing.
+    const NOTIFY_FILTERS: u32 = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME;
+
+    /// `ERROR_IO_PENDING`: the overlapped read is in flight.
+    const ERROR_IO_PENDING: u32 = 997;
     /// `ERROR_OPERATION_ABORTED`: `CancelIoEx` interrupted the pending read.
     const ERROR_OPERATION_ABORTED: u32 = 995;
+
+    /// `INFINITE`: wait until one of the handles is signalled.
+    const INFINITE: u32 = 0xFFFF_FFFF;
+    /// `WAIT_OBJECT_0`: the first handle handed to `WaitForMultipleObjects` was
+    /// signalled — in `read_changes` that is the stop event.
+    const WAIT_OBJECT_0: u32 = 0;
 
     /// `INVALID_HANDLE_VALUE`, returned by `CreateFileW` on failure.
     const INVALID_HANDLE_VALUE: *mut c_void = usize::MAX as *mut c_void;
@@ -175,6 +196,30 @@ mod platform {
 
     /// How long to collect further notifications before emitting an event.
     const DEBOUNCE: Duration = Duration::from_millis(200);
+
+    /// `OVERLAPPED`, as Win32 lays it out.
+    ///
+    /// `ReadDirectoryChangesW` fills `internal`/`internal_high`. The
+    /// `offset`/`offset_high` pair aliases the `Pointer` arm of the C union;
+    /// spelling both `DWORD`s instead of a pointer keeps the struct the same
+    /// size on 32-bit targets, where that union is eight bytes wide.
+    #[repr(C)]
+    struct Overlapped {
+        internal: usize,
+        internal_high: usize,
+        offset: u32,
+        offset_high: u32,
+        event: *mut c_void,
+    }
+
+    /// What the reader thread reports to the emitter thread.
+    enum Change {
+        /// Parent folders whose listings changed.
+        Folders(Vec<String>),
+        /// The batch could not be parsed, or the OS dropped it; the explorer
+        /// has to re-list everything instead.
+        Full,
+    }
 
     // Both functions are stable, documented Win32 entry points; the crate is
     // not a direct dependency, so they are declared here like in
@@ -197,37 +242,66 @@ mod platform {
             watch_subtree: i32,
             filter: u32,
             returned_bytes: *mut u32,
-            overlapped: *mut c_void,
+            overlapped: *mut Overlapped,
             completion: *mut c_void,
         ) -> i32;
-        fn CancelIoEx(handle: *mut c_void, overlapped: *mut c_void) -> i32;
+        fn GetOverlappedResult(
+            handle: *mut c_void,
+            overlapped: *mut Overlapped,
+            transferred: *mut u32,
+            wait: i32,
+        ) -> i32;
+        fn CancelIoEx(handle: *mut c_void, overlapped: *mut Overlapped) -> i32;
+        fn CreateEventW(
+            attributes: *mut c_void,
+            manual_reset: i32,
+            initial_state: i32,
+            name: *const u16,
+        ) -> *mut c_void;
+        fn SetEvent(handle: *mut c_void) -> i32;
+        fn ResetEvent(handle: *mut c_void) -> i32;
+        fn WaitForMultipleObjects(
+            count: u32,
+            handles: *const *mut c_void,
+            wait_all: i32,
+            milliseconds: u32,
+        ) -> u32;
         fn CloseHandle(handle: *mut c_void) -> i32;
         fn GetLastError() -> u32;
     }
 
-    /// A running watcher: the stop flag, the raw directory handle and the two
-    /// threads (reader and emitter).
+    /// A running watcher: the stop flag, the stop event and the two threads
+    /// (reader and emitter).
     pub(super) struct Running {
         stop: Arc<AtomicBool>,
-        handle: Arc<AtomicUsize>,
+        stop_event: Arc<AtomicUsize>,
         threads: Vec<JoinHandle<()>>,
     }
 
     impl Running {
-        /// Cancels the pending read and waits for both threads to finish.
+        /// Signals the stop event and joins both threads.
+        ///
+        /// The reader parks in `WaitForMultipleObjects` — a pending overlapped
+        /// read, not a blocking call — so the signalled event returns from that
+        /// wait immediately even when nothing is happening in the tree. The
+        /// reader then cancels and drains its own request. Nothing here touches
+        /// the directory handle, so a stop that races a reader which already
+        /// failed cannot hit a closed handle.
         pub(super) fn stop(self) {
             self.stop.store(true, Ordering::SeqCst);
 
-            // `CancelIoEx` wakes the blocking `ReadDirectoryChangesW`; without
-            // it the join below would wait for the next change to happen.
-            let handle = self.handle.load(Ordering::SeqCst);
+            let stop_event = self.stop_event.load(Ordering::SeqCst) as *mut c_void;
 
-            if handle != 0 {
-                unsafe { CancelIoEx(handle as *mut c_void, std::ptr::null_mut()) };
+            if !stop_event.is_null() {
+                unsafe { SetEvent(stop_event) };
             }
 
             for thread in self.threads {
                 let _ = thread.join();
+            }
+
+            if !stop_event.is_null() {
+                unsafe { CloseHandle(stop_event) };
             }
         }
     }
@@ -247,7 +321,7 @@ mod platform {
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                 std::ptr::null_mut(),
                 OPEN_EXISTING,
-                FILE_FLAG_BACKUP_SEMANTICS,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
                 std::ptr::null_mut(),
             )
         };
@@ -261,13 +335,23 @@ mod platform {
         }
 
         let stop = Arc::new(AtomicBool::new(false));
-        let handle_bits = Arc::new(AtomicUsize::new(handle as usize));
-        let (sender, receiver) = mpsc::channel::<Vec<String>>();
+        let stop_event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
+
+        if stop_event.is_null() {
+            let code = unsafe { GetLastError() };
+            unsafe { CloseHandle(handle) };
+            return Err(AppError::Internal(format!(
+                "cannot create the filesystem watcher's stop event: win32 error {code}"
+            )));
+        }
+
+        let stop_event_bits = Arc::new(AtomicUsize::new(stop_event as usize));
+        let (sender, receiver) = mpsc::channel::<Change>();
 
         let thread_stop = Arc::clone(&stop);
-        let thread_handle = Arc::clone(&handle_bits);
         let thread_root = root.clone();
         let thread_handle_bits = handle as usize;
+        let thread_stop_event = stop_event as usize;
 
         let reader = match thread::Builder::new()
             .name("ave-fs-watcher".into())
@@ -276,13 +360,14 @@ mod platform {
                     thread_handle_bits,
                     &thread_root,
                     &thread_stop,
-                    &thread_handle,
+                    thread_stop_event,
                     sender,
                 );
             }) {
             Ok(reader) => reader,
             Err(error) => {
                 unsafe { CloseHandle(handle) };
+                unsafe { CloseHandle(stop_event) };
                 return Err(AppError::Internal(format!(
                     "cannot start the filesystem watcher: {error}"
                 )));
@@ -296,8 +381,9 @@ mod platform {
             Ok(emitter) => emitter,
             Err(error) => {
                 stop.store(true, Ordering::SeqCst);
-                unsafe { CancelIoEx(handle, std::ptr::null_mut()) };
+                unsafe { SetEvent(stop_event) };
                 let _ = reader.join();
+                unsafe { CloseHandle(stop_event) };
                 return Err(AppError::Internal(format!(
                     "cannot start the filesystem watcher: {error}"
                 )));
@@ -306,27 +392,54 @@ mod platform {
 
         Ok(Running {
             stop,
-            handle: handle_bits,
+            stop_event: stop_event_bits,
             threads: vec![reader, emitter],
         })
     }
 
-    /// Reads change batches until cancelled, forwarding the affected folders.
+    /// Reads change batches until the stop event is signalled or the read
+    /// fails, forwarding what changed.
+    ///
+    /// The read is overlapped: between requests the thread parks in
+    /// `WaitForMultipleObjects`, waiting for either the stop event or the
+    /// completed read. Stopping is therefore immediate even when nothing happens
+    /// in the watched tree. A synchronous read could only be interrupted by the
+    /// next change — or by cancelling the thread's I/O — and `unwatch_workspace`
+    /// runs on the main thread, so that wait would freeze the window.
     fn read_changes(
         handle_bits: usize,
         root: &Path,
         stop: &AtomicBool,
-        handle_slot: &AtomicUsize,
-        sender: mpsc::Sender<Vec<String>>,
+        stop_event_bits: usize,
+        sender: mpsc::Sender<Change>,
     ) {
         let handle = handle_bits as *mut c_void;
+        let stop_event = stop_event_bits as *mut c_void;
         let mut buffer = vec![0u8; BUFFER_BYTES];
+
+        // Manual-reset: the I/O event stays signalled until the next request.
+        let event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
+
+        if event.is_null() {
+            let code = unsafe { GetLastError() };
+            log::warn!("filesystem watcher stopped: cannot create its event (win32 error {code})");
+            let _ = sender.send(Change::Full);
+            unsafe { CloseHandle(handle) };
+            return;
+        }
 
         loop {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
 
+            let mut overlapped = Overlapped {
+                internal: 0,
+                internal_high: 0,
+                offset: 0,
+                offset_high: 0,
+                event,
+            };
             let mut returned = 0u32;
 
             let read = unsafe {
@@ -335,12 +448,9 @@ mod platform {
                     buffer.as_mut_ptr().cast(),
                     buffer.len() as u32,
                     1,
-                    FILE_NOTIFY_CHANGE_FILE_NAME
-                        | FILE_NOTIFY_CHANGE_DIR_NAME
-                        | FILE_NOTIFY_CHANGE_SIZE
-                        | FILE_NOTIFY_CHANGE_LAST_WRITE,
-                    &mut returned,
+                    NOTIFY_FILTERS,
                     std::ptr::null_mut(),
+                    &mut overlapped,
                     std::ptr::null_mut(),
                 )
             };
@@ -348,64 +458,110 @@ mod platform {
             if read == 0 {
                 let code = unsafe { GetLastError() };
 
-                if code == ERROR_OPERATION_ABORTED || stop.load(Ordering::SeqCst) {
+                if code != ERROR_IO_PENDING {
+                    log::warn!("filesystem watcher stopped: win32 error {code}");
+                    let _ = sender.send(Change::Full);
                     break;
                 }
 
-                log::warn!("filesystem watcher stopped: win32 error {code}");
+                let handles = [stop_event, event];
+                let wait = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) };
+
+                // Anything but the I/O event means the wait was abandoned:
+                // cancel and drain the request so the buffer is not written
+                // after this function returns.
+                if wait != WAIT_OBJECT_0 + 1 {
+                    unsafe { CancelIoEx(handle, &mut overlapped) };
+                    unsafe { GetOverlappedResult(handle, &mut overlapped, &mut returned, 1) };
+                    break;
+                }
+            }
+
+            // Covers both paths: a read that completed synchronously still has
+            // to publish its byte count through the overlapped structure.
+            let completed =
+                unsafe { GetOverlappedResult(handle, &mut overlapped, &mut returned, 0) } != 0;
+
+            if !completed {
+                let code = unsafe { GetLastError() };
+
+                if code != ERROR_OPERATION_ABORTED {
+                    log::warn!("filesystem watcher stopped: win32 error {code}");
+                    let _ = sender.send(Change::Full);
+                }
+
                 break;
+            }
+
+            unsafe { ResetEvent(event) };
+
+            // A successful read with no bytes means the buffer overflowed: the
+            // OS dropped the batch, so no folder can be named. Ask for a full
+            // re-list instead of silently losing those changes.
+            if returned == 0 {
+                if sender.send(Change::Full).is_err() {
+                    break;
+                }
+
+                continue;
             }
 
             let folders = folders_from_buffer(&buffer[..returned as usize], root);
 
-            if !folders.is_empty() && sender.send(folders).is_err() {
+            if !folders.is_empty() && sender.send(Change::Folders(folders)).is_err() {
                 break;
             }
         }
 
-        // Publish "no handle" before closing so `Running::stop` never cancels a
-        // handle that has already been reused by another open.
-        handle_slot.store(0, Ordering::SeqCst);
+        unsafe { CloseHandle(event) };
+        // The pending read has been drained above; only now is the handle safe
+        // to close.
         unsafe { CloseHandle(handle) };
     }
 
     /// Coalesces notifications and emits one event per burst.
-    fn emit_changes(app: AppHandle, receiver: mpsc::Receiver<Vec<String>>) {
+    fn emit_changes(app: AppHandle, receiver: mpsc::Receiver<Change>) {
         let mut pending: Vec<String> = Vec::new();
+        let mut full = false;
 
         loop {
             match receiver.recv_timeout(DEBOUNCE) {
-                Ok(folders) => {
+                Ok(Change::Folders(folders)) => {
                     for folder in folders {
                         if !pending.contains(&folder) {
                             pending.push(folder);
                         }
                     }
                 }
+                Ok(Change::Full) => full = true,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if pending.is_empty() {
+                    if !full && pending.is_empty() {
                         continue;
                     }
 
-                    let folders = std::mem::take(&mut pending);
-
-                    if let Err(error) = app.emit(FS_CHANGED_EVENT, FsChanged { folders }) {
-                        log::warn!("failed to emit the {FS_CHANGED_EVENT} event: {error}");
-                    }
+                    emit_now(&app, &mut pending, &mut full);
                 }
                 // The reader thread ended (cancelled or failed); flush and exit.
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    if !pending.is_empty() {
-                        let folders = std::mem::take(&mut pending);
-
-                        if let Err(error) = app.emit(FS_CHANGED_EVENT, FsChanged { folders }) {
-                            log::warn!("failed to emit the {FS_CHANGED_EVENT} event: {error}");
-                        }
+                    if full || !pending.is_empty() {
+                        emit_now(&app, &mut pending, &mut full);
                     }
 
                     break;
                 }
             }
+        }
+    }
+
+    /// Emits the collected batch and clears it.
+    fn emit_now(app: &AppHandle, pending: &mut Vec<String>, full: &mut bool) {
+        let payload = FsChanged {
+            folders: std::mem::take(pending),
+            full: std::mem::replace(full, false),
+        };
+
+        if let Err(error) = app.emit(FS_CHANGED_EVENT, payload) {
+            log::warn!("failed to emit the {FS_CHANGED_EVENT} event: {error}");
         }
     }
 
@@ -510,6 +666,21 @@ mod platform {
             let folders = folders_from_buffer(&buffer, Path::new(r"C:\work"));
 
             assert_eq!(folders, vec![r"C:\work\sub".to_string()]);
+        }
+
+        #[test]
+        fn serializes_the_payload_with_the_full_flag() {
+            let payload = super::super::FsChanged {
+                folders: vec![r"C:\work".to_string()],
+                full: true,
+            };
+
+            let json = serde_json::to_value(&payload).expect("serialize the payload");
+
+            assert_eq!(
+                json,
+                serde_json::json!({ "folders": [r"C:\work"], "full": true })
+            );
         }
 
         #[test]

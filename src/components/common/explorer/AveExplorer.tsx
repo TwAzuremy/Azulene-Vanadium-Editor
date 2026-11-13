@@ -243,9 +243,11 @@ const AveExplorer = () => {
 
         if (current !== null) foldersToRefresh.add(current.path);
 
-        await Promise.all(
-            Array.from(foldersToRefresh).map((folderPath) => refreshFolder(folderPath)),
-        );
+        // Sequential on purpose: a deeply expanded tree would otherwise fire one
+        // IPC round-trip per folder at the same moment when focus returns.
+        for (const folderPath of foldersToRefresh) {
+            await refreshFolder(folderPath);
+        }
     }, [refreshFolder]);
 
     /**
@@ -256,19 +258,31 @@ const AveExplorer = () => {
      * visible.
      */
     const flushPendingFolders = useCallback(async () => {
-        if (pendingFolders.current.size === 0) return;
-
         if (!isPageActive()) {
-            pendingFullRefresh.current = true;
+            if (pendingFolders.current.size > 0 || pendingFullRefresh.current) {
+                pendingFullRefresh.current = true;
+            }
+
             return;
         }
+
+        // A full-refresh request (overflow or failed read) names no folders, so
+        // it escalates to the same pass the focus path uses.
+        if (pendingFullRefresh.current) {
+            pendingFullRefresh.current = false;
+            pendingFolders.current.clear();
+            await refreshAll();
+            return;
+        }
+
+        if (pendingFolders.current.size === 0) return;
 
         const foldersToRefresh = Array.from(pendingFolders.current);
 
         pendingFolders.current.clear();
 
         await Promise.all(foldersToRefresh.map((folderPath) => refreshFolder(folderPath)));
-    }, [refreshFolder]);
+    }, [refreshAll, refreshFolder]);
 
     // Bursts of filesystem changes (an unzip, a checkout) arrive as many
     // events; one refresh pass per burst is enough.
@@ -324,6 +338,15 @@ const AveExplorer = () => {
         const unlisten = listen<FsChanged>("fs-changed", (event) => {
             if (!isPageActive()) {
                 pendingFullRefresh.current = true;
+                return;
+            }
+
+            // The watcher could not name the folders it missed (buffer overflow,
+            // failed read, vanished root), so the only safe recovery is the full
+            // pass, run once the debounce settles with everything else.
+            if (event.payload.full) {
+                pendingFullRefresh.current = true;
+                scheduleRefresh();
                 return;
             }
 
