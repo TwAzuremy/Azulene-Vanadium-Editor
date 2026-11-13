@@ -30,6 +30,8 @@
     "ave.context-menu.file.copy": "Copy",
     "ave.context-menu.file.copy-path": "Copy Path",
     "ave.context-menu.file.paste": "Paste",
+    "ave.context-menu.file.rename": "Rename",
+    "ave.context-menu.file.delete": "Delete",
     "ave.notification.settings.load-failed": "Failed to load settings",
     "ave.notification.settings.save-failed": "Failed to save settings",
     "ave.notification.workspace.open-failed": "Failed to open workspace",
@@ -38,5 +40,8 @@
     "ave.notification.search.failed": "Search failed",
     "ave.notification.clipboard.write-failed": "Could not write to the clipboard",
     "ave.notification.clipboard.copy-path-failed": "Could not copy the path",
-    "ave.notification.paste.failed": "Paste failed"
+    "ave.notification.paste.failed": "Paste failed",
+    "ave.notification.rename.invalid": "File name contains characters that are not allowed",
+    "ave.notification.rename.failed": "Rename failed",
+    "ave.notification.delete.failed": "Delete failed"
 }

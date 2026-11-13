@@ -18,7 +18,14 @@ import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import { useTabStore } from "@/stores/tab.ts";
 import { useContextMenuProvider } from "@/stores/contextMenu.ts";
 import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
+import { useRenameStore } from "@/stores/rename.ts";
+import { notification } from "@/stores/notification.ts";
+import { fsApi } from "@/api/fs.ts";
+import { log } from "@/log/log.ts";
+import { validateEntryName } from "@features/explorer/entryName.ts";
+import { isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
 import FileMenu from "@layout/context-menu/FileMenu.tsx";
+import { useTranslation } from "react-i18next";
 
 type AveFileListProps = {
     scrollRef: RefObject<HTMLDivElement | null>;
@@ -71,13 +78,57 @@ function AveFileList({
         [rows],
     );
 
-    // Tabs are identified by file name today (see `stores/tab.ts`), so the
-    // active tab is what decides which row is highlighted, under the same
-    // identity `openTab` uses to look for an already open tab.
+    // Tabs are identified by absolute path (see `stores/tab.ts`), so the
+    // active tab id is exactly the row path to highlight.
     const activeTabId = useTabStore((state) => state.activeTabId);
 
     // Cut rows are dimmed until the pending move is pasted (or superseded).
     const cutPaths = useFileClipboardStore((state) => state.cutPaths);
+
+    // Rename state lives in a store, not in the row: the virtualizer unmounts
+    // rows while scrolling, and the editor must survive that.
+    const renamingPath = useRenameStore((state) => state.renamingPath);
+    const stopRename = useRenameStore((state) => state.stopRename);
+    const renameTabPath = useTabStore((state) => state.renamePath);
+    const { t } = useTranslation();
+
+    /**
+     * Commits a rename and makes every surface follow the entry's new path.
+     *
+     * Lives here rather than in the row because it needs the tab store, the
+     * toast layer and the explorer refresh event; the row owns only the draft.
+     * Resolves `false` when the name is rejected, which keeps the input open
+     * for a correction.
+     */
+    const handleRename = useCallback(
+        async (node: FileEntry, nextName: string): Promise<boolean> => {
+            if (validateEntryName(nextName) !== null) {
+                notification.warning(t("ave.notification.rename.invalid"));
+                return false;
+            }
+
+            try {
+                const nextPath = await fsApi.rename(node.path, nextName);
+
+                // Tab ids are paths: rebase before anything reads them, or the
+                // tab bar and the breadcrumb would keep pointing at the old one.
+                renameTabPath(node.path, nextPath, nextName);
+
+                window.dispatchEvent(
+                    new CustomEvent("ave:files-changed", {
+                        detail: { folders: [parentFolder(node.path)] },
+                    }),
+                );
+                stopRename();
+                return true;
+            } catch (error) {
+                log.error(`Failed to rename ${node.path}:`, error);
+                notification.error(t("ave.notification.rename.failed"));
+                return false;
+            }
+        },
+        [renameTabPath, stopRename, t],
+    );
 
     // Rows opt into the custom menu through `data-context-menu="enable"` on
     // `file-list__inner`; this provider only decides *which* menu those
@@ -205,8 +256,15 @@ function AveFileList({
                                     node={row.node}
                                     depth={row.depth}
                                     isExpanded={folders.get(row.node.path)?.expanded ?? false}
-                                    active={!row.node.isFolder && row.node.path === activeTabId}
+                                    active={
+                                        !row.node.isFolder &&
+                                        activeTabId !== null &&
+                                        isSamePath(row.node.path, activeTabId)
+                                    }
                                     cut={cutPaths.includes(row.node.path)}
+                                    renaming={renamingPath === row.node.path}
+                                    onRename={handleRename}
+                                    onRenameCancel={stopRename}
                                     onToggle={onToggle}
                                     onOpen={onOpenFile}
                                 />

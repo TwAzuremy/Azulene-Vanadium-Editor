@@ -27,6 +27,8 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         lang::read_lang,
         fs::list_dir,
         fs::paste_files,
+        fs::rename_entry,
+        fs::delete_entry,
         clipboard::read_clipboard_files,
         clipboard::write_clipboard_files,
         clipboard::write_clipboard_text,

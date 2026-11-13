@@ -147,6 +147,28 @@ export const commands = {
 	folders: string[],
 }, AppError>(__TAURI_INVOKE("paste_files", { target, targetIsFolder, paths, cut })),
 	/**
+	 *  Renames the entry at `path` to `new_name`, keeping it in the same directory.
+	 * 
+	 *  Returns the entry's new absolute path so the caller can rebase the tabs that
+	 *  point at it instead of racing a directory listing.
+	 * 
+	 *  # Errors
+	 *  [`AppError::Validation`] for a relative path, a filesystem root, an invalid
+	 *  name or an existing target; [`AppError::NotFound`] when `path` is gone; and
+	 *  [`AppError::Io`] when the rename itself fails.
+	 */
+	renameEntry: (path: string, newName: string) => typedError<string, AppError>(__TAURI_INVOKE("rename_entry", { path, newName })),
+	/**
+	 *  Moves the entry at `path` to the recycle bin, without a confirmation prompt.
+	 * 
+	 *  # Errors
+	 *  [`AppError::Validation`] for a relative path or a filesystem root,
+	 *  [`AppError::NotFound`] when it does not exist, and [`AppError::Internal`]
+	 *  when the shell refuses the operation (a network share without a recycle bin,
+	 *  for example).
+	 */
+	deleteEntry: (path: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_entry", { path })),
+	/**
 	 *  Returns the file list currently on the system clipboard.
 	 * 
 	 *  A clipboard holding text, an image or nothing at all yields an empty

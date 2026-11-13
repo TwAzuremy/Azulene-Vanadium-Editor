@@ -13,18 +13,52 @@
         padding: 0 var(--space-2);
         border-radius: 8px;
 
+        color: var(--color-text-primary);
+
         transition: background var(--duration-theme-switch) var(--ease-standard);
 
         .node-name {
+            /// Remove default style
+            border: none;
+            outline: none;
+            box-shadow: none;
+            background: none;
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+
             @include mx.ellipsis;
 
             flex: 1;
             margin-left: var(--space-2);
+            height: var(--line-height-base);
 
-            line-height: var(--line-height-base);
-            user-select: none;
+            color: inherit;
+            font-family: var(--font-family-sans), var(--font-family-fallback), serif;
 
             transition: color var(--duration-theme-switch) var(--ease-standard);
+
+            cursor: default;
+        }
+
+        /*
+         * Edit mode is the only time the name behaves like a text field; the
+         * rest of the time it is a read-only label that must not grow a caret
+         * or a selection.
+         */
+        input.node-name:not([readonly]) {
+            cursor: text;
+            user-select: text;
+        }
+
+        /*
+         * A read-only name must not intercept the pointer at all: the click
+         * falls through to the row (opening the file, toggling the folder), and
+         * no caret or text selection can appear in the field.
+         */
+        input.node-name[readonly] {
+            pointer-events: none;
+            user-select: none;
         }
     }
 

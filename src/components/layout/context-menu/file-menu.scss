@@ -1,0 +1,6 @@
+.ave-context-menu__file {
+    [data-level="danger"] {
+        --menu-item-color-hover: var(--color-error);
+        --menu-item-bg-hover: var(--color-error-subtle);
+    }
+}

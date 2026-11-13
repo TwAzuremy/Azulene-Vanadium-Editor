@@ -1,4 +1,8 @@
 .ave-context-menu__item {
+    --menu-item-color: var(--color-text-secondary);
+    --menu-item-color-hover: var(--color-brand-strong);
+    --menu-item-bg-hover: var(--color-brand-subtle);
+
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -14,7 +18,7 @@
     > .ave-text {
         flex: 1;
 
-        color: var(--color-text-secondary);
+        color: var(--menu-item-color);
         font-size: var(--font-size-md);
 
         transition: color var(--duration-theme-switch) var(--ease-standard);
@@ -23,7 +27,7 @@
 
     > .ave-icon,
     > .ave-context-menu__item-icon .ave-icon {
-        color: var(--color-text-secondary);
+        color: var(--menu-item-color);
 
         transition: color var(--duration-theme-switch) var(--ease-standard);
     }
@@ -33,12 +37,12 @@
     // `>` keeps the highlight out of the rows nested inside that panel.
     &:hover:not([data-disabled="true"]),
     &[data-hover="true"] {
-        background: var(--color-brand-subtle);
+        background: var(--menu-item-bg-hover);
 
         > .ave-text,
         > .ave-icon,
         > .ave-context-menu__item-icon .ave-icon {
-            color: var(--color-brand-strong);
+            color: var(--menu-item-color-hover);
         }
     }
 
@@ -90,9 +94,8 @@
         visibility: hidden;
         pointer-events: none;
 
-        transition:
-            opacity var(--duration-fast) var(--ease-out),
-            visibility 0s linear var(--duration-fast);
+        transition: opacity var(--duration-fast) var(--ease-out),
+        visibility 0s linear var(--duration-fast);
     }
 
     // `>` matters: the panel is a child of the row, and a descendant selector

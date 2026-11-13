@@ -4,6 +4,7 @@ import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import FileIcon from "@icons/file.svg?react";
 import FolderIcon from "@icons/folder-close.svg?react";
 import type { FileEntry } from "@/types/explorer/fs.ts";
+import { isSamePath } from "@features/explorer/pathUtils.ts";
 import type { BreadcrumbSegment } from "./breadcrumbPath.ts";
 
 /** One child of the listed folder: its glyph, name and active state. */
@@ -139,7 +140,11 @@ function AveBreadcrumbItem({
                             <BreadcrumbEntry
                                 key={entry.path}
                                 entry={entry}
-                                active={!entry.isFolder && entry.path === activePath}
+                                active={
+                                    !entry.isFolder &&
+                                    activePath !== null &&
+                                    isSamePath(entry.path, activePath)
+                                }
                                 onSelect={() => onEntrySelect(entry)}
                             />
                         ))}

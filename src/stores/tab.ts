@@ -1,5 +1,6 @@
 import { create } from "zustand/react";
 import { log } from "@/log/log.ts";
+import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
 
 /**
  * One open editor tab.
@@ -49,6 +50,25 @@ type TabStore = {
      * none of them active.
      */
     closeTab: (id: string) => void;
+
+    /**
+     * Rebases every tab that points at `path` or sits inside it onto
+     * `nextPath`, after a rename.
+     *
+     * The renamed entry's own tab also takes `name`; tabs inside a renamed
+     * folder keep their file name, only their prefix changes. The active tab
+     * follows the same rewrite, so the tab bar and the breadcrumb never point
+     * at a path that no longer exists.
+     */
+    renamePath: (path: string, nextPath: string, name: string) => void;
+
+    /**
+     * Closes every tab that points at `path` or sits inside it, after a delete.
+     *
+     * Uses {@link closeTab} one by one so the active tab still falls back to a
+     * neighbour instead of leaving the bar with tabs but no active one.
+     */
+    removePath: (path: string) => void;
 };
 
 /**
@@ -63,7 +83,10 @@ export const useTabStore = create<TabStore>((set, get) => ({
     activeTabId: null,
 
     openTab: (path, name) => {
-        const existing = get().tabs.find((tab) => tab.path === path);
+        // Paths from different surfaces can disagree about the separators (the
+        // breadcrumb lists with `/`, the explorer with `\`), so the reuse check
+        // compares the normalised form rather than the raw string.
+        const existing = get().tabs.find((tab) => isSamePath(tab.path, path));
 
         if (existing) {
             log.debug("Reusing the open tab for", path, "and activating it.");
@@ -104,5 +127,35 @@ export const useTabStore = create<TabStore>((set, get) => ({
         const nextActive = nextTabs[index] ?? nextTabs[index - 1] ?? null;
         log.debug("Closing the active tab:", id, "next active tab:", nextActive?.id ?? "none");
         set({ tabs: nextTabs, activeTabId: nextActive?.id ?? null });
+    },
+
+    renamePath: (path, nextPath, name) => {
+        const { tabs, activeTabId } = get();
+
+        const nextTabs = tabs.map((tab) => {
+            const rebased = rebasePath(tab.path, path, nextPath);
+
+            if (rebased === tab.path) return tab;
+
+            const isRenamedEntry = isSamePath(tab.path, path);
+            log.debug("Rebasing the tab:", tab.path, "->", rebased);
+
+            return { id: rebased, path: rebased, name: isRenamedEntry ? name : tab.name };
+        });
+
+        set({
+            tabs: nextTabs,
+            activeTabId: activeTabId === null ? null : rebasePath(activeTabId, path, nextPath),
+        });
+    },
+
+    removePath: (path) => {
+        const ids = get()
+            .tabs.filter((tab) => isSamePath(tab.path, path) || isPathInside(tab.path, path))
+            .map((tab) => tab.id);
+
+        for (const id of ids) {
+            get().closeTab(id);
+        }
     },
 }));

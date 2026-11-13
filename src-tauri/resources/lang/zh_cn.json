@@ -30,6 +30,8 @@
     "ave.context-menu.file.copy": "复制",
     "ave.context-menu.file.copy-path": "复制路径",
     "ave.context-menu.file.paste": "粘贴",
+    "ave.context-menu.file.rename": "重命名",
+    "ave.context-menu.file.delete": "删除",
     "ave.notification.settings.load-failed": "加载设置失败",
     "ave.notification.settings.save-failed": "保存设置失败",
     "ave.notification.workspace.open-failed": "打开工作区失败",
@@ -38,5 +40,8 @@
     "ave.notification.search.failed": "搜索失败",
     "ave.notification.clipboard.write-failed": "写入剪贴板失败",
     "ave.notification.clipboard.copy-path-failed": "复制路径失败",
-    "ave.notification.paste.failed": "粘贴失败"
+    "ave.notification.paste.failed": "粘贴失败",
+    "ave.notification.rename.invalid": "文件名包含不允许的字符",
+    "ave.notification.rename.failed": "重命名失败",
+    "ave.notification.delete.failed": "删除失败"
 }

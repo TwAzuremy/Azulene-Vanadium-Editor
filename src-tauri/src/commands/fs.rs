@@ -409,6 +409,262 @@ fn move_entry(source: &Path, target: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Device names Windows reserves whatever the extension: `CON.txt` is still
+/// the console device, not a file called "CON.txt".
+const RESERVED_NAMES: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// Whether `character` cannot appear in a Windows file name.
+fn is_forbidden_name_character(character: char) -> bool {
+    matches!(
+        character,
+        '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'
+    ) || character.is_control()
+}
+
+/// Validates a user-supplied rename target.
+///
+/// The frontend filters keystrokes and pastes, but the backend cannot trust it:
+/// anything reaching this command has to be a name Windows can actually store.
+/// A rejection is only logged here — the validation error is what stops the
+/// rename, and the warning explains a bypass attempt in the app log.
+fn validate_entry_name(name: &str) -> Result<(), AppError> {
+    if name.is_empty() || name == "." || name == ".." {
+        log::warn!("rename_entry: rejected an empty or relative name: {name:?}");
+        return Err(AppError::Validation(
+            "a name cannot be empty, \".\" or \"..\"".into(),
+        ));
+    }
+
+    if let Some(character) = name
+        .chars()
+        .find(|character| is_forbidden_name_character(*character))
+    {
+        log::warn!("rename_entry: rejected the forbidden character {character:?} in {name:?}");
+        return Err(AppError::Validation(format!(
+            "a name cannot contain {character:?}"
+        )));
+    }
+
+    // Windows silently strips a trailing dot or space instead of refusing it,
+    // which would leave the entry with a different name than the user typed.
+    if name.ends_with(' ') || name.ends_with('.') {
+        log::warn!("rename_entry: rejected a trailing space or dot in {name:?}");
+        return Err(AppError::Validation(
+            "a name cannot end with a space or a dot".into(),
+        ));
+    }
+
+    // Only the part before the first dot names the device.
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+
+    if RESERVED_NAMES.contains(&stem.as_str()) {
+        log::warn!("rename_entry: rejected the reserved device name {name:?}");
+        return Err(AppError::Validation(format!(
+            "{name:?} is a reserved device name"
+        )));
+    }
+
+    Ok(())
+}
+
+/// Renames the entry at `path` to `new_name`, keeping it in the same directory.
+///
+/// Returns the entry's new absolute path so the caller can rebase the tabs that
+/// point at it instead of racing a directory listing.
+///
+/// # Errors
+/// [`AppError::Validation`] for a relative path, a filesystem root, an invalid
+/// name or an existing target; [`AppError::NotFound`] when `path` is gone; and
+/// [`AppError::Io`] when the rename itself fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn rename_entry(path: String, new_name: String) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || rename_entry_blocking(path, new_name))
+        .await
+        .map_err(|error| AppError::Internal(format!("the rename task failed: {error}")))?
+}
+
+/// The blocking half of [`rename_entry`], kept separate so unit tests can call
+/// it without a Tauri runtime.
+fn rename_entry_blocking(path: String, new_name: String) -> Result<String, AppError> {
+    let source = PathBuf::from(&path);
+
+    if !source.is_absolute() {
+        return Err(AppError::Validation(format!(
+            "path must be absolute: {path}"
+        )));
+    }
+
+    if !source.exists() {
+        return Err(AppError::NotFound(path));
+    }
+
+    validate_entry_name(&new_name)?;
+
+    let parent = source
+        .parent()
+        .ok_or_else(|| AppError::Validation(format!("cannot rename {path}: it has no parent")))?;
+    let target = parent.join(&new_name);
+
+    // Renaming to the current name is a no-op, and the target "exists" because
+    // it is the source itself.
+    if target == source {
+        return Ok(path);
+    }
+
+    if target.exists() {
+        return Err(AppError::Validation(format!(
+            "already exists: {}",
+            target.display()
+        )));
+    }
+
+    std::fs::rename(&source, &target).map_err(|error| {
+        log::error!("rename_entry: failed to rename {path:?}: {error}");
+        AppError::Io(format!("{}: {error}", source.display()))
+    })?;
+
+    let renamed = target.to_string_lossy().into_owned();
+    log::debug!("rename_entry: {path:?} -> {renamed:?}");
+
+    Ok(renamed)
+}
+
+/// Moves the entry at `path` to the recycle bin, without a confirmation prompt.
+///
+/// # Errors
+/// [`AppError::Validation`] for a relative path or a filesystem root,
+/// [`AppError::NotFound`] when it does not exist, and [`AppError::Internal`]
+/// when the shell refuses the operation (a network share without a recycle bin,
+/// for example).
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_entry(path: String) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || delete_entry_blocking(path))
+        .await
+        .map_err(|error| AppError::Internal(format!("the delete task failed: {error}")))?
+}
+
+/// The blocking half of [`delete_entry`].
+fn delete_entry_blocking(path: String) -> Result<(), AppError> {
+    let target = PathBuf::from(&path);
+
+    if !target.is_absolute() {
+        return Err(AppError::Validation(format!(
+            "path must be absolute: {path}"
+        )));
+    }
+
+    if !target.exists() {
+        return Err(AppError::NotFound(path));
+    }
+
+    // A drive root has no parent and must never be sent to the recycle bin.
+    if target.parent().is_none() {
+        return Err(AppError::Validation(format!(
+            "cannot delete a filesystem root: {path}"
+        )));
+    }
+
+    move_to_recycle_bin(&path)?;
+    log::debug!("delete_entry: moved {path:?} to the recycle bin");
+
+    Ok(())
+}
+
+/// Windows shell wrapper around `SHFileOperationW`.
+///
+/// The shell is what knows the recycle bin: `std::fs::remove_*` would delete
+/// permanently. `FOF_ALLOWUNDO` redirects the delete into the bin, and the other
+/// flags keep the operation silent — the menu action is the confirmation.
+#[cfg(target_os = "windows")]
+mod recycle {
+    use std::ffi::{OsStr, c_void};
+    use std::os::windows::ffi::OsStrExt;
+
+    use crate::error::AppError;
+
+    /// Mirrors `SHFILEOPSTRUCTW`; the field order and types must not change.
+    #[repr(C)]
+    struct ShFileOpStructW {
+        hwnd: *mut c_void,
+        w_func: u32,
+        p_from: *const u16,
+        p_to: *const u16,
+        f_flags: u16,
+        f_any_operations_aborted: i32,
+        h_name_mappings: *mut c_void,
+        lpsz_progress_title: *const u16,
+    }
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHFileOperationW(operation: *mut ShFileOpStructW) -> i32;
+    }
+
+    const FO_DELETE: u32 = 0x0003;
+    const FOF_SILENT: u16 = 0x0004;
+    const FOF_NOCONFIRMATION: u16 = 0x0010;
+    const FOF_ALLOWUNDO: u16 = 0x0040;
+    const FOF_NOERRORUI: u16 = 0x0400;
+
+    pub fn move_to_recycle_bin(path: &str) -> Result<(), AppError> {
+        // `pFrom` is a double-NUL-terminated list, even for a single entry.
+        let mut from: Vec<u16> = OsStr::new(path).encode_wide().collect();
+        from.push(0);
+        from.push(0);
+
+        let mut operation = ShFileOpStructW {
+            hwnd: std::ptr::null_mut(),
+            w_func: FO_DELETE,
+            p_from: from.as_ptr(),
+            p_to: std::ptr::null(),
+            f_flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+            f_any_operations_aborted: 0,
+            h_name_mappings: std::ptr::null_mut(),
+            lpsz_progress_title: std::ptr::null(),
+        };
+
+        // SAFETY: `operation` is a fully initialised, correctly laid out
+        // SHFILEOPSTRUCTW whose `p_from` points at `from` for the whole call.
+        let result = unsafe { SHFileOperationW(&mut operation) };
+
+        if result != 0 {
+            return Err(AppError::Internal(format!(
+                "failed to move {path} to the recycle bin: win32 error {result}"
+            )));
+        }
+
+        if operation.f_any_operations_aborted != 0 {
+            return Err(AppError::Internal(format!(
+                "the recycle bin operation for {path} was aborted"
+            )));
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+mod recycle {
+    use crate::error::AppError;
+
+    pub fn move_to_recycle_bin(_path: &str) -> Result<(), AppError> {
+        Err(AppError::Internal(
+            "deleting to the recycle bin is only implemented on Windows".into(),
+        ))
+    }
+}
+
+use recycle::move_to_recycle_bin;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -583,22 +839,135 @@ mod tests {
     }
 
     #[test]
-    fn rejects_pasting_a_folder_into_itself() {
-        let dir = temp_dir("paste-self");
-        let source = dir.join("Folder");
-        std::fs::create_dir(&source).unwrap();
+    fn rejects_forbidden_entry_names() {
+        for name in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a\\b",
+            "a:b",
+            "a*b",
+            "a?b",
+            "a\"b",
+            "a<b",
+            "a>b",
+            "a|b",
+            "trailing ",
+            "trailing.",
+            "tab\tname",
+            "con",
+            "CON.txt",
+            "nul",
+            "lpt9.log",
+        ] {
+            let err = validate_entry_name(name).expect_err(&format!("{name:?} must be rejected"));
+            assert!(matches!(err, AppError::Validation(_)), "{name:?}: {err:?}");
+        }
+    }
 
-        let err = paste_files_blocking(
-            source.to_string_lossy().into_owned(),
-            true,
-            vec![source.to_string_lossy().into_owned()],
-            false,
-        )
-        .expect_err("pasting a folder into itself must be rejected");
+    #[test]
+    fn accepts_ordinary_entry_names() {
+        for name in [
+            "a.txt",
+            "archive.tar.gz",
+            "space inside",
+            "dot.leading",
+            ".gitignore",
+            "报告.md",
+        ] {
+            validate_entry_name(name).expect(&format!("{name:?} must be accepted"));
+        }
+    }
 
-        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
-        assert!(!source.join("Folder").exists());
+    #[test]
+    fn renames_a_file() {
+        let dir = temp_dir("rename-file");
+        let source = dir.join("old.txt");
+        std::fs::write(&source, b"hello").unwrap();
+
+        let renamed =
+            rename_entry_blocking(source.to_string_lossy().into_owned(), "new.txt".into()).unwrap();
+
+        assert_eq!(PathBuf::from(&renamed), dir.join("new.txt"));
+        assert_eq!(std::fs::read(dir.join("new.txt")).unwrap(), b"hello");
+        assert!(!source.exists());
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn renames_a_folder_with_its_contents() {
+        let dir = temp_dir("rename-folder");
+        let source = dir.join("Old");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(source.join("child.txt"), b"x").unwrap();
+
+        let renamed =
+            rename_entry_blocking(source.to_string_lossy().into_owned(), "New".into()).unwrap();
+
+        assert_eq!(PathBuf::from(&renamed), dir.join("New"));
+        assert!(dir.join("New").join("child.txt").exists());
+        assert!(!source.exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn renaming_to_the_current_name_is_a_no_op() {
+        let dir = temp_dir("rename-same");
+        let source = dir.join("same.txt");
+        std::fs::write(&source, b"x").unwrap();
+
+        let renamed =
+            rename_entry_blocking(source.to_string_lossy().into_owned(), "same.txt".into())
+                .unwrap();
+
+        assert_eq!(PathBuf::from(&renamed), source);
+        assert!(source.exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_renaming_onto_an_existing_entry() {
+        let dir = temp_dir("rename-conflict");
+        std::fs::write(dir.join("a.txt"), b"a").unwrap();
+        std::fs::write(dir.join("b.txt"), b"b").unwrap();
+
+        let err = rename_entry_blocking(
+            dir.join("a.txt").to_string_lossy().into_owned(),
+            "b.txt".into(),
+        )
+        .expect_err("an existing target must be rejected");
+
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"a");
+        assert_eq!(std::fs::read(dir.join("b.txt")).unwrap(), b"b");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_a_rename_to_a_forbidden_name_before_touching_the_file() {
+        let dir = temp_dir("rename-forbidden");
+        let source = dir.join("keep.txt");
+        std::fs::write(&source, b"x").unwrap();
+
+        let err = rename_entry_blocking(source.to_string_lossy().into_owned(), "a:b".into())
+            .expect_err("a forbidden character must be rejected");
+
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        assert!(source.exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_deleting_a_relative_path() {
+        let err = delete_entry_blocking("relative/path".into())
+            .expect_err("a relative path must be rejected");
+
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
     }
 }

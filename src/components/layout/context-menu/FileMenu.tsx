@@ -1,3 +1,4 @@
+import "./file-menu.scss";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import AveContextMenuItem from "@ui/context-menu/AveContextMenuItem.tsx";
@@ -8,9 +9,12 @@ import AveDivider from "@ui/divider/AveDivider.tsx";
 import { clipboardApi } from "@/api/clipboard.ts";
 import { fsApi } from "@/api/fs.ts";
 import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
+import { useRenameStore } from "@/stores/rename.ts";
+import { useTabStore } from "@/stores/tab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
+import { parentFolder } from "@features/explorer/pathUtils.ts";
 import type { ClipboardFiles } from "@/types/explorer/fs.ts";
 
 /**
@@ -60,6 +64,8 @@ function FileMenu({ target, close }: FileMenuProps) {
     const workspacePath = useWorkspaceStore((state) => state.workspace?.path ?? null);
     const markCut = useFileClipboardStore((state) => state.markCut);
     const clearCut = useFileClipboardStore((state) => state.clearCut);
+    const startRename = useRenameStore((state) => state.startRename);
+    const removeTabPath = useTabStore((state) => state.removePath);
 
     // `null` until the first read settles; the paste row stays disabled until
     // the clipboard is known to hold files.
@@ -181,6 +187,53 @@ function FileMenu({ target, close }: FileMenuProps) {
         }
     }, [clearCut, clipboard, close, isFolder, path, t, workspacePath]);
 
+    /**
+     * Hands the entry to the tree's inline editor.
+     *
+     * The row, not the menu, owns the input: the menu reports the path and
+     * closes immediately, so its own dismissal cannot race with focusing the
+     * field.
+     */
+    const rename = useCallback(() => {
+        if (path === null) return;
+
+        startRename(path);
+        close();
+    }, [close, path, startRename]);
+
+    /**
+     * Deletes as soon as the row is clicked: the menu action is the decision,
+     * and the entry stays recoverable from the recycle bin.
+     */
+    const remove = useCallback(async () => {
+        if (path === null) return;
+
+        // The menu must not hover over the tree while the shell moves the entry
+        // to the bin, so it closes before the request settles.
+        close();
+
+        try {
+            await fsApi.remove(path);
+
+            // A deleted entry cannot stay open in a tab, and a cut mark for it
+            // would describe an entry that no longer exists.
+            removeTabPath(path);
+
+            if (useFileClipboardStore.getState().cutPaths.includes(path)) {
+                clearCut();
+            }
+
+            window.dispatchEvent(
+                new CustomEvent("ave:files-changed", {
+                    detail: { folders: [parentFolder(path)] },
+                }),
+            );
+        } catch (error) {
+            log.error(`Failed to delete ${path}:`, error);
+            notification.error(t("ave.notification.delete.failed"));
+        }
+    }, [clearCut, close, path, removeTabPath, t]);
+
     const canUseEntry = path !== null;
     const canPaste =
         clipboard !== null &&
@@ -229,6 +282,21 @@ function FileMenu({ target, close }: FileMenuProps) {
                 disabled={!canPaste}
                 onClick={() => {
                     void paste();
+                }}
+            />
+            <AveContextMenuItem
+                icon={<AveIcon name={"edit"} size={"small"} />}
+                text={<AveText tKey={"ave.context-menu.file.rename"} />}
+                disabled={!canUseEntry}
+                onClick={rename}
+            />
+            <AveContextMenuItem
+                data-level={"danger"}
+                icon={<AveIcon name={"clear"} size={"small"} />}
+                text={<AveText tKey={"ave.context-menu.file.delete"} />}
+                disabled={!canUseEntry}
+                onClick={() => {
+                    void remove();
                 }}
             />
         </div>

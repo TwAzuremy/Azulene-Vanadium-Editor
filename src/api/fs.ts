@@ -44,4 +44,29 @@ export const fsApi = {
         paths: string[],
         cut: boolean,
     ): Promise<PasteResult> => call(() => commands.pasteFiles(target, targetIsFolder, paths, cut)),
+
+    /**
+     * Renames the entry at `path` to `newName` inside its current directory.
+     *
+     * The backend re-validates the name — the input's keystroke filter is a
+     * convenience, not a guarantee — and returns the entry's new absolute path,
+     * which open tabs use to rebase their identity.
+     *
+     * @param path Absolute path of the entry to rename.
+     * @param newName New bare name (no directory separators).
+     */
+    rename: (path: string, newName: string): Promise<string> =>
+        call(() => commands.renameEntry(path, newName)),
+
+    /**
+     * Moves the entry at `path` to the recycle bin.
+     *
+     * Deliberately asks for no confirmation: the menu action is the decision,
+     * and the entry stays recoverable from the bin.
+     *
+     * @param path Absolute path of the file or folder to delete.
+     */
+    remove: async (path: string): Promise<void> => {
+        await call(() => commands.deleteEntry(path));
+    },
 };
