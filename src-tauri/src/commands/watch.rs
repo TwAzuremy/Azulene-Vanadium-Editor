@@ -455,6 +455,12 @@ mod platform {
                 )
             };
 
+            // A nonzero return only reports that the request was queued: with an
+            // overlapped handle the call returns before the read completes and
+            // fills the buffer asynchronously, so the return value says nothing
+            // about the result. Treating it as "already completed" made every
+            // watcher die on its first read: `GetOverlappedResult(..., 0)` on a
+            // still-pending request reports `ERROR_IO_INCOMPLETE` (996).
             if read == 0 {
                 let code = unsafe { GetLastError() };
 
@@ -463,18 +469,21 @@ mod platform {
                     let _ = sender.send(Change::Full);
                     break;
                 }
+            }
 
-                let handles = [stop_event, event];
-                let wait = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) };
+            // Waits for whichever comes first: the stop request or the read's
+            // completion event. A read that finished synchronously has already
+            // signalled the event, so this returns immediately for it as well.
+            let handles = [stop_event, event];
+            let wait = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) };
 
-                // Anything but the I/O event means the wait was abandoned:
-                // cancel and drain the request so the buffer is not written
-                // after this function returns.
-                if wait != WAIT_OBJECT_0 + 1 {
-                    unsafe { CancelIoEx(handle, &mut overlapped) };
-                    unsafe { GetOverlappedResult(handle, &mut overlapped, &mut returned, 1) };
-                    break;
-                }
+            // Anything but the I/O event means the wait was abandoned:
+            // cancel and drain the request so the buffer is not written
+            // after this function returns.
+            if wait != WAIT_OBJECT_0 + 1 {
+                unsafe { CancelIoEx(handle, &mut overlapped) };
+                unsafe { GetOverlappedResult(handle, &mut overlapped, &mut returned, 1) };
+                break;
             }
 
             // Covers both paths: a read that completed synchronously still has
@@ -626,8 +635,12 @@ mod platform {
 
     #[cfg(test)]
     mod tests {
-        use super::folders_from_buffer;
+        use super::*;
+        use std::os::windows::ffi::OsStrExt;
         use std::path::Path;
+        use std::sync::atomic::AtomicBool;
+        use std::sync::mpsc;
+        use std::time::Duration;
 
         /// Builds one `FILE_NOTIFY_INFORMATION` record.
         fn record(name: &str, next: usize) -> Vec<u8> {
@@ -689,6 +702,75 @@ mod platform {
             buffer.truncate(14);
 
             assert!(folders_from_buffer(&buffer, Path::new(r"C:\work")).is_empty());
+        }
+
+        /// Drives the real read loop against a temporary directory.
+        ///
+        /// Regression test for the watcher exiting on its first read: a queued
+        /// overlapped request has not completed yet, so the loop must wait for
+        /// the event instead of treating a nonzero return as completion.
+        #[test]
+        fn reads_a_real_directory_until_stopped() {
+            let root = std::env::temp_dir().join("ave-watch-loop-test");
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).expect("create the test directory");
+
+            let wide: Vec<u16> = root
+                .as_os_str()
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+
+            let handle = unsafe {
+                CreateFileW(
+                    wide.as_ptr(),
+                    FILE_LIST_DIRECTORY,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    std::ptr::null_mut(),
+                    OPEN_EXISTING,
+                    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert!(!handle.is_null() && handle != INVALID_HANDLE_VALUE);
+
+            let stop_event = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null()) };
+            assert!(!stop_event.is_null());
+
+            let stop = AtomicBool::new(false);
+            let (sender, receiver) = mpsc::channel();
+            let thread_root = root.clone();
+
+            // Bits instead of pointers: the reader only needs the handles as
+            // integers, and raw pointers are not `Send`.
+            let handle_bits = handle as usize;
+            let stop_event_bits = stop_event as usize;
+
+            let reader = std::thread::spawn(move || {
+                // `read_changes` closes the directory handle when it returns.
+                read_changes(handle_bits, &thread_root, &stop, stop_event_bits, sender);
+            });
+
+            std::thread::sleep(Duration::from_millis(100));
+            std::fs::write(root.join("appeared.txt"), b"x")
+                .expect("write a file into the watched tree");
+
+            let batch = receiver
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the watcher reports the new file");
+
+            match batch {
+                Change::Folders(folders) => {
+                    assert_eq!(folders, vec![root.to_string_lossy().into_owned()]);
+                }
+                Change::Full => panic!("expected the parent folder of the new file"),
+            }
+
+            unsafe { SetEvent(stop_event) };
+            reader.join().expect("the reader thread stops");
+            unsafe { CloseHandle(stop_event) };
+
+            std::fs::remove_dir_all(&root).expect("remove the test directory");
         }
     }
 }
