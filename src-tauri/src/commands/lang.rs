@@ -10,6 +10,7 @@ use crate::error::AppError;
 use crate::utils::layered_fs::FsState;
 use std::collections::HashMap;
 use tauri::State;
+use tauri_plugin_log::log;
 
 /// A parsed language pack: key → localized string.
 ///
@@ -34,6 +35,22 @@ fn rel(code: &str) -> String {
 #[tauri::command]
 #[specta::specta]
 pub fn read_lang(fs: State<'_, FsState>, code: String) -> Result<LangPack, AppError> {
+    let started = std::time::Instant::now();
+    log::debug!("read_lang: loading language pack {code:?}");
+
     // `FsError` keeps its structured context until this IPC boundary.
-    fs.0.read_json(&rel(&code)).map_err(Into::into)
+    match fs.0.read_json::<LangPack>(&rel(&code)) {
+        Ok(pack) => {
+            log::debug!(
+                "read_lang: loaded {code:?} ({} keys) in {:?}",
+                pack.len(),
+                started.elapsed()
+            );
+            Ok(pack)
+        }
+        Err(error) => {
+            log::error!("read_lang: failed to load {code:?}: {error}");
+            Err(error.into())
+        }
+    }
 }

@@ -29,6 +29,7 @@ use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_log::log;
 
 use crate::error::FsError;
 
@@ -73,6 +74,7 @@ fn check_rel(rel: &str) -> Result<(), FsError> {
         || rel.contains(':')
         || rel.split(['/', '\\']).any(|seg| seg == "..");
     if bad {
+        log::debug!("rejected an unsafe relative path: {rel:?}");
         Err(FsError::Forbidden(rel.into()))
     } else {
         Ok(())
@@ -110,8 +112,14 @@ impl LayeredFs {
             .app_data_dir()
             // Tauri's error type, wrapped as a generic I/O error to keep
             // `FsError` small.
-            .map_err(|e| FsError::Io("app_data_dir".into(), std::io::Error::other(e)))?;
-        Ok(base.join(rel))
+            .map_err(|e| {
+                log::error!("failed to resolve the app data directory: {e}");
+                FsError::Io("app_data_dir".into(), std::io::Error::other(e))
+            })?;
+        let path = base.join(rel);
+        log::debug!("user path for {rel:?}: {}", path.display());
+
+        Ok(path)
     }
 
     /// Resolves `rel` against the bundled resource directory.
@@ -122,10 +130,18 @@ impl LayeredFs {
     fn resource_path(&self, rel: &str) -> Result<PathBuf, FsError> {
         check_rel(rel)?;
 
-        self.app
+        let path = self
+            .app
             .path()
             .resolve(rel, BaseDirectory::Resource)
-            .map_err(|e| FsError::Io(format!("resolve resource {rel}"), std::io::Error::other(e)))
+            .map_err(|e| {
+                log::error!("failed to resolve the resource path {rel:?}: {e}");
+                FsError::Io(format!("resolve resource {rel}"), std::io::Error::other(e))
+            })?;
+
+        log::debug!("resource path for {rel:?}: {}", path.display());
+
+        Ok(path)
     }
 
     /// Returns the path to read from: user layer first, resource layer as
@@ -141,14 +157,17 @@ impl LayeredFs {
     fn locate(&self, rel: &str) -> Result<PathBuf, FsError> {
         let user = self.user_path(rel)?;
         if user.is_file() {
+            log::debug!("{rel:?} resolved in the user layer");
             return Ok(user);
         }
 
         let res = self.resource_path(rel)?;
         if res.is_file() {
+            log::debug!("{rel:?} resolved in the resource layer");
             return Ok(res);
         }
 
+        log::debug!("{rel:?} was not found in either layer");
         Err(FsError::NotFound(rel.into()))
     }
 
@@ -165,7 +184,14 @@ impl LayeredFs {
     pub fn read_bytes(&self, rel: &str) -> Result<Vec<u8>, FsError> {
         let path = self.locate(rel)?;
 
-        std::fs::read(&path).map_err(|e| io_err(&path, e))
+        let bytes = std::fs::read(&path).map_err(|e| {
+            log::error!("failed to read {}: {e}", path.display());
+            io_err(&path, e)
+        })?;
+
+        log::debug!("read {} byte(s) from {}", bytes.len(), path.display());
+
+        Ok(bytes)
     }
 
     /// Reads `rel` as UTF-8 text (BOM stripped) from the first layer that
@@ -174,7 +200,14 @@ impl LayeredFs {
     pub fn read_string(&self, rel: &str) -> Result<String, FsError> {
         let path = self.locate(rel)?;
 
-        read_text(&path)
+        let text = read_text(&path)?;
+        log::debug!(
+            "read {} byte(s) as text from {}",
+            text.len(),
+            path.display()
+        );
+
+        Ok(text)
     }
 
     /// Reads `rel` as JSON into `T`; a leading UTF-8 BOM is tolerated (see
@@ -186,8 +219,12 @@ impl LayeredFs {
     pub fn read_json<T: DeserializeOwned>(&self, rel: &str) -> Result<T, FsError> {
         let path = self.locate(rel)?;
         let raw = read_text(&path)?;
-        serde_json::from_str(&raw)
-            .map_err(|e| FsError::Parse(path.display().to_string(), e.to_string()))
+        let value = serde_json::from_str(&raw)
+            .map_err(|e| FsError::Parse(path.display().to_string(), e.to_string()))?;
+
+        log::debug!("parsed JSON from {}", path.display());
+
+        Ok(value)
     }
 
     /// Writes `bytes` to `$APPDATA/<rel>`, creating parent directories as needed,
@@ -207,10 +244,19 @@ impl LayeredFs {
     /// filesystem failure (directory creation, temp write or rename).
     pub fn write_user(&self, rel: &str, bytes: &[u8]) -> Result<PathBuf, FsError> {
         let path = self.user_path(rel)?;
+
+        log::debug!("writing {} byte(s) to {}", bytes.len(), path.display());
+
         if let Some(parent) = path.parent() {
             // `rel` is non-empty and relative, so `parent()` is always `Some`;
             // the guard keeps the code total.
-            std::fs::create_dir_all(parent).map_err(|e| io_err(parent, e))?;
+            std::fs::create_dir_all(parent).map_err(|e| {
+                log::error!(
+                    "failed to create the parent directory {}: {e}",
+                    parent.display()
+                );
+                io_err(parent, e)
+            })?;
         }
 
         // Same-directory rename is atomic on POSIX and Windows (MOVEFILE_REPLACE_EXISTING).
@@ -218,13 +264,28 @@ impl LayeredFs {
         tmp_os.push(".tmp");
         let tmp = PathBuf::from(tmp_os);
 
-        std::fs::write(&tmp, bytes).map_err(|e| io_err(&tmp, e))?;
+        std::fs::write(&tmp, bytes).map_err(|e| {
+            log::error!("failed to write the temporary file {}: {e}", tmp.display());
+            io_err(&tmp, e)
+        })?;
         if let Err(e) = std::fs::rename(&tmp, &path) {
             // Don't leave a stray `.tmp` behind if the rename is rejected
             // (e.g. the target is locked on Windows).
-            let _ = std::fs::remove_file(&tmp);
+            log::error!(
+                "failed to move the temporary file over {}: {e}",
+                path.display()
+            );
+            if let Err(cleanup) = std::fs::remove_file(&tmp) {
+                log::warn!(
+                    "failed to remove the leftover temporary file {}: {cleanup}",
+                    tmp.display()
+                );
+            }
             return Err(io_err(&path, e));
         }
+
+        log::debug!("wrote {} byte(s) to {}", bytes.len(), path.display());
+
         Ok(path)
     }
 
@@ -241,13 +302,26 @@ impl LayeredFs {
     pub fn rename_user_to(&self, rel: &str, backup_rel: &str) -> Result<Option<PathBuf>, FsError> {
         let src = self.user_path(rel)?;
         if !src.is_file() {
+            log::debug!("nothing to back up for {rel:?}");
             return Ok(None);
         }
         let dst = self.user_path(backup_rel)?;
         if let Some(parent) = dst.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| io_err(parent, e))?;
+            std::fs::create_dir_all(parent).map_err(|e| {
+                log::error!(
+                    "failed to create the backup directory {}: {e}",
+                    parent.display()
+                );
+                io_err(parent, e)
+            })?;
         }
-        std::fs::rename(&src, &dst).map_err(|e| io_err(&src, e))?;
+        std::fs::rename(&src, &dst).map_err(|e| {
+            log::error!("failed to move {} to {}: {e}", src.display(), dst.display());
+            io_err(&src, e)
+        })?;
+
+        log::debug!("backed up {} to {}", src.display(), dst.display());
+
         Ok(Some(dst))
     }
 
@@ -273,11 +347,20 @@ impl LayeredFs {
     pub fn remove_user(&self, rel: &str) -> Result<bool, FsError> {
         let path = self.user_path(rel)?;
         match std::fs::remove_file(&path) {
-            Ok(()) => Ok(true),
+            Ok(()) => {
+                log::debug!("removed {}", path.display());
+                Ok(true)
+            }
             // Missing user override is a no-op, so callers can delete
             // defensively without checking existence first.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(io_err(&path, e)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                log::debug!("no user file to remove at {}", path.display());
+                Ok(false)
+            }
+            Err(e) => {
+                log::error!("failed to remove {}: {e}", path.display());
+                Err(io_err(&path, e))
+            }
         }
     }
 }

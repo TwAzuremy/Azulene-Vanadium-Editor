@@ -1,5 +1,6 @@
 import { create } from "zustand/react";
 import type { Workspace } from "@/types/explorer/workspace.ts";
+import { log } from "@/log/log.ts";
 
 /**
  * Store state and actions for the opened workspace.
@@ -23,5 +24,13 @@ type WorkspaceStore = {
 /** Zustand store for the workspace the explorer is showing. */
 export const useWorkspaceStore = create<WorkspaceStore>((set) => ({
     workspace: null,
-    setWorkspace: (workspace) => set({ workspace }),
+    setWorkspace: (workspace) => {
+        if (workspace === null) {
+            log.debug("Cleared the open workspace.");
+        } else {
+            log.debug("Workspace set:", workspace.path, "entries:", workspace.entries.length);
+        }
+
+        set({ workspace });
+    },
 }));

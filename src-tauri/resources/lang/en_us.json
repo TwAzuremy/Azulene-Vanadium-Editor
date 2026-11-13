@@ -29,5 +29,11 @@
     "ave.context-menu.file.cut": "Cut",
     "ave.context-menu.file.copy": "Copy",
     "ave.context-menu.file.copy-path": "Copy Path",
-    "ave.context-menu.file.paste": "Paste"
+    "ave.context-menu.file.paste": "Paste",
+    "ave.notification.settings.load-failed": "Failed to load settings",
+    "ave.notification.settings.save-failed": "Failed to save settings",
+    "ave.notification.workspace.open-failed": "Failed to open workspace",
+    "ave.notification.folder.read-failed": "Failed to read folder",
+    "ave.notification.reveal.failed": "Could not open in File Explorer",
+    "ave.notification.search.failed": "Search failed"
 }

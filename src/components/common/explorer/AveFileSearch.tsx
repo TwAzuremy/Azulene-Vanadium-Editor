@@ -11,6 +11,7 @@ import AveCheckbox, { type AveCheckboxValue } from "@ui/checkbox/AveCheckbox.tsx
 import { searchApi } from "@/api/search.ts";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import { log } from "@/log/log.ts";
+import { notification } from "@/stores/notification.ts";
 import {
     isSearchOption,
     readSearchOptions,
@@ -59,9 +60,24 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
         // An empty query or no workspace ends the search: the list goes back to
         // the tree. The id is bumped first so a search in flight is dropped.
         if (query === "" || workspacePath === null) {
+            log.debug(
+                query === ""
+                    ? "Search cleared, showing the workspace tree."
+                    : "Search skipped, no workspace is open.",
+            );
             onResults(null);
             return;
         }
+
+        const started = performance.now();
+        log.debug(
+            "Searching the workspace:",
+            workspacePath,
+            "| query:",
+            query,
+            "| options:",
+            searchOptions,
+        );
 
         try {
             const matches = await searchApi.find({
@@ -70,9 +86,16 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
                 ...toSearchFlags(searchOptions),
             });
 
+            const elapsed = Math.round(performance.now() - started);
+
             // A result for an older query is dropped instead of replacing what
             // the latest one reports.
-            if (searchId !== latestSearch.current) return;
+            if (searchId !== latestSearch.current) {
+                log.debug("Dropping a stale search result:", query, "| matches:", matches.length);
+                return;
+            }
+
+            log.debug("Search finished:", query, "| matches:", matches.length, "| ms:", elapsed);
 
             // The backend reports the path and the file name; `ext` and `size`
             // stay unknown — the list renders neither.
@@ -86,9 +109,12 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
                 })),
             );
         } catch (error) {
-            log.error("Failed to search the workspace: ", error);
+            // A stale failure belongs to a query the user already replaced.
+            if (searchId !== latestSearch.current) return;
 
-            if (searchId === latestSearch.current) onResults([]);
+            log.error("Failed to search the workspace:", error, "| query:", query);
+            notification.error(t("ave.notification.search.failed"));
+            onResults([]);
         }
     }
 

@@ -25,8 +25,7 @@ use std::path::PathBuf;
 ///
 /// [`make_builder`]: azulene_vanadium_lib::make_builder
 fn main() {
-    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../src/bindings.ts");
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
 
     azulene_vanadium_lib::make_builder()
         .export(specta_typescript::Typescript::default(), out)

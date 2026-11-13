@@ -1,4 +1,5 @@
 import { create } from "zustand/react";
+import { log } from "@/log/log.ts";
 
 /**
  * One open editor tab.
@@ -65,33 +66,43 @@ export const useTabStore = create<TabStore>((set, get) => ({
         const existing = get().tabs.find((tab) => tab.path === path);
 
         if (existing) {
+            log.debug("Reusing the open tab for", path, "and activating it.");
             set({ activeTabId: existing.id });
             return;
         }
 
+        log.debug("Opening a tab:", name, "at", path);
         set((state) => ({
             tabs: [...state.tabs, { id: path, name, path }],
             activeTabId: path,
         }));
     },
 
-    activateTab: (id) => set({ activeTabId: id }),
+    activateTab: (id) => {
+        log.debug("Activating the tab:", id);
+        set({ activeTabId: id });
+    },
 
     closeTab: (id) => {
         const { tabs, activeTabId } = get();
         const index = tabs.findIndex((tab) => tab.id === id);
 
-        if (index === -1) return;
+        if (index === -1) {
+            log.warn("Ignoring a close request for an unknown tab:", id);
+            return;
+        }
 
         const nextTabs = tabs.filter((tab) => tab.id !== id);
 
         // Closing an inactive tab leaves the active one alone.
         if (activeTabId !== id) {
+            log.debug("Closing the inactive tab:", id);
             set({ tabs: nextTabs });
             return;
         }
 
         const nextActive = nextTabs[index] ?? nextTabs[index - 1] ?? null;
+        log.debug("Closing the active tab:", id, "next active tab:", nextActive?.id ?? "none");
         set({ tabs: nextTabs, activeTabId: nextActive?.id ?? null });
     },
 }));

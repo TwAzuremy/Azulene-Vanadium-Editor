@@ -15,6 +15,8 @@ import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import { dialog } from "@/stores/dialog.ts";
 import AveSettings from "@layout/settings/AveSettings.tsx";
 import AveExplorer from "@/components/common/explorer/AveExplorer";
+import { useTranslation } from "react-i18next";
+import { notification } from "@/stores/notification.ts";
 
 const LOGO = `${import.meta.env.BASE_URL}azulene.svg`;
 
@@ -82,10 +84,11 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
                 },
             );
         })
-        .catch(log.error);
+        .catch((e) => log.error("Failed to run the theme switch animation:", e));
 }
 
 function AveSidebar() {
+    const { t } = useTranslation();
     const cfg = useConfigStore((s) => s.config?.is_dark);
     const [version, setVersion] = React.useState<string>("");
     // Animation origin: the toggle button. `ref` on `AveIconToggleButton`
@@ -103,19 +106,36 @@ function AveSidebar() {
      */
     function syncTheme(dark: boolean): void {
         const store = useConfigStore.getState();
+        log.debug("Persisting the theme:", dark ? "dark" : "light");
 
         store
             .update({ is_dark: dark })
-            .then(() => switchTheme(themeButtonRef.current, dark))
+            .then(() => {
+                log.debug("Theme persisted:", dark ? "dark" : "light");
+
+                // The save is done; a missing View Transitions API must not be
+                // reported as a failed save.
+                try {
+                    switchTheme(themeButtonRef.current, dark);
+                } catch (e) {
+                    log.error("Failed to start the theme switch animation:", e);
+                }
+            })
             .catch((e) => {
                 log.error("Failed to sync theme state:", e);
+                notification.error(t("ave.notification.settings.save-failed"));
             });
     }
 
     // Fetch the version once on mount; no cleanup needed — the component lives
     // for the app's lifetime and a late `setVersion` is a no-op in React 18+.
     useEffect(() => {
-        getVersion().then(setVersion).catch(log.error);
+        getVersion()
+            .then((v) => {
+                log.debug("Application version:", v);
+                setVersion(v);
+            })
+            .catch((e) => log.error("Failed to read the application version:", e));
     }, []);
 
     // One-shot: apply the persisted theme once the config has loaded. The ref
@@ -126,6 +146,7 @@ function AveSidebar() {
         if (cfg === null || cfg === void 0 || didInitTheme.current) return;
         didInitTheme.current = true;
 
+        log.debug("Applying the persisted theme:", isDark ? "dark" : "light");
         document.documentElement.dataset.theme = isDark ? "dark" : "light";
     }, [cfg, isDark]);
 
@@ -139,15 +160,23 @@ function AveSidebar() {
      * `undefined` at runtime while typed `boolean`.
      */
     async function openSettings() {
-        const ok = await dialog.showModal<boolean>({
-            // A DialogRender (not a ReactNode) so `close` can be handed to
-            // AveSettings, which commits its result through it.
-            content: ({ close }) => <AveSettings close={close} />,
-        });
+        log.debug("Opening the settings dialog.");
 
-        // TODO: placeholder, behaviour to be decided. `ok` may be `undefined`
-        // (dismissed), which is not the same as "user chose false".
-        if (ok) void 0;
+        try {
+            const ok = await dialog.showModal<boolean>({
+                // A DialogRender (not a ReactNode) so `close` can be handed to
+                // AveSettings, which commits its result through it.
+                content: ({ close }) => <AveSettings close={close} />,
+            });
+
+            log.debug("Settings dialog closed with result:", ok);
+
+            // TODO: placeholder, behaviour to be decided. `ok` may be `undefined`
+            // (dismissed), which is not the same as "user chose false".
+            if (ok) void 0;
+        } catch (e) {
+            log.error("Failed to open the settings dialog:", e);
+        }
     }
 
     return (

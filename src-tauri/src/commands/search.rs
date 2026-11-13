@@ -97,6 +97,8 @@ pub async fn search_files(
     fs: State<'_, FsState>,
     request: SearchRequest,
 ) -> Result<Vec<SearchMatch>, AppError> {
+    let started = std::time::Instant::now();
+
     log::debug!(
         "search_files: backend = {:?}, query = {:?}, folder = {}, case = {}, whole_word = {}, regex = {}",
         request.backend,
@@ -116,11 +118,27 @@ pub async fn search_files(
     let folder = Path::new(&request.folder);
     let excluded = SearchExclusions::load(&fs.0);
     let found = match request.backend {
-        SearchBackend::Everything => state.search(folder, &request.query, options, &excluded)?,
-        SearchBackend::Native => native_search::search(folder, &request.query, options, &excluded)?,
-    };
+        SearchBackend::Everything => state.search(folder, &request.query, options, &excluded),
+        SearchBackend::Native => native_search::search(folder, &request.query, options, &excluded),
+    }
+    .map_err(|error| {
+        log::error!(
+            "search_files: the {:?} backend failed for {:?}: {error}",
+            request.backend,
+            request.folder
+        );
+        AppError::from(error)
+    })?;
 
-    Ok(found.into_iter().map(to_match).collect())
+    let matches: Vec<SearchMatch> = found.into_iter().map(to_match).collect();
+    log::debug!(
+        "search_files: {} match(es) from the {:?} backend in {:?}",
+        matches.len(),
+        request.backend,
+        started.elapsed()
+    );
+
+    Ok(matches)
 }
 
 /// Converts a matched path into the shape sent over IPC.

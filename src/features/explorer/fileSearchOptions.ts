@@ -50,13 +50,23 @@ export function readSearchOptions(): SearchOption[] {
     try {
         const raw = localStorage.getItem(FILE_SEARCH_OPTIONS_KEY);
 
-        if (raw === null) return [];
+        if (raw === null) {
+            log.debug("No stored file search options, all toggles start off.");
+            return [];
+        }
 
         const parsed: unknown = JSON.parse(raw);
 
-        if (!Array.isArray(parsed)) return [];
+        if (!Array.isArray(parsed)) {
+            log.warn("Ignoring the stored file search options: they are not a list.");
+            return [];
+        }
 
-        return [...new Set(parsed.filter(isSearchOption))];
+        const options = [...new Set(parsed.filter(isSearchOption))];
+
+        log.debug("Read the file search options:", options);
+
+        return options;
     } catch (error) {
         log.error("Failed to read the file search options: ", error);
 
@@ -67,6 +77,7 @@ export function readSearchOptions(): SearchOption[] {
 /** Persists `options` as-is; the in-memory copy stays the source of truth. */
 export function saveSearchOptions(options: SearchOption[]) {
     try {
+        log.debug("Saving the file search options:", options);
         localStorage.setItem(FILE_SEARCH_OPTIONS_KEY, JSON.stringify(options));
     } catch (error) {
         log.error("Failed to persist the file search options: ", error);

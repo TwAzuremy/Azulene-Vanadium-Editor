@@ -1,5 +1,6 @@
 import { BackendModule, ReadCallback } from "i18next";
 import { langApi } from "@api/lang.ts";
+import { log } from "@/log/log.ts";
 
 /**
  * i18next backend module backed by the Tauri language-pack IPC.
@@ -24,12 +25,18 @@ const Backend: BackendModule = {
      * `_namespace` is unused: packs are flat maps with no namespace dimension.
      */
     read(language: string, _namespace: string, callback: ReadCallback) {
+        log.debug("Loading the language pack:", language);
+
         langApi
             .get(language)
             .then((result) => {
+                log.debug("Language pack loaded:", language, "| keys:", Object.keys(result).length);
                 callback(null, result);
             })
-            .catch((err) => callback(err, null));
+            .catch((err) => {
+                log.error("Failed to load the language pack:", language, err);
+                callback(err, null);
+            });
     },
 };
 

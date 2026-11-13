@@ -101,6 +101,17 @@ export const useNotificationStore = create<NotificationState>((set) => ({
         }
 
         const id = ++seq;
+        log.debug(
+            "Queued a",
+            level,
+            "notification:",
+            message,
+            "| duration:",
+            duration ?? "stylesheet default",
+            "| closable:",
+            manualClose,
+        );
+
         set((state) => ({
             items: [
                 ...state.items,
@@ -112,12 +123,14 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     },
 
     dismiss: (id) => {
+        log.debug("Dismissing the notification:", id);
         set((state) => ({
             items: state.items.map((item) => (item.id === id ? { ...item, leaving: true } : item)),
         }));
     },
 
     remove: (id) => {
+        log.debug("Removing the notification:", id);
         set((state) => ({ items: state.items.filter((item) => item.id !== id) }));
     },
 }));

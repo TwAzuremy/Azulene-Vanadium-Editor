@@ -13,6 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
+use tauri_plugin_log::log;
 
 use crate::error::AppError;
 
@@ -90,6 +91,10 @@ impl From<SearchError> for AppError {
 /// no `.`/`..` segments for the search to trip over.
 pub(crate) fn canonical_folder(folder: &Path) -> Result<PathBuf, SearchError> {
     if !folder.is_absolute() {
+        log::debug!(
+            "search folder rejected: the path is not absolute: {}",
+            folder.display()
+        );
         return Err(SearchError::Invalid(format!(
             "path must be absolute: {}",
             folder.display()
@@ -97,16 +102,28 @@ pub(crate) fn canonical_folder(folder: &Path) -> Result<PathBuf, SearchError> {
     }
 
     let canonical = std::fs::canonicalize(folder).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => SearchError::NotFound(folder.display().to_string()),
-        _ => SearchError::Io(format!("{}: {error}", folder.display())),
+        std::io::ErrorKind::NotFound => {
+            log::debug!("search folder not found: {}", folder.display());
+            SearchError::NotFound(folder.display().to_string())
+        }
+        _ => {
+            log::error!(
+                "failed to canonicalize the search folder {}: {error}",
+                folder.display()
+            );
+            SearchError::Io(format!("{}: {error}", folder.display()))
+        }
     })?;
 
     if !canonical.is_dir() {
+        log::debug!("search folder is not a directory: {}", folder.display());
         return Err(SearchError::Invalid(format!(
             "not a directory: {}",
             folder.display()
         )));
     }
+
+    log::debug!("search folder resolved to {}", canonical.display());
 
     Ok(canonical)
 }
@@ -185,8 +202,15 @@ pub(crate) fn compile_matcher(query: &str, options: SearchOptions) -> Result<Reg
         |error: regex::Error| SearchError::Regex(format!("invalid regular expression: {error}"));
 
     if options.use_regex {
+        log::debug!("compiling a regex matcher for {query:?}");
         return Regex::new(query).map_err(invalid);
     }
+
+    log::debug!(
+        "compiling a literal matcher for {query:?} (case = {}, whole word = {})",
+        options.match_case,
+        options.match_whole_word
+    );
 
     let body = regex::escape(query);
     let pattern = if options.match_whole_word {

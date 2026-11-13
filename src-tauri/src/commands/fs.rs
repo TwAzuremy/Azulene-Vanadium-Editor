@@ -63,9 +63,13 @@ pub struct FileEntry {
 #[tauri::command]
 #[specta::specta]
 pub fn list_dir(path: String) -> Result<Vec<FileEntry>, AppError> {
+    let started = std::time::Instant::now();
+    log::debug!("list_dir: listing {path:?}");
+
     let dir = PathBuf::from(&path);
 
     if !dir.is_absolute() {
+        log::debug!("list_dir: rejected a relative path: {path:?}");
         return Err(AppError::Validation(format!(
             "path must be absolute: {path}"
         )));
@@ -76,15 +80,26 @@ pub fn list_dir(path: String) -> Result<Vec<FileEntry>, AppError> {
     match std::fs::metadata(&dir) {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => {
+            log::debug!("list_dir: {path:?} is not a directory");
             return Err(AppError::Validation(format!("not a directory: {path}")));
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            log::warn!("list_dir: path not found: {path:?}");
             return Err(AppError::NotFound(path));
         }
-        Err(e) => return Err(AppError::Io(format!("{path}: {e}"))),
+        Err(e) => {
+            log::error!("list_dir: failed to read the metadata of {path:?}: {e}");
+            return Err(AppError::Io(format!("{path}: {e}")));
+        }
     }
 
-    let read = std::fs::read_dir(&dir).map_err(|e| AppError::Io(format!("{path}: {e}")))?;
+    let read = match std::fs::read_dir(&dir) {
+        Ok(read) => read,
+        Err(e) => {
+            log::error!("list_dir: failed to read the directory {path:?}: {e}");
+            return Err(AppError::Io(format!("{path}: {e}")));
+        }
+    };
     let mut entries = Vec::new();
 
     for entry in read {
@@ -131,6 +146,15 @@ pub fn list_dir(path: String) -> Result<Vec<FileEntry>, AppError> {
     // Directories first, then case-insensitive name order. Caching the key
     // avoids re-allocating the lowercase name on every comparison.
     entries.sort_by_cached_key(|entry| (!entry.is_folder, entry.name.to_lowercase()));
+
+    let folders = entries.iter().filter(|entry| entry.is_folder).count();
+    log::debug!(
+        "list_dir: {path:?} -> {} entries ({} folder(s), {} file(s)) in {:?}",
+        entries.len(),
+        folders,
+        entries.len() - folders,
+        started.elapsed()
+    );
 
     Ok(entries)
 }

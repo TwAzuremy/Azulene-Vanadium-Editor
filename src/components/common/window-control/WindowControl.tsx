@@ -56,6 +56,8 @@ const syncMaximized = (maximized: boolean) => {
     // baseline as "not maximized" so a fresh launch does not write a value
     // before the initial `load()` has populated the store.
     if ((store.config?.is_maximized ?? false) === maximized) return;
+
+    log.debug("Maximized state changed:", maximized);
     store.update({ is_maximized: maximized }).catch((e) => {
         log.error("Failed to sync maximized state:", e);
     });
@@ -81,7 +83,7 @@ function readMaximized(): void {
         .then((maximized) => {
             if (seq === maximizeReadSeq) syncMaximized(maximized);
         })
-        .catch(log.error);
+        .catch((e) => log.error("Failed to read the maximized state:", e));
 }
 
 function WindowControl() {
@@ -216,9 +218,24 @@ function WindowControl() {
     // writing here would race with it and double-write. Minimize/close have no
     // state to observe (minimize is transient, close terminates the app).
     // `?.` short-circuits in non-Tauri contexts; no-op is the right behavior there.
-    const minimize = () => getAppWindow()?.minimize().catch(log.error);
-    const close = () => getAppWindow()?.close().catch(log.error);
-    const toggleMaximize = () => getAppWindow()?.toggleMaximize().catch(log.error);
+    const minimize = () => {
+        log.debug("Minimizing the window.");
+        getAppWindow()
+            ?.minimize()
+            .catch((e) => log.error("Failed to minimize the window:", e));
+    };
+    const close = () => {
+        log.info("Closing the window.");
+        getAppWindow()
+            ?.close()
+            .catch((e) => log.error("Failed to close the window:", e));
+    };
+    const toggleMaximize = () => {
+        log.debug("Toggling the maximized state.");
+        getAppWindow()
+            ?.toggleMaximize()
+            .catch((e) => log.error("Failed to toggle the maximized state:", e));
+    };
 
     return (
         <div className="window-control">

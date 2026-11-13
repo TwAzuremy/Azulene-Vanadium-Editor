@@ -106,7 +106,14 @@ impl SearchExclusions {
     /// so every error is logged and answered with the defaults.
     pub fn load(fs: &LayeredFs) -> Self {
         match fs.read_json::<Self>(EXCLUSIONS_REL) {
-            Ok(list) => list.normalized(),
+            Ok(list) => {
+                let list = list.normalized();
+                log::debug!(
+                    "loaded {} search exclusion(s) from {EXCLUSIONS_REL}",
+                    list.directories.len()
+                );
+                list
+            }
             Err(FsError::NotFound(_)) => {
                 log::debug!("creating {EXCLUSIONS_REL} with the default exclusions");
                 Self::default().seed(fs)
@@ -145,8 +152,13 @@ impl SearchExclusions {
     /// A failed write is only logged: the in-memory defaults still filter the
     /// search.
     fn seed(self, fs: &LayeredFs) -> Self {
-        if let Err(error) = fs.write_user_json(EXCLUSIONS_REL, &self) {
-            log::warn!("Failed to write {EXCLUSIONS_REL}: {error}");
+        match fs.write_user_json(EXCLUSIONS_REL, &self) {
+            Ok(path) => log::debug!(
+                "seeded {EXCLUSIONS_REL} with {} default exclusion(s) at {}",
+                self.directories.len(),
+                path.display()
+            ),
+            Err(error) => log::warn!("Failed to write {EXCLUSIONS_REL}: {error}"),
         }
         self
     }

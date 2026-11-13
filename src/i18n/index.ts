@@ -61,8 +61,12 @@ export async function setupI18n() {
  * but `languageChanged` will not fire in that case.
  */
 export async function switchLang(code: code) {
-    if (i18n.resolvedLanguage === code) return;
+    if (i18n.resolvedLanguage === code) {
+        log.debug("Language switch skipped, already using:", code);
+        return;
+    }
 
     log.info("Switch language: " + code);
     await i18n.changeLanguage(code);
+    log.debug("Language switched to:", code, "| resolved:", i18n.resolvedLanguage);
 }

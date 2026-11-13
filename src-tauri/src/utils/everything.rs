@@ -154,6 +154,7 @@ impl Everything {
         let folder = canonical_folder(folder)?;
         let query = query.trim();
         if query.is_empty() {
+            log::debug!("Everything search skipped: the query is empty");
             return Ok(Vec::new());
         }
 
@@ -176,6 +177,7 @@ impl Everything {
             None => {
                 let pattern = fuzzy_pattern(query);
                 if pattern.is_empty() {
+                    log::debug!("Everything search skipped: the query has no searchable pattern");
                     return Ok(Vec::new());
                 }
                 format!("{scope} {pattern}")
@@ -201,10 +203,16 @@ impl Everything {
             // matches are fetched page by page until `MAX_RESULTS` is reached.
             let ok = unsafe { (self.query)(1) };
             if ok == 0 {
-                return Err(query_error(unsafe { (self.get_last_error)() }));
+                let code = unsafe { (self.get_last_error)() };
+                log::debug!("Everything query failed with error code {code}");
+                return Err(query_error(code));
             }
 
             let count = unsafe { (self.get_num_results)() };
+            log::debug!(
+                "Everything page: offset {offset}, {count} result(s), {} match(es) so far",
+                matches.len()
+            );
 
             for index in 0..count {
                 // `file:` is Everything 1.5 syntax; filtering folder results
@@ -400,8 +408,17 @@ pub struct EverythingState {
 impl EverythingState {
     /// Resolves the SDK DLL once, preferring the bundled resource copy.
     pub fn new(app: &AppHandle) -> Self {
+        let dll = resolve_dll(app);
+
+        match &dll {
+            Some(path) => log::debug!("Everything SDK resolved to {}", path.display()),
+            None => log::warn!(
+                "Everything64.dll was not found; the Everything search backend is unavailable"
+            ),
+        }
+
         Self {
-            dll: resolve_dll(app),
+            dll,
             client: Mutex::new(None),
         }
     }
@@ -424,19 +441,40 @@ impl EverythingState {
 
         if client.is_none() {
             let dll = self.dll.as_deref().ok_or_else(|| {
+                log::error!("Everything search requested, but Everything64.dll is unavailable");
                 SearchError::Sdk(
                     "Everything64.dll was not found in the resource directory or in \
                      resources/everything/"
                         .to_owned(),
                 )
             })?;
-            *client = Some(Everything::load(dll)?);
+
+            log::debug!("loading the Everything SDK from {}", dll.display());
+            *client = Some(Everything::load(dll).map_err(|error| {
+                log::error!(
+                    "failed to load the Everything SDK from {}: {error}",
+                    dll.display()
+                );
+                error
+            })?);
         }
 
-        client
+        let started = std::time::Instant::now();
+        let result = client
             .as_ref()
             .expect("the SDK is loaded right above")
-            .search(folder, query, options, excluded)
+            .search(folder, query, options, excluded);
+
+        match &result {
+            Ok(matches) => log::debug!(
+                "Everything search returned {} match(es) in {:?}",
+                matches.len(),
+                started.elapsed()
+            ),
+            Err(error) => log::warn!("Everything search failed: {error}"),
+        }
+
+        result
     }
 }
 

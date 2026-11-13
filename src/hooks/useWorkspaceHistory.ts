@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceHistoryEntry } from "@/types/explorer/workspace.ts";
+import { log } from "@/log/log.ts";
 import {
     addWorkspaceToHistory,
     readWorkspaceHistory,
@@ -34,10 +35,14 @@ export function useWorkspaceHistory(): UseWorkspaceHistoryResult {
     }, [history]);
 
     const remember = useCallback((entry: WorkspaceHistoryEntry) => {
+        log.debug("Remembering the workspace in the history:", entry.path);
         setHistory((previous) => addWorkspaceToHistory(previous, entry));
     }, []);
 
-    const clear = useCallback(() => setHistory([]), []);
+    const clear = useCallback(() => {
+        log.info("Clearing the workspace history.");
+        setHistory([]);
+    }, []);
 
     return { history, remember, clear };
 }

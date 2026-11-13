@@ -36,9 +36,20 @@ pub fn search(
     options: SearchOptions,
     excluded: &SearchExclusions,
 ) -> Result<Vec<PathBuf>, SearchError> {
+    let started = std::time::Instant::now();
     let folder = canonical_folder(folder)?;
     let query = query.trim();
+
+    log::debug!(
+        "native search: folder = {}, query = {query:?}, case = {}, whole word = {}, regex = {}",
+        folder.display(),
+        options.match_case,
+        options.match_whole_word,
+        options.use_regex
+    );
+
     if query.is_empty() {
+        log::debug!("native search skipped: the query is empty");
         return Ok(Vec::new());
     }
 
@@ -58,6 +69,7 @@ pub fn search(
     // A query of pure search syntax has no characters left to match, and an
     // empty needle would otherwise match nothing anyway; stop before walking.
     if matcher.is_none() && needle.is_empty() {
+        log::debug!("native search skipped: the query has no searchable characters");
         return Ok(Vec::new());
     }
 
@@ -67,11 +79,20 @@ pub fn search(
 
     let mut matches = Vec::new();
     let mut pending = VecDeque::from([folder.clone()]);
+    let mut directories = 0usize;
+    let mut entries_scanned = 0usize;
+    let mut skipped = 0usize;
 
     while let Some(directory) = pending.pop_front() {
+        directories += 1;
+
         let read = match std::fs::read_dir(&directory) {
             Ok(read) => read,
             Err(error) if directory.as_path() == folder.as_path() => {
+                log::error!(
+                    "native search: cannot read the search root {}: {error}",
+                    directory.display()
+                );
                 return Err(SearchError::Io(format!("{}: {error}", directory.display())));
             }
             Err(error) => {
@@ -83,7 +104,10 @@ pub fn search(
         let mut entries = Vec::new();
         for entry in read {
             match entry {
-                Ok(entry) => entries.push(entry),
+                Ok(entry) => {
+                    entries_scanned += 1;
+                    entries.push(entry);
+                }
                 Err(error) => {
                     log::warn!("cannot read an entry of {}: {error}", directory.display())
                 }
@@ -109,13 +133,16 @@ pub fn search(
                 // `node_modules/` line hides everything inside it instead of
                 // every file in it.
                 if ignore.is_ignored(&path, true) {
+                    skipped += 1;
                     continue;
                 }
 
                 // Following a link or junction can revisit a directory that is
                 // already queued, or walk into another volume, so the walk stops
                 // at reparse points.
-                if !is_reparse_point(&entry) {
+                if is_reparse_point(&entry) {
+                    skipped += 1;
+                } else {
                     pending.push_back(path);
                 }
                 continue;
@@ -124,10 +151,12 @@ pub fn search(
             // Files only. A symlink reports neither `is_file` nor `is_dir`; it
             // counts when it resolves to a file, so fall back to the target.
             if !file_type.is_file() && !path.is_file() {
+                skipped += 1;
                 continue;
             }
 
             if ignore.is_ignored(&path, false) {
+                skipped += 1;
                 continue;
             }
 
@@ -140,11 +169,21 @@ pub fn search(
             if matched {
                 matches.push(strip_verbatim_prefix(&path));
                 if matches.len() >= MAX_RESULTS {
+                    log::debug!(
+                        "native search reached the {MAX_RESULTS}-match cap after {directories} director(ies) and {entries_scanned} entr(ies) in {:?}",
+                        started.elapsed()
+                    );
                     return Ok(matches);
                 }
             }
         }
     }
+
+    log::debug!(
+        "native search finished: {} match(es) from {directories} director(ies) and {entries_scanned} entr(ies) in {:?}; skipped {skipped} ignored item(s)",
+        matches.len(),
+        started.elapsed()
+    );
 
     Ok(matches)
 }

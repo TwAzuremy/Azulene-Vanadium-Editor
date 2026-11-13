@@ -152,9 +152,19 @@ impl ConfigState {
 /// Any [`FsError`] is flattened into [`AppError::Internal`]: failing to persist
 /// config is an internal condition, not a user-facing validation error.
 pub fn save(fs: &LayeredFs, cfg: &AppConfig) -> Result<(), AppError> {
-    fs.write_user_json(CONFIG_REL, cfg)
-        .map(|_| ())
-        .map_err(|e| AppError::Internal(e.to_string()))
+    log::debug!(
+        "saving the configuration: is_dark = {}, is_maximized = {}",
+        cfg.is_dark,
+        cfg.is_maximized
+    );
+
+    match fs.write_user_json(CONFIG_REL, cfg) {
+        Ok(path) => {
+            log::debug!("configuration written to {}", path.display());
+            Ok(())
+        }
+        Err(error) => Err(AppError::Internal(error.to_string())),
+    }
 }
 
 /// Loads [`AppConfig`], falling back to defaults on any problem — startup must
@@ -170,7 +180,14 @@ pub fn save(fs: &LayeredFs, cfg: &AppConfig) -> Result<(), AppError> {
 /// Both branches log at `error`, so failures stay visible to the user.
 pub fn load(fs: &LayeredFs) -> AppConfig {
     match fs.read_json::<AppConfig>(CONFIG_REL) {
-        Ok(cfg) => cfg,
+        Ok(cfg) => {
+            log::debug!(
+                "configuration loaded: is_dark = {}, is_maximized = {}",
+                cfg.is_dark,
+                cfg.is_maximized
+            );
+            cfg
+        }
         Err(FsError::Parse(path, e)) => {
             log::error!("Failed to parse {path}, using default values: {e}");
 
@@ -194,14 +211,20 @@ pub fn load(fs: &LayeredFs) -> AppConfig {
             }
 
             let cfg = AppConfig::default();
-            let _ = save(fs, &cfg);
+            if let Err(error) = save(fs, &cfg) {
+                log::warn!("Failed to seed the default configuration: {error}");
+            }
+            log::debug!("using the default configuration after a parse failure");
             cfg
         }
         // Anything else: seed the user layer with defaults.
         Err(e) => {
             log::error!("Failed to load config, writing defaults: {e}");
             let cfg = AppConfig::default();
-            let _ = save(fs, &cfg);
+            if let Err(error) = save(fs, &cfg) {
+                log::warn!("Failed to seed the default configuration: {error}");
+            }
+            log::debug!("using the default configuration after a load failure");
             cfg
         }
     }

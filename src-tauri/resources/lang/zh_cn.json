@@ -29,5 +29,11 @@
     "ave.context-menu.file.cut": "剪切",
     "ave.context-menu.file.copy": "复制",
     "ave.context-menu.file.copy-path": "复制路径",
-    "ave.context-menu.file.paste": "粘贴"
+    "ave.context-menu.file.paste": "粘贴",
+    "ave.notification.settings.load-failed": "加载设置失败",
+    "ave.notification.settings.save-failed": "保存设置失败",
+    "ave.notification.workspace.open-failed": "打开工作区失败",
+    "ave.notification.folder.read-failed": "读取文件夹失败",
+    "ave.notification.reveal.failed": "无法在文件资源管理器中打开",
+    "ave.notification.search.failed": "搜索失败"
 }

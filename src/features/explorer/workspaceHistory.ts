@@ -27,13 +27,23 @@ export function readWorkspaceHistory(): WorkspaceHistoryEntry[] {
     try {
         const raw = localStorage.getItem(WORKSPACE_HISTORY_KEY);
 
-        if (raw === null) return [];
+        if (raw === null) {
+            log.debug("No stored workspace history.");
+            return [];
+        }
 
         const parsed: unknown = JSON.parse(raw);
 
-        if (!Array.isArray(parsed)) return [];
+        if (!Array.isArray(parsed)) {
+            log.warn("Ignoring the stored workspace history: it is not a list.");
+            return [];
+        }
 
-        return parsed.filter(isWorkspaceHistoryEntry).slice(0, WORKSPACE_HISTORY_LIMIT);
+        const entries = parsed.filter(isWorkspaceHistoryEntry).slice(0, WORKSPACE_HISTORY_LIMIT);
+
+        log.debug("Read the workspace history:", entries.length, "entries.");
+
+        return entries;
     } catch (error) {
         log.error("Failed to read the workspace history: ", error);
 
@@ -44,6 +54,7 @@ export function readWorkspaceHistory(): WorkspaceHistoryEntry[] {
 /** Persists `history` as-is; the in-memory copy stays the source of truth. */
 export function saveWorkspaceHistory(history: WorkspaceHistoryEntry[]) {
     try {
+        log.debug("Saving the workspace history:", history.length, "entries.");
         localStorage.setItem(WORKSPACE_HISTORY_KEY, JSON.stringify(history));
     } catch (error) {
         log.error("Failed to persist the workspace history: ", error);

@@ -10,6 +10,7 @@ use crate::config::{AppConfig, ConfigPatch, ConfigState};
 use crate::error::AppError;
 use crate::utils::layered_fs::FsState;
 use tauri::State;
+use tauri_plugin_log::log;
 
 /// Returns a clone of the current in-memory configuration.
 ///
@@ -22,6 +23,8 @@ use tauri::State;
 #[tauri::command]
 #[specta::specta]
 pub fn get_config(state: State<'_, ConfigState>) -> Result<AppConfig, AppError> {
+    log::debug!("get_config: returning the configuration snapshot");
+
     // Clone under the lock and release it; do not return the guard.
     Ok(state.lock().clone())
 }
@@ -53,14 +56,29 @@ pub fn set_config(
     state: State<'_, ConfigState>,
     config: AppConfig,
 ) -> Result<(), AppError> {
+    log::debug!(
+        "set_config: replacing the configuration: is_dark = {}, is_maximized = {}",
+        config.is_dark,
+        config.is_maximized
+    );
+
     // Hold the guard across the save so a concurrent `update_config` (which
     // also holds the guard) cannot land its save + commit between ours.
     let mut guard = state.lock();
 
     // Persist first: on failure `?` returns before the in-memory state changes.
     // `fs` is the process-wide `LayeredFs` managed at setup, not a fresh one.
-    crate::config::save(&fs.0, &config)?;
+    if let Err(error) = crate::config::save(&fs.0, &config) {
+        log::error!("set_config: failed to persist the configuration: {error}");
+        return Err(error);
+    }
+
     *guard = config;
+    log::info!(
+        "configuration saved: is_dark = {}, is_maximized = {}",
+        guard.is_dark,
+        guard.is_maximized
+    );
 
     Ok(())
 }
@@ -91,6 +109,12 @@ pub fn update_config(
     state: State<'_, ConfigState>,
     patch: ConfigPatch,
 ) -> Result<AppConfig, AppError> {
+    log::debug!(
+        "update_config: applying patch: is_dark = {:?}, is_maximized = {:?}",
+        patch.is_dark,
+        patch.is_maximized
+    );
+
     // Hold the guard for the whole read-modify-write so concurrent patchers
     // cannot interleave.
     let mut guard = state.lock();
@@ -98,10 +122,19 @@ pub fn update_config(
     let mut next = guard.clone();
     next.apply(patch);
 
-    crate::config::save(&fs.0, &next)?;
+    if let Err(error) = crate::config::save(&fs.0, &next) {
+        log::error!("update_config: failed to persist the configuration: {error}");
+        return Err(error);
+    }
+
     // `clone_from` reuses the guard's allocation instead of moving a fresh
     // `AppConfig` in.
     guard.clone_from(&next);
+    log::info!(
+        "configuration updated: is_dark = {}, is_maximized = {}",
+        next.is_dark,
+        next.is_maximized
+    );
 
     Ok(next)
 }

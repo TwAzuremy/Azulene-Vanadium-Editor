@@ -64,13 +64,20 @@ impl GitIgnore {
             // `read` keeps a UTF-8 byte order mark; git strips it, and so do we.
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
-                Self::parse(
+                let ignore = Self::parse(
                     root,
                     text.strip_prefix('\u{feff}').unwrap_or(&text),
                     excluded,
-                )
+                );
+                log::debug!(
+                    "loaded {} ignore rule(s) from {}",
+                    ignore.rules.len(),
+                    file.display()
+                );
+                ignore
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                log::debug!("no .gitignore in {}", root.display());
                 Self::empty(root, excluded)
             }
             Err(error) => {

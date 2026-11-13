@@ -1,6 +1,7 @@
 import { AppConfig, ConfigPatch } from "@/bindings.ts";
 import { create } from "zustand/react";
 import { configApi } from "@api/config.ts";
+import { log } from "@/log/log.ts";
 import { shallow } from "zustand/vanilla/shallow";
 
 /**
@@ -110,10 +111,17 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         const current = get().config;
         // Cache hit: resolve without touching `loading` / `error` or IPC;
         // `Promise.resolve` keeps the `Promise<AppConfig>` return type uniform.
-        if (!force && current) return Promise.resolve(current);
-        if (inflight) return inflight;
+        if (!force && current) {
+            log.debug("Configuration load served from the in-memory copy.");
+            return Promise.resolve(current);
+        }
+        if (inflight) {
+            log.debug("Configuration load already in flight, joining it.");
+            return inflight;
+        }
 
         set({ loading: true, error: null });
+        log.debug("Loading the configuration.", { force });
 
         // Claim a sequence *before* the IPC. A newer write launched during our
         // round-trip will hold a higher seq and cause us to be dropped below.
@@ -128,8 +136,10 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
                 // clobber the newer value.
                 if (seq > lastAppliedSeq) {
                     lastAppliedSeq = seq;
+                    log.info("Configuration loaded:", cfg);
                     set({ config: cfg, loading: false });
                 } else {
+                    log.debug("Discarding a stale configuration load result.");
                     set({ loading: false });
                 }
                 // Resolve with the store's *current* value: after a drop, the
@@ -139,6 +149,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
             .catch((e) => {
                 // Record the error, then re-throw for `await` callers. Clearing
                 // `loading` here keeps both fields consistent in one microtask.
+                log.error("Failed to load the configuration:", e);
                 set({ error: e, loading: false });
                 throw e;
             })
@@ -151,6 +162,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
 
     update: async (patch) => {
         const seq = ++writeSeq;
+        log.debug("Updating the configuration with:", patch);
 
         const next = await configApi.update(patch);
 
@@ -159,7 +171,10 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         // later writes outcomes even when this writes result is "larger"
         // (e.g. two concurrent updates where the later backend state is a
         // superset of the earlier one). Caller still gets the backend result.
-        if (seq <= lastAppliedSeq) return next;
+        if (seq <= lastAppliedSeq) {
+            log.debug("Discarding a stale configuration update.");
+            return next;
+        }
         lastAppliedSeq = seq;
 
         // Re-read the store *after* to await — a concurrent write may have
@@ -168,26 +183,38 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
 
         // Skip `set` when the backend's result equals the current value, so no
         // subscriber is notified. Unreachable when `current === null`.
-        if (current && shallow(current, next)) return next;
+        if (current && shallow(current, next)) {
+            log.debug("Configuration update left the store unchanged.");
+            return next;
+        }
 
+        log.debug("Configuration updated:", next);
         set({ config: next });
         return next;
     },
 
     set: async (cfg) => {
         const seq = ++writeSeq;
+        log.debug("Replacing the configuration with:", cfg);
 
         await configApi.set(cfg);
 
         // Same staleness guard as `update`.
-        if (seq <= lastAppliedSeq) return;
+        if (seq <= lastAppliedSeq) {
+            log.debug("Discarding a stale configuration replacement.");
+            return;
+        }
         lastAppliedSeq = seq;
 
         const current = get().config;
 
         // `current === null` must notify; otherwise skip when unchanged.
-        if (current && shallow(current, cfg)) return;
+        if (current && shallow(current, cfg)) {
+            log.debug("Configuration replacement left the store unchanged.");
+            return;
+        }
 
+        log.debug("Configuration replaced:", cfg);
         set({ config: cfg });
     },
 }));

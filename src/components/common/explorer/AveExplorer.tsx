@@ -15,8 +15,11 @@ import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
+import { useTranslation } from "react-i18next";
+import { notification } from "@/stores/notification.ts";
 
 const AveExplorer = () => {
+    const { t } = useTranslation();
     const workspace = useWorkspaceStore((state) => state.workspace);
     const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
     const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
@@ -46,8 +49,12 @@ const AveExplorer = () => {
      * the history — so both routes share the listing and commit logic.
      */
     async function loadWorkspace(path: string) {
+        log.debug("Loading the workspace at:", path);
+
         const name = (await basename(path)) || path;
         const entries = await fsApi.list(path);
+
+        log.info("Workspace loaded:", name, "| path:", path, "| entries:", entries.length);
 
         // Commit name and entries together, so a failed listing never leaves
         // the header pointing at a workspace whose files are not shown.
@@ -71,18 +78,25 @@ const AveExplorer = () => {
             let selected = path;
 
             if (selected === null) {
+                log.debug("Opening the workspace picker.");
                 selected = await open({
                     directory: true,
                     multiple: false,
                 });
 
                 // `null` means the dialog was canceled: keep the current workspace.
-                if (selected === null) return;
+                if (selected === null) {
+                    log.debug("Workspace picker canceled, keeping the current workspace.");
+                    return;
+                }
+
+                log.debug("Workspace picker selected:", selected);
             }
 
             await loadWorkspace(selected);
         } catch (error) {
             log.error("Failed to load the workspace: ", error);
+            notification.error(t("ave.notification.workspace.open-failed"));
         }
     }
 
@@ -90,7 +104,15 @@ const AveExplorer = () => {
         const path = workspace?.path;
 
         if (!path) return;
-        await openPath(path);
+
+        try {
+            log.debug("Revealing the workspace in the system file manager:", path);
+            await openPath(path);
+            log.debug("Revealed the workspace:", path);
+        } catch (error) {
+            log.error("Failed to reveal the workspace in the system file manager:", path, error);
+            notification.error(t("ave.notification.reveal.failed"));
+        }
     }
 
     const toggleFolder = useCallback(
@@ -100,6 +122,7 @@ const AveExplorer = () => {
             const state = folders.get(node.path);
 
             if (state?.expanded) {
+                log.debug("Collapsing the folder:", node.path);
                 setFolders((prev) => {
                     const next = new Map(prev);
                     next.set(node.path, { expanded: false, children: state.children });
@@ -110,6 +133,7 @@ const AveExplorer = () => {
 
             // Children are loaded once; later expansions reuse the cached listing.
             if (state?.children) {
+                log.debug("Expanding the folder from the cached listing:", node.path);
                 setFolders((prev) => {
                     const next = new Map(prev);
                     next.set(node.path, { expanded: true, children: state.children });
@@ -122,7 +146,10 @@ const AveExplorer = () => {
             loadingFolders.current.add(node.path);
 
             try {
+                log.debug("Loading the children of:", node.path);
                 const children = await fsApi.list(node.path);
+
+                log.debug("Folder loaded:", node.path, "| entries:", children.length);
 
                 setFolders((prev) => {
                     const next = new Map(prev);
@@ -131,11 +158,12 @@ const AveExplorer = () => {
                 });
             } catch (error) {
                 log.error(`Failed to read folder: ${node.path}`, error);
+                notification.error(t("ave.notification.folder.read-failed"));
             } finally {
                 loadingFolders.current.delete(node.path);
             }
         },
-        [folders],
+        [folders, t],
     );
 
     return (

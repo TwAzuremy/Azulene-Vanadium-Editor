@@ -104,12 +104,16 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            let started = std::time::Instant::now();
+            let log_dir = app.path().app_log_dir().ok();
+
             // `tauri_plugin_log` opens its file target in append mode with no
             // truncate-on-start option, so clear the previous run's files here,
             // before the plugin writes its first line. Errors are ignored on
             // purpose: log housekeeping must never prevent the app from starting.
-            if let Ok(dir) = app.path().app_log_dir() {
-                if let Ok(entries) = std::fs::read_dir(&dir) {
+            let mut truncated = 0usize;
+            if let Some(dir) = &log_dir {
+                if let Ok(entries) = std::fs::read_dir(dir) {
                     for entry in entries.flatten() {
                         let name = entry.file_name();
                         let name = name.to_string_lossy();
@@ -120,10 +124,17 @@ pub fn run() {
                             // `truncate(true)` empties the file so the plugin's
                             // appends start at offset 0; `write(true)` is
                             // required for truncation to be permitted.
-                            let _ = std::fs::OpenOptions::new()
+                            match std::fs::OpenOptions::new()
                                 .write(true)
                                 .truncate(true)
-                                .open(entry.path());
+                                .open(entry.path())
+                            {
+                                Ok(_) => truncated += 1,
+                                Err(error) => log::warn!(
+                                    "Failed to truncate the previous log file {}: {error}",
+                                    entry.path().display()
+                                ),
+                            }
                         }
                     }
                 }
@@ -135,6 +146,16 @@ pub fn run() {
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS
             );
+            log::debug!(
+                "log level = {level:?}, log directory = {}, truncated {truncated} previous log file(s)",
+                log_dir.as_ref().map_or_else(
+                    || "<unknown>".to_string(),
+                    |dir| dir.display().to_string()
+                )
+            );
+            if let Ok(raw) = std::env::var("APP_LOG_LEVEL") {
+                log::debug!("APP_LOG_LEVEL = {raw:?} (resolved {level:?})");
+            }
 
             // One shared `LayeredFs` per process: build it once up front so both
             // `config::load` and the managed `FsState` get the same instance — startup
@@ -144,18 +165,35 @@ pub fn run() {
             // `config::load` never fails; it falls back to defaults and writes those
             // back through the `fs` it was given, so no extra `LayeredFs` is needed.
             let cfg = config::load(&fs);
+            log::debug!(
+                "configuration loaded: is_dark = {}, is_maximized = {}",
+                cfg.is_dark,
+                cfg.is_maximized
+            );
 
             // Seeds `search-exclusions.json` beside `config.json` so the folder
             // list can be edited right away; every search re-reads the file, so a
             // later edit applies without a restart.
-            let _ = search_exclusions::SearchExclusions::load(&fs);
+            let exclusions = search_exclusions::SearchExclusions::load(&fs);
+            log::debug!(
+                "search exclusions loaded: {} name(s)",
+                exclusions.directories.len()
+            );
 
             if let Some(window) = app.get_webview_window("main") {
+                log::debug!("main window found; showing it");
+
                 if cfg.is_maximized {
-                    let _ = window.maximize();
+                    if let Err(error) = window.maximize() {
+                        log::warn!("Failed to maximize the main window: {error}");
+                    }
                 }
 
-                let _ = window.show();
+                if let Err(error) = window.show() {
+                    log::error!("Failed to show the main window: {error}");
+                }
+            } else {
+                log::warn!("The main window was not found during setup.");
             }
 
             app.manage(config::ConfigState(Mutex::new(cfg)));
@@ -165,6 +203,8 @@ pub fn run() {
             app.manage(everything::EverythingState::new(app.handle()));
 
             builder.mount_events(app);
+
+            log::debug!("startup finished in {:?}", started.elapsed());
             Ok(())
         })
         .build(tauri::generate_context!())

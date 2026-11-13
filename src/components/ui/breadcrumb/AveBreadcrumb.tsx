@@ -15,6 +15,8 @@ import { fsApi } from "@/api/fs.ts";
 import { log } from "@/log/log.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
+import { notification } from "@/stores/notification.ts";
+import { useTranslation } from "react-i18next";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import AveBreadcrumbItem from "./AveBreadcrumbItem.tsx";
 import { buildBreadcrumbItems, pathName, type BreadcrumbSegment } from "./breadcrumbPath.ts";
@@ -39,6 +41,7 @@ import { buildBreadcrumbItems, pathName, type BreadcrumbSegment } from "./breadc
 export type AveBreadcrumbProps = React.HTMLAttributes<HTMLDivElement>;
 
 function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
+    const { t } = useTranslation();
     const workspace = useWorkspaceStore((state) => state.workspace);
     const activeTab = useTabStore(
         (state) => state.tabs.find((tab) => tab.id === state.activeTabId) ?? null,
@@ -88,27 +91,33 @@ function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
      * against the final content. An empty folder leaves the panel closed rather
      * than showing an empty floating box.
      */
-    const openFolder = useCallback((path: string) => {
-        const loadId = loadIdRef.current + 1;
-        loadIdRef.current = loadId;
+    const openFolder = useCallback(
+        (path: string) => {
+            const loadId = loadIdRef.current + 1;
+            loadIdRef.current = loadId;
 
-        setMenuOpen(false);
-        setMenuPath(path);
-        setEntries([]);
+            setMenuOpen(false);
+            setMenuPath(path);
+            setEntries([]);
 
-        void (async () => {
-            try {
-                const listing = await fsApi.list(path);
-                if (loadIdRef.current !== loadId) return;
+            void (async () => {
+                try {
+                    log.debug("Listing the breadcrumb folder:", path);
+                    const listing = await fsApi.list(path);
+                    if (loadIdRef.current !== loadId) return;
 
-                setEntries(listing);
-                setMenuOpen(listing.length > 0);
-            } catch (error) {
-                if (loadIdRef.current !== loadId) return;
-                log.error(`Failed to read the breadcrumb folder: ${path}`, error);
-            }
-        })();
-    }, []);
+                    log.debug("Breadcrumb folder listed:", path, "| entries:", listing.length);
+                    setEntries(listing);
+                    setMenuOpen(listing.length > 0);
+                } catch (error) {
+                    if (loadIdRef.current !== loadId) return;
+                    log.error(`Failed to read the breadcrumb folder: ${path}`, error);
+                    notification.error(t("ave.notification.folder.read-failed"));
+                }
+            })();
+        },
+        [t],
+    );
 
     // Opening is owned by `openFolder`, which waits for the listing; only the
     // close requests (outside press, clicking the segment again) are applied. The
@@ -138,6 +147,7 @@ function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
             setMenuOpen(false);
 
             if (entry.isFolder) {
+                log.debug("Browsing into the breadcrumb folder:", entry.path);
                 setBrowsedPath(entry.path);
                 return;
             }
