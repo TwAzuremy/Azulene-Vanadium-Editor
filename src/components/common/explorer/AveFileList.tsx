@@ -114,6 +114,14 @@ function AveFileList({
                 // tab bar and the breadcrumb would keep pointing at the old one.
                 renameTabPath(node.path, nextPath, nextName);
 
+                // The explorer caches folders by path; it listens for this event
+                // to move that cache under the new path before refreshing.
+                window.dispatchEvent(
+                    new CustomEvent("ave:entry-renamed", {
+                        detail: { from: node.path, to: nextPath },
+                    }),
+                );
+
                 window.dispatchEvent(
                     new CustomEvent("ave:files-changed", {
                         detail: { folders: [parentFolder(node.path)] },

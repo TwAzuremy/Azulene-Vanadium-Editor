@@ -13,6 +13,7 @@ import { log } from "@/log/log.ts";
 import AveExplorerHeader from "./AveExplorerHeader.tsx";
 import AveFileList from "./AveFileList.tsx";
 import { flattenTree } from "@features/explorer/flattenTree.ts";
+import { rebasePath } from "@features/explorer/pathUtils.ts";
 import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { useTabStore } from "@/stores/tab.ts";
@@ -309,6 +310,61 @@ const AveExplorer = () => {
 
         return () => window.removeEventListener("ave:files-changed", onFilesChanged);
     }, [refreshFolder]);
+
+    // Renames move directories, and the folder cache is keyed by path. Without
+    // this rebase the renamed folder would collapse (its expanded state stays
+    // under the old key) and the next full refresh would list a directory that
+    // no longer exists.
+    useEffect(() => {
+        function onEntryRenamed(event: Event) {
+            const detail = (event as CustomEvent<{ from: string; to: string }>).detail;
+
+            if (detail === undefined) return;
+
+            const { from, to } = detail;
+
+            pendingFolders.current = new Set(
+                Array.from(pendingFolders.current, (folderPath) =>
+                    rebasePath(folderPath, from, to),
+                ),
+            );
+            loadingFolders.current = new Set(
+                Array.from(loadingFolders.current, (folderPath) =>
+                    rebasePath(folderPath, from, to),
+                ),
+            );
+
+            setFolders((prev) => {
+                const next = new Map<string, FolderState>();
+
+                for (const [folderPath, state] of prev) {
+                    // Cached children carry their own paths; the ones inside the
+                    // renamed folder move with it until the re-listing lands.
+                    const children =
+                        state.children === null
+                            ? null
+                            : state.children.map((child) => {
+                                  const childPath = rebasePath(child.path, from, to);
+
+                                  return childPath === child.path
+                                      ? child
+                                      : { ...child, path: childPath };
+                              });
+
+                    next.set(rebasePath(folderPath, from, to), {
+                        expanded: state.expanded,
+                        children,
+                    });
+                }
+
+                return next;
+            });
+        }
+
+        window.addEventListener("ave:entry-renamed", onEntryRenamed);
+
+        return () => window.removeEventListener("ave:entry-renamed", onEntryRenamed);
+    }, []);
 
     // Changes made outside the app — in Explorer, an editor or a terminal — are
     // pushed by the backend watcher, so the tree does not have to be reopened.
