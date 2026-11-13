@@ -219,6 +219,14 @@ function FileMenu({ target, close }: FileMenuProps) {
             // would describe an entry that no longer exists.
             removeTabPath(path);
 
+            // The explorer caches folders by path; it listens for this event to
+            // drop the deleted tree before refreshing the parent.
+            window.dispatchEvent(
+                new CustomEvent("ave:entry-removed", {
+                    detail: { path },
+                }),
+            );
+
             if (useFileClipboardStore.getState().cutPaths.includes(path)) {
                 clearCut();
             }

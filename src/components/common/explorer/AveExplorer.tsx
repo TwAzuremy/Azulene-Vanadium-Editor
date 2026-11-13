@@ -13,7 +13,7 @@ import { log } from "@/log/log.ts";
 import AveExplorerHeader from "./AveExplorerHeader.tsx";
 import AveFileList from "./AveFileList.tsx";
 import { flattenTree } from "@features/explorer/flattenTree.ts";
-import { rebasePath } from "@features/explorer/pathUtils.ts";
+import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
 import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { useTabStore } from "@/stores/tab.ts";
@@ -364,6 +364,50 @@ const AveExplorer = () => {
         window.addEventListener("ave:entry-renamed", onEntryRenamed);
 
         return () => window.removeEventListener("ave:entry-renamed", onEntryRenamed);
+    }, []);
+
+    // Deleted entries leave their folder cache behind: the key would be listed
+    // by the next full refresh (and fail), and cached parent listings would keep
+    // rows for an entry that no longer exists.
+    useEffect(() => {
+        function onEntryRemoved(event: Event) {
+            const detail = (event as CustomEvent<{ path: string }>).detail;
+
+            if (detail === undefined) return;
+
+            const { path } = detail;
+
+            const isRemoved = (candidate: string) =>
+                isSamePath(candidate, path) || isPathInside(candidate, path);
+
+            pendingFolders.current = new Set(
+                Array.from(pendingFolders.current).filter((folderPath) => !isRemoved(folderPath)),
+            );
+            loadingFolders.current = new Set(
+                Array.from(loadingFolders.current).filter((folderPath) => !isRemoved(folderPath)),
+            );
+
+            setFolders((prev) => {
+                const next = new Map<string, FolderState>();
+
+                for (const [folderPath, state] of prev) {
+                    if (isRemoved(folderPath)) continue;
+
+                    const children =
+                        state.children === null
+                            ? null
+                            : state.children.filter((child) => !isRemoved(child.path));
+
+                    next.set(folderPath, { expanded: state.expanded, children });
+                }
+
+                return next;
+            });
+        }
+
+        window.addEventListener("ave:entry-removed", onEntryRemoved);
+
+        return () => window.removeEventListener("ave:entry-removed", onEntryRemoved);
     }, []);
 
     // Changes made outside the app — in Explorer, an editor or a terminal — are
