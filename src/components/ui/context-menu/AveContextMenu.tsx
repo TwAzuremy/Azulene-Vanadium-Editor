@@ -135,6 +135,13 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
                 ref={ref}
                 className={combinedClassName(CONTEXT_MENU_CLASS, className)}
                 data-show={show}
+                // A hidden menu keeps its last content mounted for the exit
+                // fade. `pointer-events: none` on the root is not enough: a
+                // descendant may re-enable it (the submenu panel does), and a
+                // click during the fade would then hit a row that is already
+                // invisible. `inert` takes the whole subtree out of hit testing
+                // and the tab order, so a hidden menu can never act again.
+                inert={!show}
                 // Spread last: a caller may pin the menu (e.g. to a drawer) by
                 // overriding `left` / `top`, while the defaults stay in sync with
                 // the right-click.

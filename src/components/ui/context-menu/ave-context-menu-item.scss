@@ -94,8 +94,9 @@
         visibility: hidden;
         pointer-events: none;
 
-        transition: opacity var(--duration-fast) var(--ease-out),
-        visibility 0s linear var(--duration-fast);
+        transition:
+            opacity var(--duration-fast) var(--ease-out),
+            visibility 0s linear var(--duration-fast);
     }
 
     // `>` matters: the panel is a child of the row, and a descendant selector
@@ -110,5 +111,13 @@
 
             transition-delay: 0s;
         }
+    }
+
+    // A child can re-enable pointer events even when the menu root disables
+    // them, so the panel also follows the menu itself: while the menu is
+    // closing, the invisible panel must not swallow a click that was meant for
+    // the name editor underneath — it would re-run the row that closed the menu.
+    .ave-context-menu:not([data-show="true"]) & > &__container {
+        pointer-events: none;
     }
 }

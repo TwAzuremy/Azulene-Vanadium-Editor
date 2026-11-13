@@ -43,5 +43,6 @@
     "ave.notification.paste.failed": "粘贴失败",
     "ave.notification.rename.invalid": "文件名包含不允许的字符",
     "ave.notification.rename.failed": "重命名失败",
-    "ave.notification.delete.failed": "删除失败"
+    "ave.notification.delete.failed": "删除失败",
+    "ave.notification.create.failed": "创建失败"
 }

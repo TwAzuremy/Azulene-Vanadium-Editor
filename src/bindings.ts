@@ -147,6 +147,20 @@ export const commands = {
 	folders: string[],
 }, AppError>(__TAURI_INVOKE("paste_files", { target, targetIsFolder, paths, cut })),
 	/**
+	 *  Creates a new file or directory named `name` inside the directory `parent`.
+	 * 
+	 *  Returns the absolute path of the created entry. The frontend shows the name
+	 *  in a draft row before anything exists on disk, so the row is only committed
+	 *  once this succeeds — an invalid or conflicting name never leaves a stray
+	 *  entry behind.
+	 * 
+	 *  # Errors
+	 *  [`AppError::Validation`] for a relative path, an invalid name or an existing
+	 *  target; [`AppError::NotFound`] when `parent` is not a directory; and
+	 *  [`AppError::Io`] when the entry itself cannot be created.
+	 */
+	createEntry: (parent: string, name: string, isFolder: boolean) => typedError<string, AppError>(__TAURI_INVOKE("create_entry", { parent, name, isFolder })),
+	/**
 	 *  Renames the entry at `path` to `new_name`, keeping it in the same directory.
 	 * 
 	 *  Returns the entry's new absolute path so the caller can rebase the tabs that

@@ -46,6 +46,21 @@ export const fsApi = {
     ): Promise<PasteResult> => call(() => commands.pasteFiles(target, targetIsFolder, paths, cut)),
 
     /**
+     * Creates a new file or folder named `name` inside `parent`.
+     *
+     * Nothing exists on disk while the draft row is being named: this is called
+     * once the name is committed, and the returned absolute path is what the
+     * caller can reveal or open next. The backend re-validates the name and
+     * rejects an existing target before anything is created.
+     *
+     * @param parent Absolute path of the destination directory.
+     * @param name Bare name for the new entry.
+     * @param isFolder Whether to create a directory instead of an empty file.
+     */
+    create: (parent: string, name: string, isFolder: boolean): Promise<string> =>
+        call(() => commands.createEntry(parent, name, isFolder)),
+
+    /**
      * Renames the entry at `path` to `newName` inside its current directory.
      *
      * The backend re-validates the name — the input's keystroke filter is a

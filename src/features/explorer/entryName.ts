@@ -37,7 +37,9 @@ export function containsForbiddenNameCharacter(value: string): boolean {
  * notification, because the user does not need to know which rule was hit.
  */
 export function validateEntryName(name: string): string | null {
-    if (name.length === 0 || name === "." || name === "..") return "empty";
+    // A name made only of spaces is visually empty: treat it like an empty
+    // input so cancelling it does not raise a warning.
+    if (name.trim().length === 0 || name === "." || name === "..") return "empty";
 
     if (containsForbiddenNameCharacter(name)) return "characters";
 

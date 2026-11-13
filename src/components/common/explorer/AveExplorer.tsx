@@ -18,6 +18,7 @@ import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
+import { useCreateStore } from "@/stores/create.ts";
 import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
 import { useTranslation } from "react-i18next";
 import { notification } from "@/stores/notification.ts";
@@ -44,6 +45,11 @@ const AveExplorer = () => {
     const { history, remember, clear } = useWorkspaceHistory();
     const openTab = useTabStore((state) => state.openTab);
 
+    // A pending creation adds a draft row to the tree before anything exists on
+    // disk; the row's editor commits the name to the backend.
+    const draft = useCreateStore((state) => state.draft);
+    const cancelCreate = useCreateStore((state) => state.cancelCreate);
+
     const scrollRef = useRef<HTMLDivElement>(null);
     // Guards against a second request for a folder that is still loading.
     const loadingFolders = useRef<Set<string>>(new Set());
@@ -60,14 +66,75 @@ const AveExplorer = () => {
     }, [folders]);
 
     // Search results replace the tree while a query is active. They are flat,
-    // so every match sits at depth 0.
-    const rows = useMemo(
-        () =>
+    // so every match sits at depth 0. A pending creation is still shown: its
+    // draft row has no listing to be filtered by and the editor must keep the
+    // focus it is given.
+    const rows = useMemo(() => {
+        const tree =
             searchResults === null
                 ? flattenTree(workspace?.entries ?? [], folders)
-                : searchResults.map((node) => ({ node, depth: 0 })),
-        [searchResults, workspace, folders],
-    );
+                : searchResults.map((node) => ({ node, depth: 0 }));
+
+        if (draft === null) return tree;
+
+        // The row is synthetic — `path` only identifies it (virtualizer key,
+        // focus target) and never names a file until the name is committed.
+        const draftNode: FileEntry = {
+            name: "",
+            isFolder: draft.kind === "folder",
+            ext: "",
+            path: draft.path,
+            size: 0,
+        };
+
+        const parentIndex =
+            workspace === null
+                ? -1
+                : tree.findIndex((row) => isSamePath(row.node.path, draft.parentPath));
+
+        // The workspace root has no row of its own (and a search result may not
+        // include the destination), so those drafts start at depth 0.
+        const isRootDraft =
+            parentIndex === -1 &&
+            (workspace === null || isSamePath(draft.parentPath, workspace.path));
+
+        if (parentIndex === -1 && !isRootDraft && searchResults === null) return tree;
+
+        const parentDepth = parentIndex === -1 ? -1 : tree[parentIndex].depth;
+        const siblingDepth = parentDepth + 1;
+
+        // A draft belongs with the files of its directory: after the last
+        // folder of that directory (including that folder's children), but
+        // before the first file. Without a folder sibling it starts the block.
+        let insertAt = parentIndex + 1;
+
+        for (let index = parentIndex + 1; index < tree.length; index += 1) {
+            const row = tree[index];
+
+            // Rows after the parent's subtree belong to another directory.
+            if (row.depth <= parentDepth) break;
+
+            // A child of an earlier folder — already past its insertion point.
+            if (row.depth !== siblingDepth) continue;
+
+            // Files are sorted after folders, so the first file ends the block.
+            if (!row.node.isFolder) break;
+
+            // Skip the folder's descendants: the draft goes after the whole
+            // folder, not between the folder and its children.
+            insertAt = index + 1;
+
+            while (insertAt < tree.length && tree[insertAt].depth > siblingDepth) {
+                insertAt += 1;
+            }
+
+            index = insertAt - 1;
+        }
+
+        const draftRow = { node: draftNode, depth: siblingDepth };
+
+        return [...tree.slice(0, insertAt), draftRow, ...tree.slice(insertAt)];
+    }, [draft, folders, searchResults, workspace]);
 
     /**
      * Opens the directory at `path` and records it in the history.
@@ -192,6 +259,27 @@ const AveExplorer = () => {
         },
         [folders, t],
     );
+
+    // A draft belongs to the workspace it was started in: the row's parent may
+    // not exist in the next one, and focusing its editor there would create an
+    // entry somewhere the user no longer sees.
+    useEffect(() => {
+        cancelCreate();
+    }, [cancelCreate, workspacePath]);
+
+    // A draft inside a collapsed folder would have no row to edit, so the
+    // destination is expanded before the editor shows up.
+    useEffect(() => {
+        if (draft === null || workspace === null || searchResults !== null) return;
+        if (isSamePath(draft.parentPath, workspace.path)) return;
+
+        const parent = rows.find((row) => isSamePath(row.node.path, draft.parentPath))?.node;
+
+        if (parent === undefined || !parent.isFolder) return;
+        if (folders.get(parent.path)?.expanded) return;
+
+        void toggleFolder(parent);
+    }, [draft, folders, rows, searchResults, toggleFolder, workspace]);
 
     /**
      * Re-reads one folder whose listing a paste changed.

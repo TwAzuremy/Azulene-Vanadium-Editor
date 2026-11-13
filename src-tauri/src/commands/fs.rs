@@ -537,6 +537,75 @@ fn rename_entry_blocking(path: String, new_name: String) -> Result<String, AppEr
     Ok(renamed)
 }
 
+/// Creates a new file or directory named `name` inside the directory `parent`.
+///
+/// Returns the absolute path of the created entry. The frontend shows the name
+/// in a draft row before anything exists on disk, so the row is only committed
+/// once this succeeds — an invalid or conflicting name never leaves a stray
+/// entry behind.
+///
+/// # Errors
+/// [`AppError::Validation`] for a relative path, an invalid name or an existing
+/// target; [`AppError::NotFound`] when `parent` is not a directory; and
+/// [`AppError::Io`] when the entry itself cannot be created.
+#[tauri::command]
+#[specta::specta]
+pub async fn create_entry(
+    parent: String,
+    name: String,
+    is_folder: bool,
+) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || create_entry_blocking(parent, name, is_folder))
+        .await
+        .map_err(|error| AppError::Internal(format!("the create task failed: {error}")))?
+}
+
+/// The blocking half of [`create_entry`], kept separate so unit tests can call
+/// it without a Tauri runtime.
+fn create_entry_blocking(
+    parent: String,
+    name: String,
+    is_folder: bool,
+) -> Result<String, AppError> {
+    let directory = PathBuf::from(&parent);
+
+    if !directory.is_absolute() {
+        return Err(AppError::Validation(format!(
+            "path must be absolute: {parent}"
+        )));
+    }
+
+    if !directory.is_dir() {
+        return Err(AppError::NotFound(parent));
+    }
+
+    validate_entry_name(&name)?;
+
+    let target = directory.join(&name);
+
+    if target.exists() {
+        return Err(AppError::Validation(format!(
+            "already exists: {}",
+            target.display()
+        )));
+    }
+
+    if is_folder {
+        std::fs::create_dir(&target)
+    } else {
+        std::fs::File::create(&target).map(|_| ())
+    }
+    .map_err(|error| {
+        log::error!("create_entry: failed to create {:?}: {error}", target);
+        AppError::Io(format!("{}: {error}", target.display()))
+    })?;
+
+    let created = target.to_string_lossy().into_owned();
+    log::debug!("create_entry: created {created:?}");
+
+    Ok(created)
+}
+
 /// Moves the entry at `path` to the recycle bin, without a confirmation prompt.
 ///
 /// # Errors
@@ -959,6 +1028,65 @@ mod tests {
 
         assert!(matches!(err, AppError::Validation(_)), "{err:?}");
         assert!(source.exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn creates_a_file_in_a_folder() {
+        let dir = temp_dir("create-file");
+
+        let created =
+            create_entry_blocking(dir.to_string_lossy().into_owned(), "new.txt".into(), false)
+                .unwrap();
+
+        assert_eq!(PathBuf::from(&created), dir.join("new.txt"));
+        assert!(dir.join("new.txt").is_file());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn creates_a_folder_in_a_folder() {
+        let dir = temp_dir("create-folder");
+
+        let created =
+            create_entry_blocking(dir.to_string_lossy().into_owned(), "New".into(), true).unwrap();
+
+        assert_eq!(PathBuf::from(&created), dir.join("New"));
+        assert!(dir.join("New").is_dir());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_creating_over_an_existing_entry() {
+        let dir = temp_dir("create-conflict");
+        std::fs::write(dir.join("taken.txt"), b"old").unwrap();
+
+        let err = create_entry_blocking(
+            dir.to_string_lossy().into_owned(),
+            "taken.txt".into(),
+            false,
+        )
+        .expect_err("an existing target must be rejected");
+
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        // Nothing was truncated by the rejected create.
+        assert_eq!(std::fs::read(dir.join("taken.txt")).unwrap(), b"old");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_a_forbidden_name_before_creating_anything() {
+        let dir = temp_dir("create-forbidden");
+
+        let err = create_entry_blocking(dir.to_string_lossy().into_owned(), "a:b".into(), false)
+            .expect_err("a forbidden character must be rejected");
+
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        assert!(!dir.join("a:b").exists());
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

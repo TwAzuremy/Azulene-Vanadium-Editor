@@ -45,6 +45,15 @@ type AveTreeNodeProps = {
     renaming?: boolean;
 
     /**
+     * Whether this row is a draft for a new entry.
+     *
+     * No filesystem entry exists behind it yet: an empty name abandons the
+     * creation (there is no previous name to restore), and a committed name
+     * creates the entry in the draft's parent folder.
+     */
+    creating?: boolean;
+
+    /**
      * Commits a rename. Resolves `true` when the name was accepted; `false`
      * means the input should stay editable (a rejected or failed rename).
      */
@@ -52,6 +61,12 @@ type AveTreeNodeProps = {
 
     /** Leaves edit mode without renaming (Escape, unchanged name, blur). */
     onRenameCancel: () => void;
+
+    /** Creates the draft entry; same contract as {@link AveTreeNodeProps.onRename}. */
+    onCreate: (nextName: string) => Promise<boolean>;
+
+    /** Drops the draft row without creating anything (Escape, empty name, blur). */
+    onCreateCancel: () => void;
 
     onToggle: (node: FileEntry) => void;
     /** Opens a file entry as a tab; folders toggle instead of opening. */
@@ -72,8 +87,10 @@ type AveTreeNodeProps = {
  *
  * Renaming keeps the name in an `<input>` that is read-only the rest of the
  * time: the row is a display element, but edit mode only needs to unlock it.
+ * The same input names a new entry: a draft row is an ordinary row whose entry
+ * does not exist on disk yet, so an empty name cancels instead of reverting.
  * While the input is active the row's own click is disabled, so clicking to
- * place the caret cannot open the file in a tab.
+ * place the caret cannot open the file in a tab or toggle a folder.
  */
 const AveTreeNode = memo(function AveTreeNode({
     node,
@@ -82,8 +99,11 @@ const AveTreeNode = memo(function AveTreeNode({
     active,
     cut = false,
     renaming = false,
+    creating = false,
     onRename,
     onRenameCancel,
+    onCreate,
+    onCreateCancel,
     onToggle,
     onOpen,
 }: AveTreeNodeProps) {
@@ -97,16 +117,19 @@ const AveTreeNode = memo(function AveTreeNode({
     const [draft, setDraft] = useState(node.name);
     const inputRef = useRef<HTMLInputElement>(null);
 
+    /** Whether the input is unlocked: renaming an entry or naming a new one. */
+    const editing = renaming || creating;
+
     // The draft must follow the entry's name — both when edit mode starts and
     // when a rename lands — but must not be reset while the user types: the
-    // entry's name only changes when a rename succeeds.
+    // entry's name only changes when a rename succeeds. A creation starts empty.
     useEffect(() => {
-        setDraft(node.name);
-    }, [node.name, renaming]);
+        setDraft(creating ? "" : node.name);
+    }, [creating, node.name, renaming]);
 
     /** Whether the row is still editable; read by the blur handler, which may run a render later. */
-    const renamingRef = useRef(renaming);
-    renamingRef.current = renaming;
+    const editingRef = useRef(editing);
+    editingRef.current = editing;
 
     /** Set once editing ends, so the blur caused by that end does not commit again. */
     const settledRef = useRef(false);
@@ -129,9 +152,10 @@ const AveTreeNode = memo(function AveTreeNode({
     // Enter edit mode: focus the input and preselect the part the user is most
     // likely to change. The extension — dot included — stays out of the
     // selection, unless the name has no stem before the dot (`a.txt` selects
-    // `a`; `.gitignore` and extensionless names select everything).
+    // `a`; `.gitignore` and extensionless names select everything). A creation
+    // starts with an empty field, so there is nothing to preselect.
     useLayoutEffect(() => {
-        if (!renaming) return;
+        if (!editing) return;
 
         settledRef.current = false;
         committingRef.current = false;
@@ -141,10 +165,26 @@ const AveTreeNode = memo(function AveTreeNode({
 
         input.focus();
 
+        if (creating) {
+            input.setSelectionRange(0, 0);
+            return;
+        }
+
         const dot = node.name.lastIndexOf(".");
         const end = node.isFolder || dot <= 0 ? node.name.length : dot;
         input.setSelectionRange(0, end);
-    }, [node.isFolder, node.name, renaming]);
+    }, [creating, editing, node.isFolder, node.name]);
+
+    const cancelEditing = useCallback(() => {
+        setDraft(creating ? "" : node.name);
+        settledRef.current = true;
+
+        if (creating) {
+            onCreateCancel();
+        } else {
+            onRenameCancel();
+        }
+    }, [creating, node.name, onCreateCancel, onRenameCancel]);
 
     const commit = useCallback(
         async (keepEditing: boolean) => {
@@ -152,9 +192,17 @@ const AveTreeNode = memo(function AveTreeNode({
 
             const nextName = draft;
 
-            if (nextName.length === 0 || nextName === node.name) {
-                settledRef.current = true;
-                onRenameCancel();
+            // Empty names mean different things: a rename restores the entry's
+            // previous name, while a creation has nothing to restore and is
+            // simply abandoned. A name made only of spaces is visually empty,
+            // so it takes the same path instead of raising a warning.
+            if (nextName.trim().length === 0) {
+                cancelEditing();
+                return;
+            }
+
+            if (!creating && nextName === node.name) {
+                cancelEditing();
                 return;
             }
 
@@ -164,9 +212,7 @@ const AveTreeNode = memo(function AveTreeNode({
                 if (keepEditing) {
                     inputRef.current?.focus();
                 } else {
-                    setDraft(node.name);
-                    settledRef.current = true;
-                    onRenameCancel();
+                    cancelEditing();
                 }
 
                 return;
@@ -179,7 +225,7 @@ const AveTreeNode = memo(function AveTreeNode({
             let accepted: boolean;
 
             try {
-                accepted = await onRename(node, nextName);
+                accepted = creating ? await onCreate(nextName) : await onRename(node, nextName);
             } finally {
                 committingRef.current = false;
             }
@@ -190,18 +236,16 @@ const AveTreeNode = memo(function AveTreeNode({
             }
 
             // The backend rejected the name or the filesystem refused the
-            // rename. Enter keeps the input open for a correction; a blur
+            // operation. Enter keeps the input open for a correction; a blur
             // abandons the edit, because the field no longer has the focus.
             if (keepEditing) {
                 inputRef.current?.focus();
                 inputRef.current?.setSelectionRange(0, nextName.length);
             } else {
-                setDraft(node.name);
-                settledRef.current = true;
-                onRenameCancel();
+                cancelEditing();
             }
         },
-        [draft, node, onRename, onRenameCancel, warnInvalidName],
+        [cancelEditing, creating, draft, node, onCreate, onRename, warnInvalidName],
     );
 
     const handleKeyDown = useCallback(
@@ -215,9 +259,7 @@ const AveTreeNode = memo(function AveTreeNode({
 
             if (event.key === "Escape") {
                 event.preventDefault();
-                setDraft(node.name);
-                settledRef.current = true;
-                onRenameCancel();
+                cancelEditing();
                 return;
             }
 
@@ -228,7 +270,7 @@ const AveTreeNode = memo(function AveTreeNode({
                 warnInvalidName();
             }
         },
-        [commit, node.name, onRenameCancel, warnInvalidName],
+        [cancelEditing, commit, warnInvalidName],
     );
 
     const handlePaste = useCallback(
@@ -262,7 +304,7 @@ const AveTreeNode = memo(function AveTreeNode({
     );
 
     const handleBlur = useCallback(() => {
-        if (settledRef.current || !renamingRef.current) return;
+        if (settledRef.current || !editingRef.current) return;
 
         void commit(false);
     }, [commit]);
@@ -278,7 +320,7 @@ const AveTreeNode = memo(function AveTreeNode({
                 // Editing must not open the file: placing the caret inside the
                 // input would otherwise add it to the tab bar.
                 onClick={
-                    renaming ? undefined : node.isFolder ? () => onToggle(node) : () => onOpen(node)
+                    editing ? undefined : node.isFolder ? () => onToggle(node) : () => onOpen(node)
                 }
             >
                 <Icon className={"ave-icon ave-icon__size--small"} />
@@ -286,18 +328,18 @@ const AveTreeNode = memo(function AveTreeNode({
                     ref={inputRef}
                     type={"text"}
                     className={"node-name"}
-                    value={renaming ? draft : node.name}
-                    readOnly={!renaming}
+                    value={editing ? draft : node.name}
+                    readOnly={!editing}
                     // Never a tab stop: the field is a label unless the row is
                     // being renamed, and edit mode focuses it programmatically.
                     tabIndex={-1}
                     spellCheck={false}
                     autoComplete={"off"}
                     onClick={(event) => {
-                        if (renaming) event.stopPropagation();
+                        if (editing) event.stopPropagation();
                     }}
-                    onKeyDown={renaming ? handleKeyDown : undefined}
-                    onPaste={renaming ? handlePaste : undefined}
+                    onKeyDown={editing ? handleKeyDown : undefined}
+                    onPaste={editing ? handlePaste : undefined}
                     onChange={handleChange}
                     onBlur={handleBlur}
                 />

@@ -10,6 +10,7 @@ import { clipboardApi } from "@/api/clipboard.ts";
 import { fsApi } from "@/api/fs.ts";
 import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
 import { useRenameStore } from "@/stores/rename.ts";
+import { useCreateStore } from "@/stores/create.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { notification } from "@/stores/notification.ts";
@@ -65,6 +66,7 @@ function FileMenu({ target, close }: FileMenuProps) {
     const markCut = useFileClipboardStore((state) => state.markCut);
     const clearCut = useFileClipboardStore((state) => state.clearCut);
     const startRename = useRenameStore((state) => state.startRename);
+    const startCreate = useCreateStore((state) => state.startCreate);
     const removeTabPath = useTabStore((state) => state.removePath);
 
     // `null` until the first read settles; the paste row stays disabled until
@@ -75,8 +77,11 @@ function FileMenu({ target, close }: FileMenuProps) {
     // folders. `data-key` is the virtualizer's key: normally the entry path, but
     // a `row-<index>` placeholder when the index cannot be resolved.
     const row = target.closest<HTMLElement>(".file-list__row");
+    // A draft row for a creation that has not been committed yet: its `path` is
+    // synthetic, so it must not offer entry actions.
+    const isDraftRow = row?.classList.contains("file-list__row--draft") ?? false;
     const key = row?.dataset.key ?? null;
-    const path = key !== null && isAbsolutePath(key) ? key : null;
+    const path = key !== null && isAbsolutePath(key) && !isDraftRow ? key : null;
     const isFolder = row?.querySelector(".explorer-folder") !== null;
 
     useEffect(() => {
@@ -188,6 +193,27 @@ function FileMenu({ target, close }: FileMenuProps) {
     }, [clearCut, clipboard, close, isFolder, path, t, workspacePath]);
 
     /**
+     * Starts naming a new entry inside the right-clicked location.
+     *
+     * A blank area targets the workspace root, a file targets its parent
+     * folder, and a folder targets itself — the same rules as paste. The menu
+     * closes first so its dismissal cannot steal the focus from the draft row's
+     * input, which is added by the explorer.
+     */
+    const createEntry = useCallback(
+        (kind: "file" | "folder") => {
+            const destination =
+                path === null ? workspacePath : isFolder ? path : parentFolder(path);
+
+            if (destination === null) return;
+
+            close();
+            startCreate(destination, kind);
+        },
+        [close, isFolder, path, startCreate, workspacePath],
+    );
+
+    /**
      * Hands the entry to the tree's inline editor.
      *
      * The row, not the menu, owns the input: the menu reports the path and
@@ -243,6 +269,7 @@ function FileMenu({ target, close }: FileMenuProps) {
     }, [clearCut, close, path, removeTabPath, t]);
 
     const canUseEntry = path !== null;
+    const canCreate = workspacePath !== null;
     const canPaste =
         clipboard !== null &&
         clipboard.paths.length > 0 &&
@@ -254,10 +281,18 @@ function FileMenu({ target, close }: FileMenuProps) {
                 <AveContextMenuItem
                     icon={<AveIcon name={"file"} size={"small"} />}
                     text={<AveText tKey={"ave.context-menu.new.file"} />}
+                    disabled={!canCreate}
+                    onClick={() => {
+                        createEntry("file");
+                    }}
                 />
                 <AveContextMenuItem
                     icon={<AveIcon name={"folder-close"} size={"small"} />}
                     text={<AveText tKey={"ave.context-menu.new.folder"} />}
+                    disabled={!canCreate}
+                    onClick={() => {
+                        createEntry("folder");
+                    }}
                 />
             </AveContextSubMenu>
             <AveDivider />

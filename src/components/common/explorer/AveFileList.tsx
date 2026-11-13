@@ -19,6 +19,7 @@ import { useTabStore } from "@/stores/tab.ts";
 import { useContextMenuProvider } from "@/stores/contextMenu.ts";
 import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
 import { useRenameStore } from "@/stores/rename.ts";
+import { useCreateStore } from "@/stores/create.ts";
 import { notification } from "@/stores/notification.ts";
 import { fsApi } from "@/api/fs.ts";
 import { log } from "@/log/log.ts";
@@ -90,6 +91,12 @@ function AveFileList({
     const renamingPath = useRenameStore((state) => state.renamingPath);
     const stopRename = useRenameStore((state) => state.stopRename);
     const renameTabPath = useTabStore((state) => state.renamePath);
+
+    // A creation is the same inline editor over a row that has no file behind
+    // it yet; the draft records where the entry will go and whether it is a
+    // file or a folder.
+    const draft = useCreateStore((state) => state.draft);
+    const cancelCreate = useCreateStore((state) => state.cancelCreate);
     const { t } = useTranslation();
 
     /**
@@ -136,6 +143,44 @@ function AveFileList({
             }
         },
         [renameTabPath, stopRename, t],
+    );
+
+    /**
+     * Commits the draft row by creating the entry on disk.
+     *
+     * The destination and the kind live in the create store, which the row does
+     * not see; the row only owns the draft name. Resolves `false` on a rejected
+     * name or a failed create, which keeps the input editable for a correction.
+     */
+    const handleCreate = useCallback(
+        async (nextName: string): Promise<boolean> => {
+            const current = useCreateStore.getState().draft;
+
+            if (current === null) return false;
+
+            if (validateEntryName(nextName) !== null) {
+                notification.warning(t("ave.notification.rename.invalid"));
+                return false;
+            }
+
+            try {
+                await fsApi.create(current.parentPath, nextName, current.kind === "folder");
+                cancelCreate();
+
+                window.dispatchEvent(
+                    new CustomEvent("ave:files-changed", {
+                        detail: { folders: [current.parentPath] },
+                    }),
+                );
+
+                return true;
+            } catch (error) {
+                log.error(`Failed to create ${nextName} in ${current.parentPath}:`, error);
+                notification.error(t("ave.notification.create.failed"));
+                return false;
+            }
+        },
+        [cancelCreate, t],
     );
 
     // Rows opt into the custom menu through `data-context-menu="enable"` on
@@ -195,6 +240,23 @@ function AveFileList({
         renderedRangeStart.current = virtualizer.range?.startIndex ?? null;
     });
 
+    // The draft row of a creation can be outside the rendered range — a new
+    // entry at the workspace root while the list is scrolled to the bottom, for
+    // instance. It only mounts (and can take the focus) once scrolled into the
+    // window, so the view is brought to it exactly once per draft.
+    const scrolledDraftId = useRef<number | null>(null);
+
+    useLayoutEffect(() => {
+        if (draft === null || scrolledDraftId.current === draft.id) return;
+
+        const index = rows.findIndex((row) => row.node.path === draft.path);
+
+        if (index < 0) return;
+
+        scrolledDraftId.current = draft.id;
+        virtualizer.scrollToIndex(index, { align: "auto" });
+    }, [draft, rows, virtualizer]);
+
     /**
      * Registers a row element for direct positioning.
      *
@@ -251,11 +313,16 @@ function AveFileList({
                 >
                     {virtualizer.getVirtualItems().map((virtualRow) => {
                         const row = rows[virtualRow.index];
+                        const isDraft = draft !== null && draft.path === row.node.path;
 
                         return (
                             <div
                                 key={virtualRow.key}
-                                className="file-list__row"
+                                className={
+                                    isDraft
+                                        ? "file-list__row file-list__row--draft"
+                                        : "file-list__row"
+                                }
                                 data-key={String(virtualRow.key)}
                                 ref={registerRow}
                             >
@@ -271,8 +338,11 @@ function AveFileList({
                                     }
                                     cut={cutPaths.includes(row.node.path)}
                                     renaming={renamingPath === row.node.path}
+                                    creating={isDraft}
                                     onRename={handleRename}
                                     onRenameCancel={stopRename}
+                                    onCreate={handleCreate}
+                                    onCreateCancel={cancelCreate}
                                     onToggle={onToggle}
                                     onOpen={onOpenFile}
                                 />
