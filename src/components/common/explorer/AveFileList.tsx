@@ -91,6 +91,7 @@ function AveFileList({
     const renamingPath = useRenameStore((state) => state.renamingPath);
     const stopRename = useRenameStore((state) => state.stopRename);
     const renameTabPath = useTabStore((state) => state.renamePath);
+    const openTab = useTabStore((state) => state.openTab);
 
     // A creation is the same inline editor over a row that has no file behind
     // it yet; the draft records where the entry will go and whether it is a
@@ -110,7 +111,7 @@ function AveFileList({
     const handleRename = useCallback(
         async (node: FileEntry, nextName: string): Promise<boolean> => {
             if (validateEntryName(nextName) !== null) {
-                notification.warning(t("ave.notification.rename.invalid"));
+                notification.warning(t("ave.notification.entry-name.invalid"));
                 return false;
             }
 
@@ -159,13 +160,21 @@ function AveFileList({
             if (current === null) return false;
 
             if (validateEntryName(nextName) !== null) {
-                notification.warning(t("ave.notification.rename.invalid"));
+                notification.warning(t("ave.notification.entry-name.invalid"));
                 return false;
             }
 
             try {
-                await fsApi.create(current.parentPath, nextName, current.kind === "folder");
+                const nextPath = await fsApi.create(
+                    current.parentPath,
+                    nextName,
+                    current.kind === "folder",
+                );
                 cancelCreate();
+
+                // A new file is what the user wants to work on next, so it opens
+                // in a tab like VS Code; a folder only shows up in the tree.
+                if (current.kind === "file") openTab(nextPath, nextName);
 
                 window.dispatchEvent(
                     new CustomEvent("ave:files-changed", {
@@ -180,7 +189,7 @@ function AveFileList({
                 return false;
             }
         },
-        [cancelCreate, t],
+        [cancelCreate, openTab, t],
     );
 
     // Rows opt into the custom menu through `data-context-menu="enable"` on

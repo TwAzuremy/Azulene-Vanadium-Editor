@@ -146,7 +146,7 @@ const AveTreeNode = memo(function AveTreeNode({
         if (now - lastWarningRef.current < WARNING_INTERVAL) return;
 
         lastWarningRef.current = now;
-        notification.warning(t("ave.notification.rename.invalid"));
+        notification.warning(t("ave.notification.entry-name.invalid"));
     }, [t]);
 
     // Enter edit mode: focus the input and preselect the part the user is most
