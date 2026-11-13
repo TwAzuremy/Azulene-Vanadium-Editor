@@ -35,5 +35,7 @@
     "ave.notification.workspace.open-failed": "打开工作区失败",
     "ave.notification.folder.read-failed": "读取文件夹失败",
     "ave.notification.reveal.failed": "无法在文件资源管理器中打开",
-    "ave.notification.search.failed": "搜索失败"
+    "ave.notification.search.failed": "搜索失败",
+    "ave.notification.clipboard.write-failed": "写入剪贴板失败",
+    "ave.notification.paste.failed": "粘贴失败"
 }

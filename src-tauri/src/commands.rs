@@ -7,6 +7,7 @@
 use tauri::Wry;
 use tauri_specta::{Builder, collect_commands};
 
+mod clipboard;
 mod config;
 mod fs;
 pub(crate) mod lang;
@@ -24,6 +25,11 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         config::update_config,
         lang::read_lang,
         fs::list_dir,
+        fs::paste_files,
+        clipboard::read_clipboard_files,
+        clipboard::write_clipboard_files,
+        clipboard::write_clipboard_text,
+        clipboard::clear_clipboard,
         search::search_files,
     ])
 }

@@ -109,6 +109,72 @@ export const commands = {
 	size: number,
 })[], AppError>(__TAURI_INVOKE("list_dir", { path })),
 	/**
+	 *  Copies or moves the clipboard entries into `target`.
+	 * 
+	 *  `target` is the path that was right-clicked. When `target_is_folder` is
+	 *  `false` the entries are pasted **beside** that file, i.e. into its parent
+	 *  directory — pasting onto a file would otherwise have no meaning.
+	 * 
+	 *  `cut` selects the operation: `true` moves (`rename`, falling back to a
+	 *  recursive copy plus delete across volumes), `false` copies recursively.
+	 * 
+	 *  Conflicts are rejected up front, before anything is written: pasting onto an
+	 *  existing name fails with [`AppError::Validation`] instead of overwriting
+	 *  silently or leaving a half-copied folder behind.
+	 * 
+	 *  # Errors
+	 *  [`AppError::Validation`] for a relative or missing target directory, a
+	 *  nonexistent or colliding destination entry, or a paste into the source
+	 *  itself; [`AppError::NotFound`] for a source that vanished; [`AppError::Io`]
+	 *  for a failing copy or move.
+	 */
+	pasteFiles: (target: string, targetIsFolder: boolean, paths: string[], cut: boolean) => typedError<{
+	/**  Absolute paths of the entries that were created, in source order. */
+	paths: string[],
+	/**
+	 *  Directories whose listings changed: the destination and the parent of
+	 *  every source (a cut removes from there, a copy leaves it unchanged but
+	 *  re-listing it is cheap and keeps one code path).
+	 */
+	folders: string[],
+}, AppError>(__TAURI_INVOKE("paste_files", { target, targetIsFolder, paths, cut })),
+	/**
+	 *  Returns the file list currently on the system clipboard.
+	 * 
+	 *  A clipboard holding text, an image or nothing at all yields an empty
+	 *  `paths` list rather than an error: "nothing to paste" is a normal state, not
+	 *  a failure. Rejections mean the clipboard could not be opened (another
+	 *  process holds it) or its payload is malformed.
+	 */
+	readClipboardFiles: () => typedError<{
+	/**  Absolute paths of the copied or cut entries, in clipboard order. */
+	paths: string[],
+	/**
+	 *  `true` when the paths were **cut** (the paste should move them), `false`
+	 *  for a plain copy. Explorer's cut/copy writes this intent; a missing
+	 *  drop-effect format is treated as a copy, which is the safe default.
+	 */
+	cut: boolean,
+}, AppError>(__TAURI_INVOKE("read_clipboard_files")),
+	/**
+	 *  Replaces the system clipboard with `paths`.
+	 * 
+	 *  `cut` selects the drop effect Explorer reads on paste: `true` writes
+	 *  `DROPEFFECT_MOVE`, `false` writes `DROPEFFECT_COPY`. Passing an empty list is
+	 *  rejected; use [`clear_clipboard`] to empty the clipboard instead.
+	 */
+	writeClipboardFiles: (paths: string[], cut: boolean) => typedError<null, AppError>(__TAURI_INVOKE("write_clipboard_files", { paths, cut })),
+	/**  Replaces the system clipboard with `text` (used by "Copy Path"). */
+	writeClipboardText: (text: string) => typedError<null, AppError>(__TAURI_INVOKE("write_clipboard_text", { text })),
+	/**
+	 *  Empties the system clipboard.
+	 * 
+	 *  Called after a cut-and-paste that actually moved the files: the clipboard
+	 *  would otherwise keep pointing at paths that no longer exist, exactly like
+	 *  Explorer, which also clears the clipboard once a cut has been consumed.
+	 */
+	clearClipboard: () => typedError<null, AppError>(__TAURI_INVOKE("clear_clipboard")),
+	/**
 	 *  Searches `request.folder` recursively for files matching the query.
 	 * 
 	 *  Matching defaults to fuzzy mode: every character of the query must appear in

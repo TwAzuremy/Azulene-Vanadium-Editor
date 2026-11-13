@@ -26,3 +26,40 @@ export interface FileEntry {
     /** Size in bytes; `0` for folders */
     size: number;
 }
+
+/**
+ * File paths held by the system clipboard.
+ *
+ * Mirrors the Rust `ClipboardFiles` struct. Reads return an empty `paths` for a
+ * clipboard that holds text or an image instead of files, so a paste can be
+ * disabled without distinguishing the clipboard's kind.
+ */
+export interface ClipboardFiles {
+    /** Absolute paths of the copied or cut entries; empty for a non-file clipboard. */
+    paths: string[];
+
+    /**
+     * Whether the entries were cut (`true`) or copied (`false`).
+     *
+     * Windows encodes this as the `Preferred DropEffect` clipboard format, which
+     * is also what Explorer writes when the user cuts files there, so the flag
+     * reflects the whole system, not just cuts made in this app.
+     */
+    cut: boolean;
+}
+
+/**
+ * Result of pasting clipboard entries into a folder.
+ *
+ * Mirrors the Rust `PasteResult` struct.
+ */
+export interface PasteResult {
+    /** Absolute paths of the entries that were created, in source order. */
+    paths: string[];
+
+    /**
+     * Directories whose listings changed: the destination plus the parent of
+     * every source (a cut removes from there). Used to refresh the explorer.
+     */
+    folders: string[];
+}

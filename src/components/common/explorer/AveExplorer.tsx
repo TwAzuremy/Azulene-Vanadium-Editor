@@ -1,6 +1,6 @@
 import "./ave-explorer.scss";
 import AveDivider from "@ui/divider/AveDivider.tsx";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { basename } from "@tauri-apps/api/path";
 import { openPath } from "@tauri-apps/plugin-opener";
@@ -165,6 +165,61 @@ const AveExplorer = () => {
         },
         [folders, t],
     );
+
+    /**
+     * Re-reads one folder whose listing a paste changed.
+     *
+     * The workspace root lives in the store, every other folder in the local
+     * cache: a root refresh replaces `entries`, a nested one replaces the cached
+     * children while keeping the folder's expanded state. Folders that were
+     * never expanded keep their placeholder — there is nothing cached to
+     * update, and the listing is loaded on first expansion anyway.
+     */
+    const refreshFolder = useCallback(
+        async (folderPath: string) => {
+            try {
+                const children = await fsApi.list(folderPath);
+                const current = useWorkspaceStore.getState().workspace;
+
+                if (current !== null && folderPath.toLowerCase() === current.path.toLowerCase()) {
+                    setWorkspace({ ...current, entries: children });
+                    return;
+                }
+
+                setFolders((prev) => {
+                    const state = prev.get(folderPath);
+
+                    if (state === undefined) return prev;
+
+                    const next = new Map(prev);
+                    next.set(folderPath, { expanded: state.expanded, children });
+                    return next;
+                });
+            } catch (error) {
+                // The folder may have been moved or removed by the paste; the
+                // parent's refresh already dropped its row.
+                log.error(`Failed to refresh folder: ${folderPath}`, error);
+            }
+        },
+        [setWorkspace],
+    );
+
+    // The menu reports the folders it changed through a DOM event instead of
+    // reaching into the explorer's state: the two live in different component
+    // tree branches and neither owns the other.
+    useEffect(() => {
+        function onFilesChanged(event: Event) {
+            const detail = (event as CustomEvent<{ folders?: string[] }>).detail;
+
+            for (const folderPath of detail?.folders ?? []) {
+                void refreshFolder(folderPath);
+            }
+        }
+
+        window.addEventListener("ave:files-changed", onFilesChanged);
+
+        return () => window.removeEventListener("ave:files-changed", onFilesChanged);
+    }, [refreshFolder]);
 
     return (
         <div className={"ave-explorer"}>

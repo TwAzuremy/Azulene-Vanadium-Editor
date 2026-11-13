@@ -35,5 +35,7 @@
     "ave.notification.workspace.open-failed": "Failed to open workspace",
     "ave.notification.folder.read-failed": "Failed to read folder",
     "ave.notification.reveal.failed": "Could not open in File Explorer",
-    "ave.notification.search.failed": "Search failed"
+    "ave.notification.search.failed": "Search failed",
+    "ave.notification.clipboard.write-failed": "Could not write to the clipboard",
+    "ave.notification.paste.failed": "Paste failed"
 }

@@ -40,4 +40,13 @@
         color: var(--color-tree-file-active);
         background: var(--color-tree-file-hover-bg);
     }
+
+    /*
+     * A cut entry is waiting to be moved. The colour is applied to the name
+     * rather than the row so the hover/active colours on the row do not win by
+     * inheritance; only cutting sets `data-cut`, so copying changes nothing.
+     */
+    &[data-cut="true"] .node-name {
+        color: var(--color-text-placeholder);
+    }
 }

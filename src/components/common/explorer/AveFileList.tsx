@@ -17,6 +17,7 @@ import {
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import { useTabStore } from "@/stores/tab.ts";
 import { useContextMenuProvider } from "@/stores/contextMenu.ts";
+import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
 import FileMenu from "@layout/context-menu/FileMenu.tsx";
 
 type AveFileListProps = {
@@ -75,12 +76,17 @@ function AveFileList({
     // identity `openTab` uses to look for an already open tab.
     const activeTabId = useTabStore((state) => state.activeTabId);
 
+    // Cut rows are dimmed until the pending move is pasted (or superseded).
+    const cutPaths = useFileClipboardStore((state) => state.cutPaths);
+
     // Rows opt into the custom menu through `data-context-menu="enable"` on
     // `file-list__inner`; this provider only decides *which* menu those
     // right-clicks show. Placeholders and the scroll container stay opted out.
+    // The menu receives the render api (with `close`) rather than the match
+    // context: the row it acts on is derived from `target` inside the menu.
     useContextMenuProvider(
-        (context) => context.target.closest(".file-list__row") !== null,
-        () => <FileMenu />,
+        (context) => context.target.closest(".file-list__inner") !== null,
+        () => (api) => <FileMenu target={api.target} close={api.close} />,
     );
 
     // Bumped only to force a synchronous commit when the rendered range has
@@ -200,6 +206,7 @@ function AveFileList({
                                     depth={row.depth}
                                     isExpanded={folders.get(row.node.path)?.expanded ?? false}
                                     active={!row.node.isFolder && row.node.path === activeTabId}
+                                    cut={cutPaths.includes(row.node.path)}
                                     onToggle={onToggle}
                                     onOpen={onOpenFile}
                                 />

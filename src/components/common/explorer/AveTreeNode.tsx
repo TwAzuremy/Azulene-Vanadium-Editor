@@ -19,6 +19,14 @@ type AveTreeNodeProps = {
      */
     active: boolean;
 
+    /**
+     * Whether the entry was cut and is waiting to be pasted.
+     *
+     * Rendered as `data-cut`, which dims the name; copying leaves it unset, so
+     * the two clipboard operations stay visually distinct.
+     */
+    cut?: boolean;
+
     onToggle: (node: FileEntry) => void;
     /** Opens a file entry as a tab; folders toggle instead of opening. */
     onOpen: (node: FileEntry) => void;
@@ -41,6 +49,7 @@ const AveTreeNode = memo(function AveTreeNode({
     depth,
     isExpanded,
     active,
+    cut = false,
     onToggle,
     onOpen,
 }: AveTreeNodeProps) {
@@ -51,7 +60,7 @@ const AveTreeNode = memo(function AveTreeNode({
     const Icon = node.isFolder ? (isExpanded ? FolderOpenIcon : FolderCloseIcon) : FileIcon;
 
     return (
-        <div className={"node-container"} title={node.path}>
+        <div className={"node-container"} title={node.path} data-cut={cut || undefined}>
             <div
                 className={`explorer-${node.isFolder ? "folder" : "file"}`}
                 data-active={String(active)}
