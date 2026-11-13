@@ -37,5 +37,6 @@
     "ave.notification.reveal.failed": "无法在文件资源管理器中打开",
     "ave.notification.search.failed": "搜索失败",
     "ave.notification.clipboard.write-failed": "写入剪贴板失败",
+    "ave.notification.clipboard.copy-path-failed": "复制路径失败",
     "ave.notification.paste.failed": "粘贴失败"
 }

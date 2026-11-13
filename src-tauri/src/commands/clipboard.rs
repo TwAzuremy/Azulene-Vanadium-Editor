@@ -40,10 +40,17 @@ pub struct ClipboardFiles {
 /// `paths` list rather than an error: "nothing to paste" is a normal state, not
 /// a failure. Rejections mean the clipboard could not be opened (another
 /// process holds it) or its payload is malformed.
+///
+/// # Blocking
+/// Opening the clipboard is a global lock that is retried with short sleeps
+/// (up to 150 ms) while another process holds it, so the command is `async` and
+/// runs on the blocking pool instead of stalling the window.
 #[tauri::command]
 #[specta::specta]
-pub fn read_clipboard_files() -> Result<ClipboardFiles, AppError> {
-    platform::read_files()
+pub async fn read_clipboard_files() -> Result<ClipboardFiles, AppError> {
+    tauri::async_runtime::spawn_blocking(platform::read_files)
+        .await
+        .map_err(|error| AppError::Internal(format!("the clipboard task failed: {error}")))?
 }
 
 /// Replaces the system clipboard with `paths`.
@@ -53,7 +60,14 @@ pub fn read_clipboard_files() -> Result<ClipboardFiles, AppError> {
 /// rejected; use [`clear_clipboard`] to empty the clipboard instead.
 #[tauri::command]
 #[specta::specta]
-pub fn write_clipboard_files(paths: Vec<String>, cut: bool) -> Result<(), AppError> {
+pub async fn write_clipboard_files(paths: Vec<String>, cut: bool) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || write_files_blocking(paths, cut))
+        .await
+        .map_err(|error| AppError::Internal(format!("the clipboard task failed: {error}")))?
+}
+
+/// The blocking half of [`write_clipboard_files`]: validates, then writes.
+fn write_files_blocking(paths: Vec<String>, cut: bool) -> Result<(), AppError> {
     if paths.is_empty() {
         return Err(AppError::Validation(
             "cannot write an empty file list to the clipboard; use clear_clipboard instead".into(),
@@ -66,8 +80,10 @@ pub fn write_clipboard_files(paths: Vec<String>, cut: bool) -> Result<(), AppErr
 /// Replaces the system clipboard with `text` (used by "Copy Path").
 #[tauri::command]
 #[specta::specta]
-pub fn write_clipboard_text(text: String) -> Result<(), AppError> {
-    platform::write_text(&text)
+pub async fn write_clipboard_text(text: String) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || platform::write_text(&text))
+        .await
+        .map_err(|error| AppError::Internal(format!("the clipboard task failed: {error}")))?
 }
 
 /// Empties the system clipboard.
@@ -77,8 +93,10 @@ pub fn write_clipboard_text(text: String) -> Result<(), AppError> {
 /// Explorer, which also clears the clipboard once a cut has been consumed.
 #[tauri::command]
 #[specta::specta]
-pub fn clear_clipboard() -> Result<(), AppError> {
-    platform::clear()
+pub async fn clear_clipboard() -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(platform::clear)
+        .await
+        .map_err(|error| AppError::Internal(format!("the clipboard task failed: {error}")))?
 }
 
 /// Windows implementation: `CF_HDROP`, `CF_UNICODETEXT` and `Preferred DropEffect`.
@@ -210,7 +228,9 @@ mod platform {
 
         if locked.is_null() {
             unsafe { GlobalFree(memory) };
-            return Err(AppError::Internal("failed to lock the clipboard memory".into()));
+            return Err(AppError::Internal(
+                "failed to lock the clipboard memory".into(),
+            ));
         }
 
         unsafe {
@@ -396,7 +416,11 @@ mod platform {
 
     pub(super) fn write_files(paths: &[String], cut: bool) -> Result<(), AppError> {
         let payload = drop_files_payload(paths);
-        let effect = if cut { DROPEFFECT_MOVE } else { DROPEFFECT_COPY };
+        let effect = if cut {
+            DROPEFFECT_MOVE
+        } else {
+            DROPEFFECT_COPY
+        };
 
         let _guard = open()?;
 
@@ -443,7 +467,10 @@ mod platform {
         }
 
         set_bytes(CF_UNICODETEXT, &bytes)?;
-        log::debug!("write_clipboard_text: {} character(s)", text.chars().count());
+        log::debug!(
+            "write_clipboard_text: {} character(s)",
+            text.chars().count()
+        );
         Ok(())
     }
 
@@ -514,9 +541,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn rejects_an_empty_file_list() {
-        let err = super::write_clipboard_files(Vec::new(), false)
+        let err = super::write_files_blocking(Vec::new(), false)
             .expect_err("an empty list must be rejected");
 
-        assert!(matches!(err, crate::error::AppError::Validation(_)), "{err:?}");
+        assert!(
+            matches!(err, crate::error::AppError::Validation(_)),
+            "{err:?}"
+        );
     }
 }

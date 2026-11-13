@@ -63,3 +63,15 @@ export interface PasteResult {
      */
     folders: string[];
 }
+
+/**
+ * Payload of the backend's `fs-changed` event.
+ *
+ * Emitted while a workspace is watched, with the parent folders of entries
+ * that changed on disk (created, removed, renamed or written). Bursts are
+ * debounced by the backend, so one event describes a whole batch.
+ */
+export interface FsChanged {
+    /** Parent folders of the changed entries, deduplicated. */
+    folders: string[];
+}

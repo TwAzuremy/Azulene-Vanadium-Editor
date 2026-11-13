@@ -127,6 +127,14 @@ export const commands = {
 	 *  nonexistent or colliding destination entry, or a paste into the source
 	 *  itself; [`AppError::NotFound`] for a source that vanished; [`AppError::Io`]
 	 *  for a failing copy or move.
+	 * 
+	 *  # Blocking
+	 *  A paste can copy a folder of several gigabytes or move one across volumes,
+	 *  which takes far longer than a frame. The command is therefore `async` and
+	 *  hands the work to the blocking pool: a synchronous command would run on the
+	 *  main thread and freeze the whole window for the duration. The explorer's
+	 *  file watcher later reports the new entries, so no progress events are
+	 *  needed yet.
 	 */
 	pasteFiles: (target: string, targetIsFolder: boolean, paths: string[], cut: boolean) => typedError<{
 	/**  Absolute paths of the entries that were created, in source order. */
@@ -145,6 +153,11 @@ export const commands = {
 	 *  `paths` list rather than an error: "nothing to paste" is a normal state, not
 	 *  a failure. Rejections mean the clipboard could not be opened (another
 	 *  process holds it) or its payload is malformed.
+	 * 
+	 *  # Blocking
+	 *  Opening the clipboard is a global lock that is retried with short sleeps
+	 *  (up to 150 ms) while another process holds it, so the command is `async` and
+	 *  runs on the blocking pool instead of stalling the window.
 	 */
 	readClipboardFiles: () => typedError<{
 	/**  Absolute paths of the copied or cut entries, in clipboard order. */
@@ -174,6 +187,20 @@ export const commands = {
 	 *  Explorer, which also clears the clipboard once a cut has been consumed.
 	 */
 	clearClipboard: () => typedError<null, AppError>(__TAURI_INVOKE("clear_clipboard")),
+	/**
+	 *  Starts watching `path` (recursively), replacing any previous watch.
+	 * 
+	 *  The command returns as soon as the watcher threads are running; changes
+	 *  arrive afterwards through [`FS_CHANGED_EVENT`].
+	 * 
+	 *  # Errors
+	 *  [`AppError::Validation`] if `path` is not absolute, [`AppError::Io`] if the
+	 *  directory cannot be opened for watching, [`AppError::Internal`] if the
+	 *  watcher threads cannot be started (or on platforms without an implementation).
+	 */
+	watchWorkspace: (path: string) => typedError<null, AppError>(__TAURI_INVOKE("watch_workspace", { path })),
+	/**  Stops the watcher of the current workspace, if any. */
+	unwatchWorkspace: () => typedError<null, AppError>(__TAURI_INVOKE("unwatch_workspace")),
 	/**
 	 *  Searches `request.folder` recursively for files matching the query.
 	 * 

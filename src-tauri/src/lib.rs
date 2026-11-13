@@ -198,6 +198,9 @@ pub fn run() {
 
             app.manage(config::ConfigState(Mutex::new(cfg)));
             app.manage(layered_fs::FsState(fs));
+            // One watcher slot per process: opening another workspace replaces
+            // the previous watch instead of accumulating handles.
+            app.manage(commands::watch::WatcherState::default());
             // Resolves (but does not load) the Everything SDK here, so a search
             // after startup does not need to resolve paths on the hot path.
             app.manage(everything::EverythingState::new(app.handle()));

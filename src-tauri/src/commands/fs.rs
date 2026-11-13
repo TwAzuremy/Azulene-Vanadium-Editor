@@ -193,9 +193,32 @@ pub struct PasteResult {
 /// nonexistent or colliding destination entry, or a paste into the source
 /// itself; [`AppError::NotFound`] for a source that vanished; [`AppError::Io`]
 /// for a failing copy or move.
+///
+/// # Blocking
+/// A paste can copy a folder of several gigabytes or move one across volumes,
+/// which takes far longer than a frame. The command is therefore `async` and
+/// hands the work to the blocking pool: a synchronous command would run on the
+/// main thread and freeze the whole window for the duration. The explorer's
+/// file watcher later reports the new entries, so no progress events are
+/// needed yet.
 #[tauri::command]
 #[specta::specta]
-pub fn paste_files(
+pub async fn paste_files(
+    target: String,
+    target_is_folder: bool,
+    paths: Vec<String>,
+    cut: bool,
+) -> Result<PasteResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        paste_files_blocking(target, target_is_folder, paths, cut)
+    })
+    .await
+    .map_err(|error| AppError::Internal(format!("the paste task failed: {error}")))?
+}
+
+/// The blocking half of [`paste_files`], kept separate so the filesystem work
+/// is plain synchronous code that unit tests can call directly.
+fn paste_files_blocking(
     target: String,
     target_is_folder: bool,
     paths: Vec<String>,
@@ -220,12 +243,9 @@ pub fn paste_files(
     let destination = if target_is_folder {
         target_path
     } else {
-        target_path
-            .parent()
-            .map(PathBuf::from)
-            .ok_or_else(|| {
-                AppError::Validation(format!("cannot paste beside {target}: it has no parent"))
-            })?
+        target_path.parent().map(PathBuf::from).ok_or_else(|| {
+            AppError::Validation(format!("cannot paste beside {target}: it has no parent"))
+        })?
     };
 
     match std::fs::metadata(&destination) {
@@ -237,13 +257,12 @@ pub fn paste_files(
             )));
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(AppError::NotFound(destination.to_string_lossy().into_owned()));
+            return Err(AppError::NotFound(
+                destination.to_string_lossy().into_owned(),
+            ));
         }
         Err(error) => {
-            return Err(AppError::Io(format!(
-                "{}: {error}",
-                destination.display()
-            )));
+            return Err(AppError::Io(format!("{}: {error}", destination.display())));
         }
     }
 
@@ -273,7 +292,10 @@ pub fn paste_files(
 
     for source in sources {
         let name = source.file_name().ok_or_else(|| {
-            AppError::Validation(format!("cannot paste {}: it has no file name", source.display()))
+            AppError::Validation(format!(
+                "cannot paste {}: it has no file name",
+                source.display()
+            ))
         })?;
         let target = destination.join(name);
 
@@ -327,10 +349,7 @@ pub fn paste_files(
                 source.display(),
                 target.display()
             );
-            return Err(AppError::Io(format!(
-                "{}: {error}",
-                source.display()
-            )));
+            return Err(AppError::Io(format!("{}: {error}", source.display())));
         }
 
         created.push(target.to_string_lossy().into_owned());
@@ -458,7 +477,7 @@ mod tests {
         let destination = dir.join("dest");
         std::fs::create_dir(&destination).unwrap();
 
-        let result = paste_files(
+        let result = paste_files_blocking(
             destination.to_string_lossy().into_owned(),
             true,
             vec![source.to_string_lossy().into_owned()],
@@ -466,10 +485,18 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(std::fs::read(destination.join("note.txt")).unwrap(), b"hello");
+        assert_eq!(
+            std::fs::read(destination.join("note.txt")).unwrap(),
+            b"hello"
+        );
         assert!(source.exists(), "a copy must leave the source in place");
         assert_eq!(result.paths.len(), 1);
-        assert!(result.folders.iter().any(|folder| folder == &destination.to_string_lossy()));
+        assert!(
+            result
+                .folders
+                .iter()
+                .any(|folder| folder == &destination.to_string_lossy())
+        );
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -483,7 +510,7 @@ mod tests {
         let destination = dir.join("dest");
         std::fs::create_dir(&destination).unwrap();
 
-        let result = paste_files(
+        let result = paste_files_blocking(
             destination.to_string_lossy().into_owned(),
             true,
             vec![source.to_string_lossy().into_owned()],
@@ -495,7 +522,12 @@ mod tests {
         assert!(destination.join("Folder").join("child.txt").exists());
         assert!(!source.exists(), "a cut must remove the source");
         // The source's parent is refreshed as well, so the moved row disappears.
-        assert!(result.folders.iter().any(|folder| folder == &dir.to_string_lossy()));
+        assert!(
+            result
+                .folders
+                .iter()
+                .any(|folder| folder == &dir.to_string_lossy())
+        );
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -512,7 +544,7 @@ mod tests {
         std::fs::write(&target, b"x").unwrap();
 
         // The target is a *file*, so the paste lands in its parent folder.
-        let result = paste_files(
+        let result = paste_files_blocking(
             target.to_string_lossy().into_owned(),
             false,
             vec![source.to_string_lossy().into_owned()],
@@ -535,7 +567,7 @@ mod tests {
         std::fs::create_dir(&destination).unwrap();
         std::fs::write(destination.join("note.txt"), b"old").unwrap();
 
-        let err = paste_files(
+        let err = paste_files_blocking(
             destination.to_string_lossy().into_owned(),
             true,
             vec![source.to_string_lossy().into_owned()],
@@ -556,7 +588,7 @@ mod tests {
         let source = dir.join("Folder");
         std::fs::create_dir(&source).unwrap();
 
-        let err = paste_files(
+        let err = paste_files_blocking(
             source.to_string_lossy().into_owned(),
             true,
             vec![source.to_string_lossy().into_owned()],

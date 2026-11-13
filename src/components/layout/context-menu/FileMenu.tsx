@@ -13,6 +13,24 @@ import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
 import type { ClipboardFiles } from "@/types/explorer/fs.ts";
 
+/**
+ * Matches an absolute Windows drive path (`C:\…`, `C:/…`), a UNC share
+ * (`\\server\share`) or a POSIX root (`/…`).
+ */
+const ABSOLUTE_PATH_PATTERN = /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/;
+
+/**
+ * Whether `value` looks like an absolute path.
+ *
+ * `data-key` normally holds the entry path, but the list's key function falls
+ * back to a `row-<index>` placeholder for an index it cannot resolve. Treating
+ * such a placeholder as a path would let cut / copy / paste target an entry
+ * that does not exist, so anything that is not rooted is rejected here.
+ */
+function isAbsolutePath(value: string): boolean {
+    return ABSOLUTE_PATH_PATTERN.test(value);
+}
+
 type FileMenuProps = {
     /** Deepest element under the pointer, as reported by the context-menu store. */
     target: Element;
@@ -48,9 +66,11 @@ function FileMenu({ target, close }: FileMenuProps) {
     const [clipboard, setClipboard] = useState<ClipboardFiles | null>(null);
 
     // The row — not the clicked glyph — carries the path and tells files from
-    // folders. `data-key` is the virtualizer's key and equals the entry path.
+    // folders. `data-key` is the virtualizer's key: normally the entry path, but
+    // a `row-<index>` placeholder when the index cannot be resolved.
     const row = target.closest<HTMLElement>(".file-list__row");
-    const path = row?.dataset.key ?? null;
+    const key = row?.dataset.key ?? null;
+    const path = key !== null && isAbsolutePath(key) ? key : null;
     const isFolder = row?.querySelector(".explorer-folder") !== null;
 
     useEffect(() => {
@@ -88,6 +108,9 @@ function FileMenu({ target, close }: FileMenuProps) {
             if (path === null) return;
 
             try {
+                // One path today: the list has no multi-select yet. The
+                // clipboard and the paste command already take a list, so
+                // multi-select only needs to pass the whole selection here.
                 await clipboardApi.writeFiles([path], cut);
 
                 if (cut) {
@@ -116,7 +139,7 @@ function FileMenu({ target, close }: FileMenuProps) {
             close();
         } catch (error) {
             log.error("Failed to copy the path of", path, error);
-            notification.error(t("ave.notification.clipboard.write-failed"));
+            notification.error(t("ave.notification.clipboard.copy-path-failed"));
         }
     }, [clearCut, close, path, t]);
 

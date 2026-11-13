@@ -37,5 +37,6 @@
     "ave.notification.reveal.failed": "Could not open in File Explorer",
     "ave.notification.search.failed": "Search failed",
     "ave.notification.clipboard.write-failed": "Could not write to the clipboard",
+    "ave.notification.clipboard.copy-path-failed": "Could not copy the path",
     "ave.notification.paste.failed": "Paste failed"
 }

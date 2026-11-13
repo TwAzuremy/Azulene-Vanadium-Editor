@@ -12,6 +12,7 @@ mod config;
 mod fs;
 pub(crate) mod lang;
 mod search;
+pub(crate) mod watch;
 
 /// Registers every frontend-callable command on `builder`.
 ///
@@ -30,6 +31,8 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         clipboard::write_clipboard_files,
         clipboard::write_clipboard_text,
         clipboard::clear_clipboard,
+        watch::watch_workspace,
+        watch::unwatch_workspace,
         search::search_files,
     ])
 }

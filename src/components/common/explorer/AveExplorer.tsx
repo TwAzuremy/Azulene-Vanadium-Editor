@@ -2,26 +2,41 @@ import "./ave-explorer.scss";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import { basename } from "@tauri-apps/api/path";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { fsApi } from "@/api/fs";
-import type { FileEntry } from "@/types/explorer/fs.ts";
+import { watchApi } from "@/api/watch.ts";
+import type { FileEntry, FsChanged } from "@/types/explorer/fs.ts";
 import type { FolderState } from "@/types/explorer/workspace.ts";
 import { log } from "@/log/log.ts";
 import AveExplorerHeader from "./AveExplorerHeader.tsx";
 import AveFileList from "./AveFileList.tsx";
 import { flattenTree } from "@features/explorer/flattenTree.ts";
 import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
+import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
 import { useTranslation } from "react-i18next";
 import { notification } from "@/stores/notification.ts";
 
+/**
+ * Whether the page is visible and holds the keyboard focus.
+ *
+ * The watcher can report changes at any time, but a tree nobody is looking at
+ * does not need to be re-listed: those events are remembered and recovered with
+ * one full refresh when the window becomes active again.
+ */
+function isPageActive(): boolean {
+    return document.visibilityState === "visible" && document.hasFocus();
+}
+
 const AveExplorer = () => {
     const { t } = useTranslation();
     const workspace = useWorkspaceStore((state) => state.workspace);
     const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
+    const workspacePath = workspace?.path ?? null;
     const [folders, setFolders] = useState<Map<string, FolderState>>(() => new Map());
     // Matches of the active file search; `null` means the tree is shown instead.
     const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
@@ -31,6 +46,17 @@ const AveExplorer = () => {
     const scrollRef = useRef<HTMLDivElement>(null);
     // Guards against a second request for a folder that is still loading.
     const loadingFolders = useRef<Set<string>>(new Set());
+    // Folders named by watcher events since the last debounced refresh.
+    const pendingFolders = useRef<Set<string>>(new Set());
+    // Set when watcher events arrived while the window was not focused; a full
+    // refresh on focus recovers every listing those events were dropped for.
+    const pendingFullRefresh = useRef(false);
+    // Latest folder cache, readable from callbacks without resubscribing them.
+    const foldersRef = useRef(folders);
+
+    useEffect(() => {
+        foldersRef.current = folders;
+    }, [folders]);
 
     // Search results replace the tree while a query is active. They are flat,
     // so every match sits at depth 0.
@@ -204,6 +230,55 @@ const AveExplorer = () => {
         [setWorkspace],
     );
 
+    /**
+     * Re-reads the workspace root and every folder that is currently cached.
+     *
+     * Used when the window regains focus after missed watcher events: the
+     * events only name the folders they touched, so one pass over everything
+     * the tree can show is the safest recovery.
+     */
+    const refreshAll = useCallback(async () => {
+        const current = useWorkspaceStore.getState().workspace;
+        const foldersToRefresh = new Set(foldersRef.current.keys());
+
+        if (current !== null) foldersToRefresh.add(current.path);
+
+        await Promise.all(
+            Array.from(foldersToRefresh).map((folderPath) => refreshFolder(folderPath)),
+        );
+    }, [refreshFolder]);
+
+    /**
+     * Applies the folders collected from watcher events.
+     *
+     * Focus can leave during the debounce window; in that case the batch turns
+     * into the deferred full refresh instead of updating listings that are not
+     * visible.
+     */
+    const flushPendingFolders = useCallback(async () => {
+        if (pendingFolders.current.size === 0) return;
+
+        if (!isPageActive()) {
+            pendingFullRefresh.current = true;
+            return;
+        }
+
+        const foldersToRefresh = Array.from(pendingFolders.current);
+
+        pendingFolders.current.clear();
+
+        await Promise.all(foldersToRefresh.map((folderPath) => refreshFolder(folderPath)));
+    }, [refreshFolder]);
+
+    // Bursts of filesystem changes (an unzip, a checkout) arrive as many
+    // events; one refresh pass per burst is enough.
+    const { run: scheduleRefresh } = useDebounceFn(
+        () => {
+            void flushPendingFolders();
+        },
+        { wait: 150 },
+    );
+
     // The menu reports the folders it changed through a DOM event instead of
     // reaching into the explorer's state: the two live in different component
     // tree branches and neither owns the other.
@@ -220,6 +295,75 @@ const AveExplorer = () => {
 
         return () => window.removeEventListener("ave:files-changed", onFilesChanged);
     }, [refreshFolder]);
+
+    // Changes made outside the app — in Explorer, an editor or a terminal — are
+    // pushed by the backend watcher, so the tree does not have to be reopened.
+    // One workspace is watched at a time: the backend replaces the previous
+    // watch, and the API serialises the calls so a StrictMode remount cannot
+    // leave the last one stopped.
+    useEffect(() => {
+        if (workspacePath === null) return;
+
+        void watchApi.start(workspacePath).catch((error) => {
+            log.error("Failed to watch the workspace:", error);
+        });
+
+        return () => {
+            void watchApi.stop().catch((error) => {
+                log.error("Failed to stop watching the workspace:", error);
+            });
+        };
+    }, [workspacePath]);
+
+    // The watcher emits the parent folders of whatever changed, reusing the
+    // paste refresh for the actual re-listing. While the window is in the
+    // background the events are only counted: refreshing hidden listings would
+    // spend IPC on rows nobody sees, and the backlog is recovered in one pass
+    // when focus returns.
+    useEffect(() => {
+        const unlisten = listen<FsChanged>("fs-changed", (event) => {
+            if (!isPageActive()) {
+                pendingFullRefresh.current = true;
+                return;
+            }
+
+            for (const folderPath of event.payload.folders) {
+                pendingFolders.current.add(folderPath);
+            }
+
+            scheduleRefresh();
+        });
+
+        unlisten.catch((error) => {
+            // A browser-only dev session has no Tauri event bridge.
+            log.error("Failed to subscribe to filesystem changes:", error);
+        });
+
+        return () => {
+            void unlisten.then((stop) => stop()).catch(() => {});
+        };
+    }, [scheduleRefresh]);
+
+    // Focus coming back is the only moment the deferred full refresh is worth
+    // its cost. A hidden tab also stops receiving frames, so visibility counts
+    // as a focus boundary too.
+    useEffect(() => {
+        function refreshIfActive() {
+            if (!isPageActive() || !pendingFullRefresh.current) return;
+
+            pendingFullRefresh.current = false;
+            pendingFolders.current.clear();
+            void refreshAll();
+        }
+
+        window.addEventListener("focus", refreshIfActive);
+        document.addEventListener("visibilitychange", refreshIfActive);
+
+        return () => {
+            window.removeEventListener("focus", refreshIfActive);
+            document.removeEventListener("visibilitychange", refreshIfActive);
+        };
+    }, [refreshAll]);
 
     return (
         <div className={"ave-explorer"}>
