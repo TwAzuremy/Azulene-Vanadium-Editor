@@ -54,17 +54,16 @@ type AveFileListProps = {
  * DOM while the visible range is unchanged, so scrolling does not commit a
  * React render per frame.
  */
-function AveFileList(
-    {
-        scrollRef,
-        rows,
-        folders,
-        onToggle,
-        onOpenFile,
-        searchResults,
-        hasWorkspace,
-        onOpenWorkspace,
-    }: AveFileListProps) {
+function AveFileList({
+    scrollRef,
+    rows,
+    folders,
+    onToggle,
+    onOpenFile,
+    searchResults,
+    hasWorkspace,
+    onOpenWorkspace,
+}: AveFileListProps) {
     const getScrollElement = useCallback(() => scrollRef.current, [scrollRef]);
     const getItemKey = useCallback(
         (index: number) => rows[index]?.node.path ?? `row-${index}`,
@@ -169,18 +168,22 @@ function AveFileList(
             {searchResults === null && !hasWorkspace ? (
                 <div key="workspace-empty" className="file-list__empty" onClick={onOpenWorkspace}>
                     <WorkspaceEmptyIll className={"file-list__empty__icon"} />
-                    <AveText tKey={"explorer.workspace.empty"} canSelect={false} />
+                    <AveText tKey={"ave.explorer.file-list.workspace-empty"} canSelect={false} />
                 </div>
             ) : searchResults !== null && searchResults.length === 0 ? (
                 // A query is running and matched nothing; styled by the search UI.
                 <div key="search-empty" className={"file-search__empty"}>
                     <SearchEmptyIll className={"file-search__empty__icon"} />
-                    <AveText tKey={"explorer.search.empty"} canSelect={false} />
+                    <AveText tKey={"ave.explorer.file-list.search-empty"} canSelect={false} />
                 </div>
             ) : (
                 // `containerRef` owns the inner height; do not also render it.
-                <div key="rows" className="file-list__inner"
-                     ref={virtualizer.containerRef} data-context-menu="enable">
+                <div
+                    key="rows"
+                    className="file-list__inner"
+                    ref={virtualizer.containerRef}
+                    data-context-menu="enable"
+                >
                     {virtualizer.getVirtualItems().map((virtualRow) => {
                         const row = rows[virtualRow.index];
 

@@ -61,7 +61,15 @@ function AveFooter() {
 
     return (
         <footer className={"ave-footer"}>
-            <AveTooltip tip={<AveText tKey={"app.collapse.sidebar"} />}>
+            <AveTooltip
+                tip={
+                    <AveText
+                        tKey={
+                            collapse ? "ave.footer.sidebar.expand" : "ave.footer.sidebar.collapse"
+                        }
+                    />
+                }
+            >
                 <AveButton
                     className={"collapse-button"}
                     clickAnimate={"off"}

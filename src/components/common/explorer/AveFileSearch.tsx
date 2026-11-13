@@ -103,13 +103,16 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
             <AveInput
                 size={"small"}
                 icon={<AveIcon name={"search"} size={"small"} />}
-                placeholder={t("placeholder.search")}
+                placeholder={t("ave.explorer.search.placeholder")}
                 onInput={onInput}
                 disabled={workspacePath === null}
             />
             <AvePopover placement={"right"} alignment={"start"}>
                 <AvePopover.Content>
-                    <AveTooltip tip={<AveText tKey={"search.options"} />} placement={"bottom"}>
+                    <AveTooltip
+                        tip={<AveText tKey={"ave.explorer.search-options.title"} />}
+                        placement={"bottom"}
+                    >
                         <AveButton
                             icon={<AveIcon name={"sliders"} size={"small"} />}
                             size={"small"}
@@ -119,13 +122,13 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
                 <AvePopover.Trigger>
                     <AveCheckbox.Group value={searchOptions} onChange={onOptionsChange}>
                         <AveCheckbox value={"matchCase"}>
-                            <AveText tKey={"search.options.case"} />
+                            <AveText tKey={"ave.explorer.search-options.match-case"} />
                         </AveCheckbox>
                         <AveCheckbox value={"matchWholeWord"}>
-                            <AveText tKey={"search.options.word"} />
+                            <AveText tKey={"ave.explorer.search-options.whole-word"} />
                         </AveCheckbox>
                         <AveCheckbox value={"useRegex"}>
-                            <AveText tKey={"search.options.regex"} />
+                            <AveText tKey={"ave.explorer.search-options.regex"} />
                         </AveCheckbox>
                     </AveCheckbox.Group>
                 </AvePopover.Trigger>

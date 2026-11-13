@@ -49,10 +49,13 @@ function AveExplorerHeader({
             <div className={"ave-explorer__workspace"} onClick={onOpenWorkspace}>
                 <AveIcon name={"workspace"} size={"small"} />
                 <span className={"ave-explorer__workspace--name"}>
-                    {workspace?.name ?? t("explorer.workspace")}
+                    {workspace?.name ?? t("ave.explorer.header.select-workspace")}
                 </span>
             </div>
-            <AveTooltip tip={<AveText tKey={"explorer.open-on-disk"} />} placement={"bottom"}>
+            <AveTooltip
+                tip={<AveText tKey={"ave.explorer.header.open-on-disk"} />}
+                placement={"bottom"}
+            >
                 <AveButton
                     icon={<AveIcon name={"hard-drive"} size={"small"} />}
                     size={"small"}

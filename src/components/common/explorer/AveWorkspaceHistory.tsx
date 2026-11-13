@@ -29,7 +29,10 @@ function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryPr
     return (
         <AvePopover placement={"right"} alignment={"start"}>
             <AvePopover.Content>
-                <AveTooltip tip={<AveText tKey={"explorer.history"} />} placement={"bottom"}>
+                <AveTooltip
+                    tip={<AveText tKey={"ave.explorer.history.title"} />}
+                    placement={"bottom"}
+                >
                     <AveButton icon={<AveIcon name={"history"} size={"small"} />} size={"small"} />
                 </AveTooltip>
             </AvePopover.Content>
@@ -37,12 +40,12 @@ function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryPr
                 <div className={"history-ws"}>
                     <header className={"history-ws__header"}>
                         <h4 className={"history-ws__title"}>
-                            <AveText tKey={"explorer.history"} canSelect={false} />
+                            <AveText tKey={"ave.explorer.history.title"} canSelect={false} />
                         </h4>
                         <AveButton
                             className={"history-ws__clear"}
                             icon={<AveIcon name={"clear"} size={"small"} />}
-                            text={<AveText tKey={"explorer.history.clear"} />}
+                            text={<AveText tKey={"ave.explorer.history.clear"} />}
                             variant={"primary"}
                             size={"small"}
                             onClick={onClear}
@@ -53,7 +56,7 @@ function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryPr
                         {history.length === 0 ? (
                             <div className={"history-ws__list--empty"}>
                                 <HistoryEmpTyIll className="history-ws__list--empty__icon" />
-                                <AveText tKey={"explorer.history.empty"} canSelect={false} />
+                                <AveText tKey={"ave.explorer.history.empty"} canSelect={false} />
                             </div>
                         ) : (
                             history.map((item) => (

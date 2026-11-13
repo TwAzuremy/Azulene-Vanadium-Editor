@@ -222,7 +222,7 @@ function WindowControl() {
 
     return (
         <div className="window-control">
-            <AveTooltip placement={"bottom"} tip={<AveText tKey={"window-control.minimize"} />}>
+            <AveTooltip placement={"bottom"} tip={<AveText tKey={"ave.app.window.minimize"} />}>
                 <AveButton
                     clickAnimate={"off"}
                     icon={<AveIcon name="minimize" />}
@@ -233,7 +233,7 @@ function WindowControl() {
                 placement={"bottom"}
                 tip={
                     <AveText
-                        tKey={isMaximized ? "window-control.unmaximize" : "window-control.maximize"}
+                        tKey={isMaximized ? "ave.app.window.restore" : "ave.app.window.maximize"}
                     />
                 }
             >
@@ -262,7 +262,7 @@ function WindowControl() {
                     onClick={toggleMaximize}
                 />
             </AveTooltip>
-            <AveTooltip placement={"bottom"} tip={<AveText tKey={"window-control.close"} />}>
+            <AveTooltip placement={"bottom"} tip={<AveText tKey={"ave.app.window.close"} />}>
                 <AveButton
                     className={"button--close"}
                     clickAnimate={"off"}

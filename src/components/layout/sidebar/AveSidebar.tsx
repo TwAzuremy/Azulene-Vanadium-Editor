@@ -155,7 +155,7 @@ function AveSidebar() {
             <header className={"ave-title"}>
                 <img className={"ave-title__logo"} src={LOGO} alt="LOGO" draggable={false} />
                 <h2 className={"ave-title__text"}>
-                    <AveText tKey={"app.name"} canSelect={false} />
+                    <AveText tKey={"ave.app.brand.name"} canSelect={false} />
                 </h2>
             </header>
             <AveExplorer />
@@ -167,7 +167,9 @@ function AveSidebar() {
                 <AveTooltip
                     tip={
                         <AveText
-                            tKey={isDark ? "app.switch-theme.2light" : "app.switch-theme.2dark"}
+                            tKey={
+                                isDark ? "ave.sidebar.theme.to-light" : "ave.sidebar.theme.to-dark"
+                            }
                         />
                     }
                 >
@@ -180,7 +182,7 @@ function AveSidebar() {
                         ref={themeButtonRef}
                     />
                 </AveTooltip>
-                <AveTooltip tip={<AveText tKey={"app.settings"} />}>
+                <AveTooltip tip={<AveText tKey={"ave.sidebar.settings"} />}>
                     <AveButton
                         className={"ave-button__settings"}
                         icon={<AveIcon name={"settings"} size={"small"} />}

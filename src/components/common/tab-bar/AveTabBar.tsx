@@ -94,7 +94,7 @@ function AveTabBar() {
                 onClick={() => scrollList(1)}
             />
             <AveDivider direction={"vertical"} />
-            <AveTooltip tip={<AveText tKey={"content.outline"} />} placement={"bottom"}>
+            <AveTooltip tip={<AveText tKey={"ave.editor.tab-bar.outline"} />} placement={"bottom"}>
                 <AveButton icon={<AveIcon name={"outline"} size={"small"} />} size={"small"} />
             </AveTooltip>
         </div>

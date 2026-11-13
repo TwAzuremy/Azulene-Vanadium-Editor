@@ -13,7 +13,7 @@ function AveSettings({ close }: AveSettingsProps) {
             <header className={"ave-settings__header"}>
                 <h2 className={"ave-settings__header--text"}>
                     <AveIcon name={"settings"} />
-                    <AveText tKey={"app.settings"} canSelect={false} />
+                    <AveText tKey={"ave.settings.dialog.title"} canSelect={false} />
                 </h2>
                 <div className={"__flex--blank"}></div>
                 <AveButton
