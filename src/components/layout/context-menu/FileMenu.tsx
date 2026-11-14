@@ -16,6 +16,7 @@ import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
 import { parentFolder } from "@features/explorer/pathUtils.ts";
+import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import type { ClipboardFiles } from "@/types/explorer/fs.ts";
 
 /**
@@ -228,15 +229,36 @@ function FileMenu({ target, close }: FileMenuProps) {
     }, [close, path, startRename]);
 
     /**
-     * Deletes as soon as the row is clicked: the menu action is the decision,
-     * and the entry stays recoverable from the recycle bin.
+     * Asks before deleting: the entry goes to the recycle bin, but a misclick on
+     * the menu must not move a folder out of the tree. The confirmation cannot be
+     * dismissed with Escape, the mask or the X — only by choosing a button.
      */
     const remove = useCallback(async () => {
         if (path === null) return;
 
-        // The menu must not hover over the tree while the shell moves the entry
-        // to the bin, so it closes before the request settles.
+        const name = path.split(/[\\/]/).at(-1) ?? path;
+        const deletingFolder = isFolder;
+
+        // The menu must not hover over the tree while the dialog is up.
         close();
+
+        const confirmed = await confirmDialog({
+            title: t("ave.confirm-dialog.delete.title"),
+            content: t(
+                deletingFolder
+                    ? "ave.confirm-dialog.delete.folder"
+                    : "ave.confirm-dialog.delete.file",
+                {
+                    name,
+                },
+            ),
+            highlight: "cancel",
+            danger: "confirm",
+            closable: false,
+            confirmText: t("ave.context-menu.file.delete"),
+        });
+
+        if (!confirmed) return;
 
         try {
             await fsApi.remove(path);
@@ -266,7 +288,7 @@ function FileMenu({ target, close }: FileMenuProps) {
             log.error(`Failed to delete ${path}:`, error);
             notification.error(t("ave.notification.delete.failed"));
         }
-    }, [clearCut, close, path, removeTabPath, t]);
+    }, [clearCut, close, isFolder, path, removeTabPath, t]);
 
     const canUseEntry = path !== null;
     const canCreate = workspacePath !== null;

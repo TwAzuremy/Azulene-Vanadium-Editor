@@ -44,5 +44,11 @@
     "ave.notification.entry-name.invalid": "File name contains characters that are not allowed",
     "ave.notification.rename.failed": "Rename failed",
     "ave.notification.delete.failed": "Delete failed",
-    "ave.notification.create.failed": "Could not create the entry"
+    "ave.notification.create.failed": "Could not create the entry",
+    "ave.confirm-dialog.cancel": "Cancel",
+    "ave.confirm-dialog.confirm": "Confirm",
+    "ave.confirm-dialog.close": "Close",
+    "ave.confirm-dialog.delete.title": "Confirm deletion",
+    "ave.confirm-dialog.delete.file": "Move “{{name}}” to the recycle bin?",
+    "ave.confirm-dialog.delete.folder": "Move the folder “{{name}}” and its contents to the recycle bin?"
 }

@@ -33,11 +33,13 @@ export type DialogRender = (api: { close: (v?: unknown) => void }) => ReactNode;
  * Input to {@link DialogState.showModal}.
  *
  * `maskClosable` defaults to `true` (applied by `showModal`); pass `false` for
- * confirmations that must be dismissed explicitly.
+ * confirmations that must be dismissed explicitly. `escapeClosable` defaults to
+ * `true` as well and controls the Escape key independently.
  */
 export type DialogOptions = {
     content: ReactNode | DialogRender;
     maskClosable?: boolean;
+    escapeClosable?: boolean;
 };
 
 /**
@@ -60,6 +62,13 @@ type DialogState = {
 
     /** Read by the dialog component when wiring its mask handler; `true` by default. */
     maskClosable: boolean;
+
+    /**
+     * Whether Escape closes the dialog; `true` by default. The confirmation
+     * dialog disables it together with the mask for destructive prompts that
+     * must be answered with an explicit button.
+     */
+    escapeClosable: boolean;
 
     /**
      * Resolver for the open `showModal` promise. Lives in state because `close`
@@ -100,6 +109,7 @@ export const useDialogStore = create<DialogState>((set, get) => ({
     show: false,
     content: null,
     maskClosable: true,
+    escapeClosable: true,
     _resolve: void 0,
 
     showModal: <T>(opts: DialogOptions) => {
@@ -114,6 +124,7 @@ export const useDialogStore = create<DialogState>((set, get) => ({
                 show: true,
                 content: opts.content,
                 maskClosable: opts.maskClosable ?? true,
+                escapeClosable: opts.escapeClosable ?? true,
                 _resolve: resolve as (v: unknown) => void,
             });
         });

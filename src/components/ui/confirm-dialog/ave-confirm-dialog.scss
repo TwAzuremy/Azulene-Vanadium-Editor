@@ -1,0 +1,74 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-confirm-dialog {
+    position: absolute;
+
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+
+    display: flex;
+    flex-direction: column;
+    min-height: 128px;
+    max-width: 384px;
+    padding: var(--space-3);
+
+    border-radius: 16px;
+    background: var(--color-surface);
+    box-shadow: 0 4px 8px 0 var(--color-shadow);
+
+    &__header {
+        display: flex;
+        align-items: center;
+
+        height: var(--size-component-md);
+
+        .ave-button {
+            justify-content: center;
+
+            &:hover .ave-icon {
+                color: var(--color-error);
+            }
+        }
+    }
+
+    &__title {
+        flex: 1;
+
+        font-size: var(--font-size-lg);
+        line-height: var(--line-height-base);
+
+        user-select: none;
+    }
+
+    &__content {
+        @include mx.ellipsis(5);
+
+        flex: 1;
+        padding: 0 var(--space-2);
+    }
+
+    &__operation {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--space-2);
+
+        margin-top: var(--space-3);
+
+        .ave-button__variant--primary {
+            --button-bg-primary: var(--color-brand-subtle);
+
+            .ave-text {
+                color: var(--color-brand);
+            }
+        }
+
+        .ave-button[data-danger="true"] {
+            --button-bg-primary: var(--color-error-subtle);
+
+            .ave-text {
+                color: var(--color-error);
+            }
+        }
+    }
+}
