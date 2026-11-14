@@ -65,6 +65,28 @@ export interface PasteResult {
 }
 
 /**
+ * What a paste would collide with, so the caller can ask about overwriting
+ * before anything is written.
+ *
+ * Mirrors the Rust `PastePlan` struct.
+ */
+export interface PastePlan {
+    /** Absolute path of the folder the entries would be pasted into. */
+    destination: string;
+
+    /**
+     * Destination entries that already exist, in clipboard order; empty when
+     * nothing collides.
+     *
+     * A whole entry is listed, not the files inside it: a folder pasted over a
+     * folder of the same name merges into it, so only the names that clash are
+     * replaced. Pasting an entry into the folder it already sits in is a no-op
+     * and is not reported.
+     */
+    conflicts: string[];
+}
+
+/**
  * What a drag-and-drop move would do, so the caller can ask about conflicts
  * before anything is written.
  *

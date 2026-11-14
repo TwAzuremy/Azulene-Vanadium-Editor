@@ -175,6 +175,25 @@ pub struct PasteResult {
     pub folders: Vec<String>,
 }
 
+/// What a paste would collide with, for asking about overwriting beforehand.
+///
+/// Mirrors the `PastePlan` interface in `src/types/explorer/fs.ts`.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+#[specta(inline)]
+pub struct PastePlan {
+    /// Absolute path of the folder the entries would be pasted into.
+    pub destination: String,
+
+    /// Destination entries that already exist, in clipboard order.
+    ///
+    /// A whole entry is listed, not the files inside it: a folder pasted over a
+    /// folder of the same name merges into it, replacing only the names that
+    /// clash. Pasting an entry into the folder it already sits in is a no-op and
+    /// is not reported.
+    pub conflicts: Vec<String>,
+}
+
 /// Copies or moves the clipboard entries into `target`.
 ///
 /// `target` is the path that was right-clicked. When `target_is_folder` is
@@ -186,7 +205,10 @@ pub struct PasteResult {
 ///
 /// Conflicts are rejected up front, before anything is written: pasting onto an
 /// existing name fails with [`AppError::Validation`] instead of overwriting
-/// silently or leaving a half-copied folder behind.
+/// silently or leaving a half-copied folder behind. With `overwrite` set, those
+/// entries are replaced instead — the caller asks first, using [`plan_paste`] to
+/// learn which names are affected — and a folder merges into a same-name folder
+/// rather than replacing it.
 ///
 /// # Errors
 /// [`AppError::Validation`] for a relative or missing target directory, a
@@ -208,9 +230,10 @@ pub async fn paste_files(
     target_is_folder: bool,
     paths: Vec<String>,
     cut: bool,
+    overwrite: bool,
 ) -> Result<PasteResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
-        paste_files_blocking(target, target_is_folder, paths, cut)
+        paste_files_blocking(target, target_is_folder, paths, cut, overwrite)
     })
     .await
     .map_err(|error| AppError::Internal(format!("the paste task failed: {error}")))?
@@ -223,14 +246,85 @@ fn paste_files_blocking(
     target_is_folder: bool,
     paths: Vec<String>,
     cut: bool,
+    overwrite: bool,
 ) -> Result<PasteResult, AppError> {
     let started = std::time::Instant::now();
     log::debug!(
-        "paste_files: {} path(s) into {target:?} (folder = {target_is_folder}, cut = {cut})",
+        "paste_files: {} path(s) into {target:?} (folder = {target_is_folder}, cut = {cut}, overwrite = {overwrite})",
         paths.len()
     );
 
-    let target_path = PathBuf::from(&target);
+    let (destination, plan) = paste_plan(&target, target_is_folder, &paths)?;
+
+    // Rejecting up front is what keeps a failure from leaving the entries
+    // before the clash already written.
+    if !overwrite {
+        for (_, existing) in &plan {
+            if existing.exists() {
+                return Err(AppError::Validation(format!(
+                    "already exists: {}",
+                    existing.display()
+                )));
+            }
+        }
+    }
+
+    let mut folders = vec![destination.to_string_lossy().into_owned()];
+    let mut created = Vec::with_capacity(plan.len());
+
+    for (source, target) in plan {
+        if let Some(parent) = source.parent() {
+            let parent = parent.to_string_lossy().into_owned();
+
+            if !folders.contains(&parent) {
+                folders.push(parent);
+            }
+        }
+
+        let result = match (cut, target.exists()) {
+            // A clashing entry only reaches this point with `overwrite` set: the
+            // check above rejected every other collision first.
+            (true, true) => replace_entry(&source, &target, overwrite),
+            (true, false) => move_entry(&source, &target),
+            (false, true) => replace_copy(&source, &target, overwrite),
+            (false, false) => copy_entry(&source, &target),
+        };
+
+        if let Err(error) = result {
+            log::error!(
+                "paste_files: failed to {} {} to {}: {error}",
+                if cut { "move" } else { "copy" },
+                source.display(),
+                target.display()
+            );
+            return Err(AppError::Io(format!("{}: {error}", source.display())));
+        }
+
+        created.push(target.to_string_lossy().into_owned());
+    }
+
+    log::debug!(
+        "paste_files: {} entries {} into {:?} in {:?}",
+        created.len(),
+        if cut { "moved" } else { "copied" },
+        destination,
+        started.elapsed()
+    );
+
+    Ok(PasteResult {
+        paths: created,
+        folders,
+    })
+}
+
+/// Destination and pairings of a paste, shared by [`paste_files`] and
+/// [`plan_paste`].
+fn paste_plan(
+    target: &str,
+    target_is_folder: bool,
+    paths: &[String],
+) -> Result<(PathBuf, Vec<(PathBuf, PathBuf)>), AppError> {
+    let target_path = PathBuf::from(target);
 
     if !target_path.is_absolute() {
         return Err(AppError::Validation(format!(
@@ -266,11 +360,11 @@ fn paste_files_blocking(
         }
     }
 
-    // Resolve and validate every source first: a bad clipboard entry must not
-    // leave the earlier entries already copied.
+    // Resolving and validating every source first is what keeps a bad clipboard
+    // entry from leaving the earlier ones already pasted.
     let mut sources = Vec::with_capacity(paths.len());
 
-    for raw in &paths {
+    for raw in paths {
         let source = PathBuf::from(raw);
 
         if !source.is_absolute() {
@@ -286,8 +380,16 @@ fn paste_files_blocking(
         sources.push(source);
     }
 
-    // Pair each source with its destination and reject collisions before
-    // touching the filesystem.
+    let plan = paste_pairs(&destination, sources)?;
+
+    Ok((destination, plan))
+}
+
+/// Pairs each source with the path it would be pasted to.
+fn paste_pairs(
+    destination: &Path,
+    sources: Vec<PathBuf>,
+) -> Result<Vec<(PathBuf, PathBuf)>, AppError> {
     let mut plan = Vec::with_capacity(sources.len());
 
     for source in sources {
@@ -305,13 +407,6 @@ fn paste_files_blocking(
             continue;
         }
 
-        if target.exists() {
-            return Err(AppError::Validation(format!(
-                "already exists: {}",
-                target.display()
-            )));
-        }
-
         // Copying or moving a folder into its own subtree would recurse forever.
         if target.starts_with(&source) {
             return Err(AppError::Validation(format!(
@@ -324,49 +419,7 @@ fn paste_files_blocking(
         plan.push((source, target));
     }
 
-    let mut folders = vec![destination.to_string_lossy().into_owned()];
-    let mut created = Vec::with_capacity(plan.len());
-
-    for (source, target) in plan {
-        if let Some(parent) = source.parent() {
-            let parent = parent.to_string_lossy().into_owned();
-
-            if !folders.contains(&parent) {
-                folders.push(parent);
-            }
-        }
-
-        let result = if cut {
-            move_entry(&source, &target)
-        } else {
-            copy_entry(&source, &target)
-        };
-
-        if let Err(error) = result {
-            log::error!(
-                "paste_files: failed to {} {} to {}: {error}",
-                if cut { "move" } else { "copy" },
-                source.display(),
-                target.display()
-            );
-            return Err(AppError::Io(format!("{}: {error}", source.display())));
-        }
-
-        created.push(target.to_string_lossy().into_owned());
-    }
-
-    log::debug!(
-        "paste_files: {} entries {} into {:?} in {:?}",
-        created.len(),
-        if cut { "moved" } else { "copied" },
-        destination,
-        started.elapsed()
-    );
-
-    Ok(PasteResult {
-        paths: created,
-        folders,
-    })
+    Ok(plan)
 }
 
 /// Recursively copies `source` to `target`, which must not exist yet.
@@ -627,6 +680,78 @@ fn merge_move(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<
     std::fs::remove_dir(source)
 }
 
+/// Replaces `target` with a copy of `source`, merging folders.
+///
+/// The paste-side counterpart of [`replace_entry`]: it removes what it replaces
+/// but never touches `source`, which a copy is expected to leave in place.
+fn replace_copy(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
+    let source_meta = std::fs::metadata(source)?;
+    let target_meta = std::fs::metadata(target)?;
+
+    if source_meta.is_dir() && target_meta.is_dir() {
+        return merge_copy(source, target, overwrite);
+    }
+
+    if source_meta.is_file() && target_meta.is_file() {
+        if !overwrite {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("already exists: {}", target.display()),
+            ));
+        }
+
+        std::fs::remove_file(target)?;
+        return copy_entry(source, target);
+    }
+
+    Err(std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "a file and a folder share the name",
+    ))
+}
+
+/// Copies the children of `source` into the existing folder `target`.
+///
+/// Same-name folders keep merging; a same-name file is replaced only when
+/// `overwrite` is set.
+fn merge_copy(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let child_source = entry.path();
+        let child_target = target.join(entry.file_name());
+
+        if !child_target.exists() {
+            copy_entry(&child_source, &child_target)?;
+            continue;
+        }
+
+        let source_meta = std::fs::metadata(&child_source)?;
+        let target_meta = std::fs::metadata(&child_target)?;
+
+        if source_meta.is_dir() && target_meta.is_dir() {
+            merge_copy(&child_source, &child_target, overwrite)?;
+            continue;
+        }
+
+        if !overwrite {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("already exists: {}", child_target.display()),
+            ));
+        }
+
+        if target_meta.is_dir() {
+            std::fs::remove_dir_all(&child_target)?;
+        } else {
+            std::fs::remove_file(&child_target)?;
+        }
+
+        copy_entry(&child_source, &child_target)?;
+    }
+
+    Ok(())
+}
+
 /// Reports what moving `source` into the folder `destination` would collide with.
 ///
 /// Nothing is written: the caller shows a confirmation for a non-empty
@@ -658,6 +783,46 @@ fn plan_move_blocking(source: String, destination: String) -> Result<MovePlan, A
 
     Ok(MovePlan {
         target: target.to_string_lossy().into_owned(),
+        conflicts,
+    })
+}
+
+/// Reports what pasting `paths` into the folder that owns `target` would replace.
+///
+/// Nothing is written: the caller shows a confirmation for a non-empty
+/// [`PastePlan::conflicts`] and then calls [`paste_files`] with
+/// `overwrite = true`.
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_paste(
+    target: String,
+    target_is_folder: bool,
+    paths: Vec<String>,
+) -> Result<PastePlan, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        plan_paste_blocking(target, target_is_folder, paths)
+    })
+    .await
+    .map_err(|error| AppError::Internal(format!("the paste plan task failed: {error}")))?
+}
+
+/// The blocking half of [`plan_paste`].
+fn plan_paste_blocking(
+    target: String,
+    target_is_folder: bool,
+    paths: Vec<String>,
+) -> Result<PastePlan, AppError> {
+    let (destination, plan) = paste_plan(&target, target_is_folder, &paths)?;
+    let mut conflicts = Vec::new();
+
+    for (_, existing) in &plan {
+        if existing.exists() {
+            conflicts.push(existing.to_string_lossy().into_owned());
+        }
+    }
+
+    Ok(PastePlan {
+        destination: destination.to_string_lossy().into_owned(),
         conflicts,
     })
 }
@@ -1167,6 +1332,7 @@ mod tests {
             true,
             vec![source.to_string_lossy().into_owned()],
             false,
+            false,
         )
         .unwrap();
 
@@ -1200,6 +1366,7 @@ mod tests {
             true,
             vec![source.to_string_lossy().into_owned()],
             true,
+            false,
         )
         .unwrap();
 
@@ -1234,6 +1401,7 @@ mod tests {
             false,
             vec![source.to_string_lossy().into_owned()],
             false,
+            false,
         )
         .unwrap();
 
@@ -1257,12 +1425,102 @@ mod tests {
             true,
             vec![source.to_string_lossy().into_owned()],
             false,
+            false,
         )
         .expect_err("an existing target must be rejected");
 
         assert!(matches!(err, AppError::Validation(_)), "{err:?}");
         // The conflict is detected before anything is written.
         assert_eq!(std::fs::read(destination.join("note.txt")).unwrap(), b"old");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn plans_the_entries_a_paste_would_replace() {
+        let dir = temp_dir("paste-plan");
+        // The source lives outside the destination, so it is a real paste.
+        let source = dir.join("Source").join("note.txt");
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, b"hello").unwrap();
+        let destination = dir.join("dest");
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("note.txt"), b"old").unwrap();
+        std::fs::write(destination.join("other.txt"), b"other").unwrap();
+
+        let plan = plan_paste_blocking(
+            destination.to_string_lossy().into_owned(),
+            true,
+            vec![source.to_string_lossy().into_owned()],
+        )
+        .unwrap();
+
+        assert_eq!(PathBuf::from(&plan.destination), destination);
+        assert_eq!(plan.conflicts.len(), 1, "{:?}", plan.conflicts);
+        assert_eq!(
+            PathBuf::from(&plan.conflicts[0]),
+            destination.join("note.txt")
+        );
+        // Planning writes nothing.
+        assert_eq!(std::fs::read(destination.join("note.txt")).unwrap(), b"old");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn overwrites_an_existing_file_when_allowed() {
+        let dir = temp_dir("paste-overwrite");
+        let source = dir.join("Source").join("note.txt");
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        std::fs::write(&source, b"hello").unwrap();
+        let destination = dir.join("dest");
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("note.txt"), b"old").unwrap();
+
+        paste_files_blocking(
+            destination.to_string_lossy().into_owned(),
+            true,
+            vec![source.to_string_lossy().into_owned()],
+            false,
+            true,
+        )
+        .expect("an overwrite must be allowed");
+
+        assert_eq!(
+            std::fs::read(destination.join("note.txt")).unwrap(),
+            b"hello"
+        );
+        assert!(source.exists(), "a copy must leave the source in place");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn merges_a_folder_over_a_folder_when_overwriting() {
+        let dir = temp_dir("paste-merge");
+        let source = dir.join("Source").join("Folder");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("clash.txt"), b"new").unwrap();
+        std::fs::write(source.join("extra.txt"), b"extra").unwrap();
+        let destination = dir.join("dest");
+        let target = destination.join("Folder");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("clash.txt"), b"old").unwrap();
+        std::fs::write(target.join("kept.txt"), b"kept").unwrap();
+
+        paste_files_blocking(
+            destination.to_string_lossy().into_owned(),
+            true,
+            vec![source.to_string_lossy().into_owned()],
+            false,
+            true,
+        )
+        .expect("a folder must merge rather than replace");
+
+        assert_eq!(std::fs::read(target.join("clash.txt")).unwrap(), b"new");
+        assert_eq!(std::fs::read(target.join("extra.txt")).unwrap(), b"extra");
+        assert_eq!(std::fs::read(target.join("kept.txt")).unwrap(), b"kept");
+        assert!(source.exists());
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

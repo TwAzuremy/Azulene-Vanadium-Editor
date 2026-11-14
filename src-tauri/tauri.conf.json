@@ -17,7 +17,7 @@
                 "height": 800,
                 "center": true,
                 "decorations": false,
-                "dragDropEnabled": false,
+                "dragDropEnabled": true,
                 "visible": false,
                 "maximized": false
             }

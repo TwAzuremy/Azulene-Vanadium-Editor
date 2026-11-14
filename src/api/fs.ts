@@ -1,6 +1,6 @@
 import { call } from "@/ipc/client.ts";
 import { commands } from "@/bindings.ts";
-import type { FileEntry, MovePlan, MoveResult, PasteResult } from "@type/explorer/fs.ts";
+import type { FileEntry, MovePlan, MoveResult, PastePlan, PasteResult } from "@type/explorer/fs.ts";
 
 /**
  * Explorer filesystem API.
@@ -31,19 +31,39 @@ export const fsApi = {
      * not have to.
      *
      * `cut` selects a move instead of a copy. Conflicts are rejected before
-     * anything is written, so a failure leaves the filesystem untouched.
+     * anything is written, so a failure leaves the filesystem untouched — unless
+     * `overwrite` is set, in which case the entries {@link PastePlan.conflicts}
+     * named are replaced instead.
      *
      * @param target File or folder that was right-clicked.
      * @param targetIsFolder Whether `target` is the destination folder itself.
      * @param paths Absolute paths of the clipboard entries.
      * @param cut Whether the entries were cut (`true`) or copied (`false`).
+     * @param overwrite Whether existing same-name entries may be replaced.
      */
     paste: (
         target: string,
         targetIsFolder: boolean,
         paths: string[],
         cut: boolean,
-    ): Promise<PasteResult> => call(() => commands.pasteFiles(target, targetIsFolder, paths, cut)),
+        overwrite = false,
+    ): Promise<PasteResult> =>
+        call(() => commands.pasteFiles(target, targetIsFolder, paths, cut, overwrite)),
+
+    /**
+     * Predicts what pasting `paths` into `target` would collide with.
+     *
+     * A drop from another application asks before writing: a same-name entry in
+     * the destination would be replaced, and folders would merge into each
+     * other. `conflicts` lists those destination entries so the caller can ask
+     * for permission once, covering all of them. Nothing is written here.
+     *
+     * @param target File or folder the entries were dropped on.
+     * @param targetIsFolder Whether `target` is the destination folder itself.
+     * @param paths Absolute paths of the entries to paste.
+     */
+    planPaste: (target: string, targetIsFolder: boolean, paths: string[]): Promise<PastePlan> =>
+        call(() => commands.planPaste(target, targetIsFolder, paths)),
 
     /**
      * Creates a new file or folder named `name` inside `parent`.

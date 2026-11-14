@@ -9,6 +9,7 @@ use tauri_specta::{Builder, collect_commands};
 
 mod clipboard;
 mod config;
+mod drag;
 mod fs;
 pub(crate) mod lang;
 mod search;
@@ -27,6 +28,7 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         lang::read_lang,
         fs::list_dir,
         fs::paste_files,
+        fs::plan_paste,
         fs::plan_move,
         fs::move_path,
         fs::create_entry,
@@ -36,6 +38,7 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         clipboard::write_clipboard_files,
         clipboard::write_clipboard_text,
         clipboard::clear_clipboard,
+        drag::drag_out,
         watch::watch_workspace,
         watch::unwatch_workspace,
         search::search_files,

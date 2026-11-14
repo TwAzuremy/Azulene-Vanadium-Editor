@@ -120,7 +120,10 @@ export const commands = {
 	 * 
 	 *  Conflicts are rejected up front, before anything is written: pasting onto an
 	 *  existing name fails with [`AppError::Validation`] instead of overwriting
-	 *  silently or leaving a half-copied folder behind.
+	 *  silently or leaving a half-copied folder behind. With `overwrite` set, those
+	 *  entries are replaced instead — the caller asks first, using [`plan_paste`] to
+	 *  learn which names are affected — and a folder merges into a same-name folder
+	 *  rather than replacing it.
 	 * 
 	 *  # Errors
 	 *  [`AppError::Validation`] for a relative or missing target directory, a
@@ -136,7 +139,7 @@ export const commands = {
 	 *  file watcher later reports the new entries, so no progress events are
 	 *  needed yet.
 	 */
-	pasteFiles: (target: string, targetIsFolder: boolean, paths: string[], cut: boolean) => typedError<{
+	pasteFiles: (target: string, targetIsFolder: boolean, paths: string[], cut: boolean, overwrite: boolean) => typedError<{
 	/**  Absolute paths of the entries that were created, in source order. */
 	paths: string[],
 	/**
@@ -145,7 +148,27 @@ export const commands = {
 	 *  re-listing it is cheap and keeps one code path).
 	 */
 	folders: string[],
-}, AppError>(__TAURI_INVOKE("paste_files", { target, targetIsFolder, paths, cut })),
+}, AppError>(__TAURI_INVOKE("paste_files", { target, targetIsFolder, paths, cut, overwrite })),
+	/**
+	 *  Reports what pasting `paths` into the folder that owns `target` would replace.
+	 * 
+	 *  Nothing is written: the caller shows a confirmation for a non-empty
+	 *  [`PastePlan::conflicts`] and then calls [`paste_files`] with
+	 *  `overwrite = true`.
+	 */
+	planPaste: (target: string, targetIsFolder: boolean, paths: string[]) => typedError<{
+	/**  Absolute path of the folder the entries would be pasted into. */
+	destination: string,
+	/**
+	 *  Destination entries that already exist, in clipboard order.
+	 * 
+	 *  A whole entry is listed, not the files inside it: a folder pasted over a
+	 *  folder of the same name merges into it, replacing only the names that
+	 *  clash. Pasting an entry into the folder it already sits in is a no-op and
+	 *  is not reported.
+	 */
+	conflicts: string[],
+}, AppError>(__TAURI_INVOKE("plan_paste", { target, targetIsFolder, paths })),
 	/**
 	 *  Reports what moving `source` into the folder `destination` would collide with.
 	 * 
@@ -260,6 +283,32 @@ export const commands = {
 	 *  Explorer, which also clears the clipboard once a cut has been consumed.
 	 */
 	clearClipboard: () => typedError<null, AppError>(__TAURI_INVOKE("clear_clipboard")),
+	/**
+	 *  Starts a native drag carrying `paths` and resolves when the user lets go.
+	 * 
+	 *  The drag is offered as a **copy** only: the entries belong to the workspace,
+	 *  and a move performed by the file manager would take them out of it — the
+	 *  explorer never asked for that, and the watcher would then report the files
+	 *  as deleted. The shell shows the copy cursor accordingly.
+	 * 
+	 *  `paths` must be absolute and exist; a drag of something that is not on disk
+	 *  would start and then fail in whichever application receives the drop.
+	 * 
+	 *  # Errors
+	 *  [`AppError::Validation`] for a relative path, [`AppError::NotFound`] for a
+	 *  path that is gone, [`AppError::Internal`] when the shell refuses to build or
+	 *  run the drag.
+	 * 
+	 *  # Blocking
+	 *  The drag loop does not return until the user drops or cancels, which can be
+	 *  an arbitrarily long time. It also has to run on the thread that owns the
+	 *  window: the shell's loop pumps that thread's message queue to follow the
+	 *  mouse, and a drag started from any other thread sits there without ever
+	 *  receiving a mouse message (measured — the window then stops responding to
+	 *  drags of every kind). The loop is therefore handed to the main thread, and
+	 *  this command waits for it to report back.
+	 */
+	dragOut: (paths: string[]) => typedError<null, AppError>(__TAURI_INVOKE("drag_out", { paths })),
 	/**
 	 *  Starts watching `path` (recursively), replacing any previous watch.
 	 * 

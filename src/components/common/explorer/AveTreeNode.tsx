@@ -8,7 +8,7 @@ import {
     isForbiddenNameCharacter,
     validateEntryName,
 } from "@features/explorer/entryName.ts";
-import { canMoveEntry, isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
+import { isSamePath } from "@features/explorer/pathUtils.ts";
 import FileIcon from "@icons/file.svg?react";
 import FolderCloseIcon from "@icons/folder-close.svg?react";
 import FolderOpenIcon from "@icons/folder-open.svg?react";
@@ -70,15 +70,6 @@ type AveTreeNodeProps = {
     /** Drops the draft row without creating anything (Escape, empty name, blur). */
     onCreateCancel: () => void;
 
-    /**
-     * Moves an entry into another folder.
-     *
-     * The row only resolves the destination — the folder itself, or the folder
-     * that contains a file the entry was dropped on — and leaves the actual
-     * move, overwrite confirmation and refresh to the list.
-     */
-    onMove: (source: string, destination: string) => void;
-
     onToggle: (node: FileEntry) => void;
     /** Opens a file entry as a tab; folders toggle instead of opening. */
     onOpen: (node: FileEntry) => void;
@@ -115,7 +106,6 @@ const AveTreeNode = memo(function AveTreeNode({
     onRenameCancel,
     onCreate,
     onCreateCancel,
-    onMove,
     onToggle,
     onOpen,
 }: AveTreeNodeProps) {
@@ -325,6 +315,11 @@ const AveTreeNode = memo(function AveTreeNode({
     // a prop would re-render every row on every hovered row, and a scrolled-away
     // row would lose the drag. Boolean selectors keep the re-renders to the two
     // rows that visibly change.
+    //
+    // The drag itself is driven by `useFileDrag` on the list, not by HTML5 drag
+    // events: the window's drop target belongs to the shell, which is what lets
+    // files come in from and go out to the file manager. The row only reflects
+    // the store through these two attributes, so the styling is unchanged.
     const dragging = useDragStore(
         (state) => state.draggingPath !== null && isSamePath(state.draggingPath, node.path),
     );
@@ -336,77 +331,6 @@ const AveTreeNode = memo(function AveTreeNode({
             isSamePath(state.target.path, node.path),
     );
 
-    // The row is the drag source: its absolute path travels in a custom MIME
-    // type, and `text/plain` keeps the payload recognisable if it ever leaves
-    // the app.
-    const handleDragStart = useCallback(
-        (event: React.DragEvent<HTMLDivElement>) => {
-            event.stopPropagation();
-            event.dataTransfer.setData("application/x-ave-entry", node.path);
-            event.dataTransfer.setData("text/plain", node.path);
-            event.dataTransfer.effectAllowed = "move";
-            useDragStore.getState().startDrag(node.path);
-        },
-        [node.path],
-    );
-
-    const handleDragOver = useCallback(
-        (event: React.DragEvent<HTMLDivElement>) => {
-            const source = useDragStore.getState().draggingPath;
-            if (source === null) return;
-
-            // A file is not a container: dropping onto one means "its folder".
-            const destination = node.isFolder ? node.path : parentFolder(node.path);
-            if (!canMoveEntry(source, destination)) return;
-
-            event.preventDefault();
-            event.stopPropagation();
-            event.dataTransfer.dropEffect = "move";
-
-            const current = useDragStore.getState().target;
-            if (current === null || current.path !== node.path) {
-                useDragStore.getState().hover({ path: node.path });
-            }
-        },
-        [node.isFolder, node.path],
-    );
-
-    const handleDragLeave = useCallback(
-        (event: React.DragEvent<HTMLDivElement>) => {
-            // Moving between the row's own children is not leaving the row.
-            const next = event.relatedTarget;
-            if (next instanceof Node && event.currentTarget.contains(next)) return;
-
-            const current = useDragStore.getState().target;
-            if (current !== null && current.path === node.path) {
-                useDragStore.getState().hover(null);
-            }
-        },
-        [node.path],
-    );
-
-    const handleDrop = useCallback(
-        (event: React.DragEvent<HTMLDivElement>) => {
-            const source =
-                useDragStore.getState().draggingPath ??
-                (event.dataTransfer.getData("application/x-ave-entry") || null);
-            if (source === null) return;
-
-            const destination = node.isFolder ? node.path : parentFolder(node.path);
-            if (!canMoveEntry(source, destination)) return;
-
-            event.preventDefault();
-            event.stopPropagation();
-            useDragStore.getState().endDrag();
-            onMove(source, destination);
-        },
-        [node.isFolder, node.path, onMove],
-    );
-
-    const handleDragEnd = useCallback(() => {
-        useDragStore.getState().endDrag();
-    }, []);
-
     return (
         <div
             className={"node-container"}
@@ -414,12 +338,6 @@ const AveTreeNode = memo(function AveTreeNode({
             data-cut={cut || undefined}
             data-dragging={dragging || undefined}
             data-drop-target={dropTarget || undefined}
-            draggable={!editing}
-            onDragStart={editing ? undefined : handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
         >
             <div
                 className={`explorer-${node.isFolder ? "folder" : "file"}`}

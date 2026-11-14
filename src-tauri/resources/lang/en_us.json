@@ -48,6 +48,7 @@
     "ave.notification.delete.failed": "Delete failed",
     "ave.notification.create.failed": "Could not create the entry",
     "ave.notification.move.failed": "Move failed",
+    "ave.notification.drag-out.failed": "Could not drag the entry out of the window",
     "ave.confirm-dialog.cancel": "Cancel",
     "ave.confirm-dialog.confirm": "Confirm",
     "ave.confirm-dialog.close": "Close",

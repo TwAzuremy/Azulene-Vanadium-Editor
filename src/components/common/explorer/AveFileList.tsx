@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import AveTreeNode from "./AveTreeNode.tsx";
+import AveDragGhost from "./AveDragGhost.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import WorkspaceEmptyIll from "@illustrations/workspace-empty.svg?react";
 import SearchEmptyIll from "@illustrations/search-empty.svg?react";
@@ -25,10 +26,12 @@ import { useDragStore } from "@/stores/drag.ts";
 import { notification } from "@/stores/notification.ts";
 import { IpcError } from "@/ipc/error.ts";
 import { fsApi } from "@/api/fs.ts";
+import { dragApi } from "@/api/drag.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { log } from "@/log/log.ts";
 import { validateEntryName } from "@features/explorer/entryName.ts";
-import { canMoveEntry, isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
+import { isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
+import { useFileDrag } from "@features/explorer/useFileDrag.ts";
 import FileMenu from "@layout/context-menu/FileMenu.tsx";
 import { useTranslation } from "react-i18next";
 
@@ -231,6 +234,37 @@ function AveFileList({
     );
 
     /**
+     * Asks once for every same-name entry a write would replace.
+     *
+     * Both ways an entry can arrive here — a row dropped on a folder, and a file
+     * dragged in from another application — resolve their conflicts the same
+     * way, so the wording and the dialog options live in one place. Resolves
+     * `false` when the user cancels, which the caller treats as "write nothing".
+     */
+    const confirmOverwrite = useCallback(
+        async (conflicts: string[]): Promise<boolean> => {
+            const content =
+                conflicts.length === 1
+                    ? t("ave.confirm-dialog.overwrite.file", {
+                          name: conflicts[0].split(/[\\/]/).at(-1) ?? conflicts[0],
+                      })
+                    : t("ave.confirm-dialog.overwrite.folder", {
+                          count: conflicts.length,
+                      });
+
+            return confirmDialog({
+                title: t("ave.confirm-dialog.overwrite.title"),
+                content,
+                highlight: "cancel",
+                danger: "confirm",
+                closable: false,
+                confirmText: t("ave.confirm-dialog.overwrite.action"),
+            });
+        },
+        [t],
+    );
+
+    /**
      * Moves an entry into another folder, asking first about same-name files.
      *
      * The plan is read before anything is written: folders merge silently, so
@@ -252,23 +286,7 @@ function AveFileList({
                 let overwrite = false;
 
                 if (plan.conflicts.length > 0) {
-                    const content =
-                        plan.conflicts.length === 1
-                            ? t("ave.confirm-dialog.overwrite.file", {
-                                  name: plan.conflicts[0].split(/[\\/]/).at(-1) ?? name,
-                              })
-                            : t("ave.confirm-dialog.overwrite.folder", {
-                                  count: plan.conflicts.length,
-                              });
-
-                    overwrite = await confirmDialog({
-                        title: t("ave.confirm-dialog.overwrite.title"),
-                        content,
-                        highlight: "cancel",
-                        danger: "confirm",
-                        closable: false,
-                        confirmText: t("ave.confirm-dialog.overwrite.action"),
-                    });
+                    overwrite = await confirmOverwrite(plan.conflicts);
 
                     if (!overwrite) return;
                 }
@@ -295,58 +313,79 @@ function AveFileList({
                 notification.error(t("ave.notification.move.failed"));
             }
         },
-        [renameTabPath, t],
+        [confirmOverwrite, renameTabPath, t],
     );
 
-    // The blank area of the list is the workspace root. Rows handle their own
-    // drops and stop propagation, so an event that still names a row here lost
-    // that row's validity check and must not turn into a root drop.
-    const blankArea = useCallback((event: React.DragEvent<HTMLDivElement>): boolean => {
-        return event.target instanceof Element && event.target.closest(".file-list__row") !== null;
-    }, []);
+    /**
+     * Copies entries dropped in from another application into `destination`.
+     *
+     * A drop from outside is always a copy: the entries belong to that other
+     * place, and the workspace is only receiving them. It goes through the same
+     * backend paste the menu uses, which rejects a name clash before anything is
+     * written — so a clash is planned first and only written over once the user
+     * has agreed to it.
+     */
+    const handlePaste = useCallback(
+        async (destination: string, paths: string[]): Promise<void> => {
+            try {
+                const plan = await fsApi.planPaste(destination, true, paths);
 
-    const handleRootDragOver = useCallback(
-        (event: React.DragEvent<HTMLDivElement>) => {
-            const source = useDragStore.getState().draggingPath;
-            if (source === null || rootPath === null || blankArea(event)) return;
-            if (!canMoveEntry(source, rootPath)) return;
+                let overwrite = false;
 
-            event.preventDefault();
-            event.dataTransfer.dropEffect = "move";
+                if (plan.conflicts.length > 0) {
+                    overwrite = await confirmOverwrite(plan.conflicts);
 
-            const current = useDragStore.getState().target;
-            if (current === null || current.path !== null) {
-                useDragStore.getState().hover({ path: null });
+                    if (!overwrite) return;
+                }
+
+                const result = await fsApi.paste(destination, true, paths, false, overwrite);
+
+                window.dispatchEvent(
+                    new CustomEvent("ave:files-changed", {
+                        detail: { folders: result.folders },
+                    }),
+                );
+            } catch (error) {
+                log.error(
+                    `Failed to paste ${paths.length} entr(y/ies) into ${destination}:`,
+                    error,
+                );
+                notification.error(t("ave.notification.paste.failed"));
             }
         },
-        [blankArea, rootPath],
+        [confirmOverwrite, t],
     );
 
-    const handleRootDragLeave = useCallback((event: React.DragEvent<HTMLDivElement>) => {
-        // Moving between the list's own children is not leaving it.
-        const next = event.relatedTarget;
-        if (next instanceof Node && event.currentTarget.contains(next)) return;
-
-        const current = useDragStore.getState().target;
-        if (current !== null && current.path === null) {
-            useDragStore.getState().hover(null);
-        }
-    }, []);
-
-    const handleRootDrop = useCallback(
-        (event: React.DragEvent<HTMLDivElement>) => {
-            const source =
-                useDragStore.getState().draggingPath ??
-                (event.dataTransfer.getData("application/x-ave-entry") || null);
-            if (source === null || rootPath === null || blankArea(event)) return;
-            if (!canMoveEntry(source, rootPath)) return;
-
-            event.preventDefault();
-            useDragStore.getState().endDrag();
-            void handleMove(source, rootPath);
+    /**
+     * Hands an entry to the shell so it can be dropped on another application.
+     *
+     * Only called when the pointer leaves the window: inside it the drag is the
+     * list's own. The promise settles when the user lets go, wherever that is.
+     */
+    const handleDragOut = useCallback(
+        async (path: string): Promise<void> => {
+            try {
+                await dragApi.out([path]);
+            } catch (error) {
+                log.error(`Failed to drag ${path} out of the window:`, error);
+                notification.error(t("ave.notification.drag-out.failed"));
+            }
         },
-        [blankArea, handleMove, rootPath],
+        [t],
     );
+
+    // Rows drag on pointer events, not on HTML5 drag events: the window's drop
+    // target belongs to the shell, which is what lets files come in from and go
+    // out to the file manager. The hook writes the same drag store the rows
+    // already style themselves from, so `data-dragging` / `data-drop-target`
+    // keep working unchanged.
+    const { onPointerDown } = useFileDrag({
+        scrollRef,
+        rootPath,
+        onMove: handleMove,
+        onPaste: handlePaste,
+        onDragOut: handleDragOut,
+    });
 
     // Rows opt into the custom menu through `data-context-menu="enable"` on
     // `file-list__inner`; this provider only decides *which* menu those
@@ -476,9 +515,11 @@ function AveFileList({
                     ref={virtualizer.containerRef}
                     data-context-menu="enable"
                     data-drop-target={rootTarget || undefined}
-                    onDragOver={handleRootDragOver}
-                    onDragLeave={handleRootDragLeave}
-                    onDrop={handleRootDrop}
+                    onPointerDown={onPointerDown}
+                    // Dragging runs on pointer events; a native drag the webview
+                    // starts on its own (a selected name, a link) would cancel
+                    // them halfway through the gesture.
+                    onDragStart={(event) => event.preventDefault()}
                 >
                     {virtualizer.getVirtualItems().map((virtualRow) => {
                         const row = rows[virtualRow.index];
@@ -493,6 +534,7 @@ function AveFileList({
                                         : "file-list__row"
                                 }
                                 data-key={String(virtualRow.key)}
+                                data-folder={row.node.isFolder ? "true" : undefined}
                                 ref={registerRow}
                             >
                                 {/* Folders never open as tabs, so only a file can match the active tab. */}
@@ -512,7 +554,6 @@ function AveFileList({
                                     onRenameCancel={stopRename}
                                     onCreate={handleCreate}
                                     onCreateCancel={cancelCreate}
-                                    onMove={handleMove}
                                     onToggle={onToggle}
                                     onOpen={onOpenFile}
                                 />
@@ -521,6 +562,9 @@ function AveFileList({
                     })}
                 </div>
             )}
+            {/* Portaled to the body, so it follows the pointer across the whole
+                window instead of being clipped by the list. */}
+            <AveDragGhost />
         </AveScrollContainer>
     );
 }
