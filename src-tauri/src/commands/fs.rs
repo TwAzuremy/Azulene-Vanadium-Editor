@@ -474,15 +474,40 @@ fn validate_entry_name(name: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Whether `a` and `b` name the same entry on this filesystem.
+///
+/// Windows compares paths case-insensitively, so renaming `a.txt` to `A.txt`
+/// must not be reported as a conflict with the file itself. Lowercasing both
+/// sides is Unicode-aware, which the ASCII-only comparison would not be.
+fn same_entry(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
+/// Describes the entry that already owns a destination name.
+///
+/// Windows keeps files and folders in one namespace, so any existing entry
+/// blocks the name. The kind still travels in the error: it is what lets the
+/// frontend say whether a file or a folder is in the way.
+fn name_conflict(target: &Path) -> AppError {
+    let path = target.display().to_string();
+
+    if target.is_dir() {
+        AppError::AlreadyExistsFolder(path)
+    } else {
+        AppError::AlreadyExistsFile(path)
+    }
+}
+
 /// Renames the entry at `path` to `new_name`, keeping it in the same directory.
 ///
 /// Returns the entry's new absolute path so the caller can rebase the tabs that
 /// point at it instead of racing a directory listing.
 ///
 /// # Errors
-/// [`AppError::Validation`] for a relative path, a filesystem root, an invalid
-/// name or an existing target; [`AppError::NotFound`] when `path` is gone; and
-/// [`AppError::Io`] when the rename itself fails.
+/// [`AppError::Validation`] for a relative path, a filesystem root or an invalid
+/// name; [`AppError::AlreadyExistsFile`] or [`AppError::AlreadyExistsFolder`]
+/// when the target name is taken; [`AppError::NotFound`] when `path` is gone;
+/// and [`AppError::Io`] when the rename itself fails.
 #[tauri::command]
 #[specta::specta]
 pub async fn rename_entry(path: String, new_name: String) -> Result<String, AppError> {
@@ -514,16 +539,15 @@ fn rename_entry_blocking(path: String, new_name: String) -> Result<String, AppEr
     let target = parent.join(&new_name);
 
     // Renaming to the current name is a no-op, and the target "exists" because
-    // it is the source itself.
-    if target == source {
-        return Ok(path);
-    }
-
-    if target.exists() {
-        return Err(AppError::Validation(format!(
-            "already exists: {}",
-            target.display()
-        )));
+    // it is the source itself. A case-only change (`a.txt` -> `A.txt`) names the
+    // same entry too, so it must reach `std::fs::rename` instead of looking like
+    // a conflict with the file itself.
+    if same_entry(&target, &source) {
+        if target == source {
+            return Ok(path);
+        }
+    } else if target.exists() {
+        return Err(name_conflict(&target));
     }
 
     std::fs::rename(&source, &target).map_err(|error| {
@@ -545,8 +569,9 @@ fn rename_entry_blocking(path: String, new_name: String) -> Result<String, AppEr
 /// entry behind.
 ///
 /// # Errors
-/// [`AppError::Validation`] for a relative path, an invalid name or an existing
-/// target; [`AppError::NotFound`] when `parent` is not a directory; and
+/// [`AppError::Validation`] for a relative path or an invalid name;
+/// [`AppError::AlreadyExistsFile`] or [`AppError::AlreadyExistsFolder`] when the
+/// name is taken; [`AppError::NotFound`] when `parent` is not a directory; and
 /// [`AppError::Io`] when the entry itself cannot be created.
 #[tauri::command]
 #[specta::specta]
@@ -584,10 +609,7 @@ fn create_entry_blocking(
     let target = directory.join(&name);
 
     if target.exists() {
-        return Err(AppError::Validation(format!(
-            "already exists: {}",
-            target.display()
-        )));
+        return Err(name_conflict(&target));
     }
 
     if is_folder {
@@ -1010,7 +1032,10 @@ mod tests {
         )
         .expect_err("an existing target must be rejected");
 
-        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        assert!(
+            matches!(err, AppError::AlreadyExistsFile(_)),
+            "{err:?}"
+        );
         assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"a");
         assert_eq!(std::fs::read(dir.join("b.txt")).unwrap(), b"b");
 
@@ -1071,7 +1096,10 @@ mod tests {
         )
         .expect_err("an existing target must be rejected");
 
-        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        assert!(
+            matches!(err, AppError::AlreadyExistsFile(_)),
+            "{err:?}"
+        );
         // Nothing was truncated by the rejected create.
         assert_eq!(std::fs::read(dir.join("taken.txt")).unwrap(), b"old");
 
@@ -1097,5 +1125,63 @@ mod tests {
             .expect_err("a relative path must be rejected");
 
         assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+    }
+
+    #[test]
+    fn rejects_creating_a_folder_over_an_existing_folder() {
+        let dir = temp_dir("create-folder-conflict");
+        std::fs::create_dir(dir.join("Taken")).unwrap();
+
+        let err = create_entry_blocking(dir.to_string_lossy().into_owned(), "Taken".into(), true)
+            .expect_err("an existing folder must be rejected");
+
+        assert!(
+            matches!(err, AppError::AlreadyExistsFolder(_)),
+            "{err:?}"
+        );
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn reports_the_kind_that_owns_the_name() {
+        // Windows keeps files and folders in one namespace, so a folder request
+        // can be blocked by a file; the error names the kind actually in the way.
+        let dir = temp_dir("create-kind-conflict");
+        std::fs::write(dir.join("taken"), b"x").unwrap();
+
+        let err = create_entry_blocking(dir.to_string_lossy().into_owned(), "taken".into(), true)
+            .expect_err("a file with the name must be rejected");
+
+        assert!(
+            matches!(err, AppError::AlreadyExistsFile(_)),
+            "{err:?}"
+        );
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn renaming_only_the_case_reaches_the_rename() {
+        let dir = temp_dir("rename-case");
+        let source = dir.join("file.txt");
+        std::fs::write(&source, b"x").unwrap();
+
+        let renamed =
+            rename_entry_blocking(source.to_string_lossy().into_owned(), "File.txt".into())
+                .unwrap();
+
+        assert_eq!(PathBuf::from(&renamed), dir.join("File.txt"));
+        // The entry kept its contents and its name now has the typed casing.
+        assert_eq!(std::fs::read(dir.join("File.txt")).unwrap(), b"x");
+
+        let names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+
+        assert_eq!(names, vec!["File.txt".to_string()]);
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

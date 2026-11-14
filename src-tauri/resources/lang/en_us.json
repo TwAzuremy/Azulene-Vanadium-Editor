@@ -41,6 +41,8 @@
     "ave.notification.clipboard.write-failed": "Could not write to the clipboard",
     "ave.notification.clipboard.copy-path-failed": "Could not copy the path",
     "ave.notification.paste.failed": "Paste failed",
+    "ave.notification.entry-name.exists-file": "A file with the same name already exists in this folder",
+    "ave.notification.entry-name.exists-folder": "A folder with the same name already exists in this folder",
     "ave.notification.entry-name.invalid": "File name contains characters that are not allowed",
     "ave.notification.rename.failed": "Rename failed",
     "ave.notification.delete.failed": "Delete failed",

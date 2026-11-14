@@ -41,6 +41,8 @@
     "ave.notification.clipboard.write-failed": "写入剪贴板失败",
     "ave.notification.clipboard.copy-path-failed": "复制路径失败",
     "ave.notification.paste.failed": "粘贴失败",
+    "ave.notification.entry-name.exists-file": "该目录下已存在同名文件",
+    "ave.notification.entry-name.exists-folder": "该目录下已存在同名文件夹",
     "ave.notification.entry-name.invalid": "文件名包含不允许的字符",
     "ave.notification.rename.failed": "重命名失败",
     "ave.notification.delete.failed": "删除失败",

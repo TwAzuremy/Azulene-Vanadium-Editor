@@ -32,6 +32,17 @@ pub enum AppError {
     #[error("validation failed: {0}")]
     Validation(String),
 
+    /// A create or rename targeted a name a **file** already owns.
+    ///
+    /// Separate from [`AppError::AlreadyExistsFolder`] so the frontend can name
+    /// the entry that is in the way without parsing the message.
+    #[error("already exists as a file: {0}")]
+    AlreadyExistsFile(String),
+
+    /// A create or rename targeted a name a **folder** already owns.
+    #[error("already exists as a folder: {0}")]
+    AlreadyExistsFolder(String),
+
     /// An unexpected internal failure. Avoid leaking secrets; log the details
     /// and return something terse.
     #[error("internal: {0}")]

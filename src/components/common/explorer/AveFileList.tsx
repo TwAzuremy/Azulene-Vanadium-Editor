@@ -21,6 +21,7 @@ import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
 import { useRenameStore } from "@/stores/rename.ts";
 import { useCreateStore } from "@/stores/create.ts";
 import { notification } from "@/stores/notification.ts";
+import { IpcError } from "@/ipc/error.ts";
 import { fsApi } from "@/api/fs.ts";
 import { log } from "@/log/log.ts";
 import { validateEntryName } from "@features/explorer/entryName.ts";
@@ -51,6 +52,22 @@ type AveFileListProps = {
     /** Opens the workspace picker, like the header's workspace control does. */
     onOpenWorkspace: () => void;
 };
+
+/**
+ * Notification key for a name conflict, or `null` when the failure is something
+ * else.
+ *
+ * The backend reports which kind of entry owns the name, so the toast can say
+ * whether a file or a folder is in the way.
+ */
+function conflictKey(error: unknown): string | null {
+    if (!(error instanceof IpcError)) return null;
+
+    if (error.is("AlreadyExistsFile")) return "ave.notification.entry-name.exists-file";
+    if (error.is("AlreadyExistsFolder")) return "ave.notification.entry-name.exists-folder";
+
+    return null;
+}
 
 /**
  * Virtualized viewport of the flattened tree.
@@ -139,7 +156,14 @@ function AveFileList({
                 return true;
             } catch (error) {
                 log.error(`Failed to rename ${node.path}:`, error);
-                notification.error(t("ave.notification.rename.failed"));
+
+                // A taken name is a correction, not a failure: the inline
+                // editor stays open and the toast names what is in the way.
+                const conflict = conflictKey(error);
+
+                if (conflict !== null) notification.warning(t(conflict));
+                else notification.error(t("ave.notification.rename.failed"));
+
                 return false;
             }
         },
@@ -185,7 +209,13 @@ function AveFileList({
                 return true;
             } catch (error) {
                 log.error(`Failed to create ${nextName} in ${current.parentPath}:`, error);
-                notification.error(t("ave.notification.create.failed"));
+
+                // Same as a rename: a taken name keeps the draft editable.
+                const conflict = conflictKey(error);
+
+                if (conflict !== null) notification.warning(t(conflict));
+                else notification.error(t("ave.notification.create.failed"));
+
                 return false;
             }
         },

@@ -155,8 +155,9 @@ export const commands = {
 	 *  entry behind.
 	 * 
 	 *  # Errors
-	 *  [`AppError::Validation`] for a relative path, an invalid name or an existing
-	 *  target; [`AppError::NotFound`] when `parent` is not a directory; and
+	 *  [`AppError::Validation`] for a relative path or an invalid name;
+	 *  [`AppError::AlreadyExistsFile`] or [`AppError::AlreadyExistsFolder`] when the
+	 *  name is taken; [`AppError::NotFound`] when `parent` is not a directory; and
 	 *  [`AppError::Io`] when the entry itself cannot be created.
 	 */
 	createEntry: (parent: string, name: string, isFolder: boolean) => typedError<string, AppError>(__TAURI_INVOKE("create_entry", { parent, name, isFolder })),
@@ -167,9 +168,10 @@ export const commands = {
 	 *  point at it instead of racing a directory listing.
 	 * 
 	 *  # Errors
-	 *  [`AppError::Validation`] for a relative path, a filesystem root, an invalid
-	 *  name or an existing target; [`AppError::NotFound`] when `path` is gone; and
-	 *  [`AppError::Io`] when the rename itself fails.
+	 *  [`AppError::Validation`] for a relative path, a filesystem root or an invalid
+	 *  name; [`AppError::AlreadyExistsFile`] or [`AppError::AlreadyExistsFolder`]
+	 *  when the target name is taken; [`AppError::NotFound`] when `path` is gone;
+	 *  and [`AppError::Io`] when the rename itself fails.
 	 */
 	renameEntry: (path: string, newName: string) => typedError<string, AppError>(__TAURI_INVOKE("rename_entry", { path, newName })),
 	/**
@@ -285,6 +287,15 @@ export type AppError =
  *  shown to the user.
  */
 { kind: "Validation"; message: string } | 
+/**
+ *  A create or rename targeted a name a **file** already owns.
+ * 
+ *  Separate from [`AppError::AlreadyExistsFolder`] so the frontend can name
+ *  the entry that is in the way without parsing the message.
+ */
+{ kind: "AlreadyExistsFile"; message: string } | 
+/**  A create or rename targeted a name a **folder** already owns. */
+{ kind: "AlreadyExistsFolder"; message: string } | 
 /**
  *  An unexpected internal failure. Avoid leaking secrets; log the details
  *  and return something terse.
