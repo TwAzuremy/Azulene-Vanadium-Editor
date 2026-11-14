@@ -27,6 +27,8 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         lang::read_lang,
         fs::list_dir,
         fs::paste_files,
+        fs::plan_move,
+        fs::move_path,
         fs::create_entry,
         fs::rename_entry,
         fs::delete_entry,

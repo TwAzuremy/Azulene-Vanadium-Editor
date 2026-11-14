@@ -216,6 +216,16 @@
             min-height: 100%;
         }
 
+        /*
+         * Placeholder highlight for "drop into the workspace root": the blank
+         * area below the rows is the only place here that is not a row, so the
+         * whole inner surface lights up when it is the active target. The final
+         * look is still being designed.
+         */
+        //&__inner[data-drop-target="true"] {
+        //    background: var(--color-brand-subtle);
+        //}
+
         &__row {
             position: absolute;
             top: 0;

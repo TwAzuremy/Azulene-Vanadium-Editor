@@ -57,3 +57,18 @@ export function rebasePath(path: string, from: string, to: string): string {
 
     return isPathInside(path, from) ? `${to}${path.slice(from.length)}` : path;
 }
+
+/**
+ * Whether dragging `source` into the folder `destination` is a meaningful move.
+ *
+ * Three cases are rejected so the drop target never highlights for an operation
+ * that cannot happen or would do nothing: dropping an entry onto itself, into
+ * its own subtree (the backend refuses that as well), and into the folder it
+ * already lives in.
+ */
+export function canMoveEntry(source: string, destination: string): boolean {
+    if (isSamePath(destination, source)) return false;
+    if (isPathInside(destination, source)) return false;
+
+    return !isSamePath(destination, parentFolder(source));
+}

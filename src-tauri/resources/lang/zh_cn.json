@@ -47,10 +47,15 @@
     "ave.notification.rename.failed": "重命名失败",
     "ave.notification.delete.failed": "删除失败",
     "ave.notification.create.failed": "创建失败",
+    "ave.notification.move.failed": "移动失败",
     "ave.confirm-dialog.cancel": "取消",
     "ave.confirm-dialog.confirm": "确认",
     "ave.confirm-dialog.close": "关闭",
     "ave.confirm-dialog.delete.title": "确认删除",
     "ave.confirm-dialog.delete.file": "将“{{name}}”移动到回收站？",
-    "ave.confirm-dialog.delete.folder": "将文件夹“{{name}}”及其内容移动到回收站？"
+    "ave.confirm-dialog.delete.folder": "将文件夹“{{name}}”及其内容移动到回收站？",
+    "ave.confirm-dialog.overwrite.title": "确认覆盖",
+    "ave.confirm-dialog.overwrite.file": "“{{name}}”已存在，是否覆盖？",
+    "ave.confirm-dialog.overwrite.folder": "有 {{count}} 个同名文件，是否全部覆盖？",
+    "ave.confirm-dialog.overwrite.action": "确认覆盖"
 }

@@ -65,6 +65,41 @@ export interface PasteResult {
 }
 
 /**
+ * What a drag-and-drop move would do, so the caller can ask about conflicts
+ * before anything is written.
+ *
+ * Mirrors the Rust `MovePlan` struct.
+ */
+export interface MovePlan {
+    /** Absolute path the dragged entry would end up at. */
+    target: string;
+
+    /**
+     * Existing files the move would replace; empty when nothing collides.
+     *
+     * A folder dropped onto a folder of the same name merges, so only the names
+     * inside it can appear here. A file/folder type clash is an error instead.
+     */
+    conflicts: string[];
+}
+
+/**
+ * Result of moving an entry.
+ *
+ * Mirrors the Rust `MoveResult` struct.
+ */
+export interface MoveResult {
+    /** Absolute path of the moved entry after the move. */
+    target: string;
+
+    /**
+     * Directories whose listings changed: the destination plus the source's
+     * parent. Used to refresh the explorer.
+     */
+    folders: string[];
+}
+
+/**
  * Payload of the backend's `fs-changed` event.
  *
  * Emitted while a workspace is watched, with the parent folders of entries

@@ -47,10 +47,15 @@
     "ave.notification.rename.failed": "Rename failed",
     "ave.notification.delete.failed": "Delete failed",
     "ave.notification.create.failed": "Could not create the entry",
+    "ave.notification.move.failed": "Move failed",
     "ave.confirm-dialog.cancel": "Cancel",
     "ave.confirm-dialog.confirm": "Confirm",
     "ave.confirm-dialog.close": "Close",
     "ave.confirm-dialog.delete.title": "Confirm deletion",
     "ave.confirm-dialog.delete.file": "Move “{{name}}” to the recycle bin?",
-    "ave.confirm-dialog.delete.folder": "Move the folder “{{name}}” and its contents to the recycle bin?"
+    "ave.confirm-dialog.delete.folder": "Move the folder “{{name}}” and its contents to the recycle bin?",
+    "ave.confirm-dialog.overwrite.title": "Confirm overwrite",
+    "ave.confirm-dialog.overwrite.file": "“{{name}}” already exists here. Overwrite it?",
+    "ave.confirm-dialog.overwrite.folder": "{{count}} files already exist here. Overwrite all of them?",
+    "ave.confirm-dialog.overwrite.action": "Confirm overwrite"
 }

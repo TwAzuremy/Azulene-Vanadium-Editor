@@ -147,6 +147,41 @@ export const commands = {
 	folders: string[],
 }, AppError>(__TAURI_INVOKE("paste_files", { target, targetIsFolder, paths, cut })),
 	/**
+	 *  Reports what moving `source` into the folder `destination` would collide with.
+	 * 
+	 *  Nothing is written: the caller shows a confirmation for a non-empty
+	 *  [`MovePlan::conflicts`] and then calls [`move_path`] with `overwrite = true`.
+	 */
+	planMove: (source: string, destination: string) => typedError<{
+	/**  Absolute path the dragged entry would end up at. */
+	target: string,
+	/**
+	 *  Existing files the move would replace, outermost entries first.
+	 * 
+	 *  Empty when nothing collides, including a folder that only merges new
+	 *  names into an existing one. A file/folder type clash is an error instead
+	 *  of a conflict: silently replacing a folder with a file would discard a
+	 *  whole tree.
+	 */
+	conflicts: string[],
+}, AppError>(__TAURI_INVOKE("plan_move", { source, destination })),
+	/**
+	 *  Moves `source` into the folder `destination`, merging folders.
+	 * 
+	 *  Without `overwrite` a colliding file aborts the whole move before anything
+	 *  is written; with it, those files are replaced. Folder names always merge.
+	 */
+	movePath: (source: string, destination: string, overwrite: boolean) => typedError<{
+	/**  Absolute path of the moved entry after the move. */
+	target: string,
+	/**
+	 *  Directories to re-list: the destination and the source's parent.
+	 * 
+	 *  Deduplicated, so dropping an entry inside its own folder reports it once.
+	 */
+	folders: string[],
+}, AppError>(__TAURI_INVOKE("move_path", { source, destination, overwrite })),
+	/**
 	 *  Creates a new file or directory named `name` inside the directory `parent`.
 	 * 
 	 *  Returns the absolute path of the created entry. The frontend shows the name

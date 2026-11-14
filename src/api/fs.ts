@@ -1,6 +1,6 @@
 import { call } from "@/ipc/client.ts";
 import { commands } from "@/bindings.ts";
-import type { FileEntry, PasteResult } from "@type/explorer/fs.ts";
+import type { FileEntry, MovePlan, MoveResult, PasteResult } from "@type/explorer/fs.ts";
 
 /**
  * Explorer filesystem API.
@@ -72,6 +72,35 @@ export const fsApi = {
      */
     rename: (path: string, newName: string): Promise<string> =>
         call(() => commands.renameEntry(path, newName)),
+
+    /**
+     * Predicts what moving `source` into `destination` would do.
+     *
+     * Drag and drop asks before writing: a folder dropped onto a folder of the
+     * same name merges, but a same-name file inside either side would be
+     * replaced. `conflicts` lists those files so the caller can ask for
+     * permission once, covering all of them. Nothing is written here.
+     *
+     * @param source Absolute path of the dragged entry.
+     * @param destination Absolute path of the folder to move it into.
+     */
+    planMove: (source: string, destination: string): Promise<MovePlan> =>
+        call(() => commands.planMove(source, destination)),
+
+    /**
+     * Moves `source` into the folder `destination`.
+     *
+     * Folders merge with an existing folder of the same name; files and nested
+     * files are only replaced when `overwrite` is `true`. The returned `folders`
+     * lists every directory whose listing changed, so the explorer can refresh
+     * the destination and the old parent in one pass.
+     *
+     * @param source Absolute path of the entry to move.
+     * @param destination Absolute path of the destination folder.
+     * @param overwrite Whether existing same-name files may be replaced.
+     */
+    move: (source: string, destination: string, overwrite: boolean): Promise<MoveResult> =>
+        call(() => commands.movePath(source, destination, overwrite)),
 
     /**
      * Moves the entry at `path` to the recycle bin.

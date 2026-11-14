@@ -426,18 +426,24 @@ const AveExplorer = () => {
                 const next = new Map<string, FolderState>();
 
                 for (const [folderPath, state] of prev) {
-                    // Cached children carry their own paths; the ones inside the
-                    // renamed folder move with it until the re-listing lands.
+                    // Cached children carry their own paths; only descendants of a
+                    // renamed folder move with it, until the re-listing lands.
+                    //
+                    // The entry itself must be dropped instead of rebased: on a
+                    // move its new path may already be listed elsewhere (its new
+                    // parent, or the root), and keeping the old row under the old
+                    // parent would render the same path twice — React then warns
+                    // about the duplicate key and leaves an orphaned row behind.
                     const children =
                         state.children === null
                             ? null
-                            : state.children.map((child) => {
-                                  const childPath = rebasePath(child.path, from, to);
+                            : state.children
+                                  .filter((child) => !isSamePath(child.path, from))
+                                  .map((child) => {
+                                      if (!isPathInside(child.path, from)) return child;
 
-                                  return childPath === child.path
-                                      ? child
-                                      : { ...child, path: childPath };
-                              });
+                                      return { ...child, path: rebasePath(child.path, from, to) };
+                                  });
 
                     next.set(rebasePath(folderPath, from, to), {
                         expanded: state.expanded,

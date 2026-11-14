@@ -16,16 +16,19 @@ import {
 } from "@features/explorer/virtualizer.ts";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import { useTabStore } from "@/stores/tab.ts";
+import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { useContextMenuProvider } from "@/stores/contextMenu.ts";
 import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
 import { useRenameStore } from "@/stores/rename.ts";
 import { useCreateStore } from "@/stores/create.ts";
+import { useDragStore } from "@/stores/drag.ts";
 import { notification } from "@/stores/notification.ts";
 import { IpcError } from "@/ipc/error.ts";
 import { fsApi } from "@/api/fs.ts";
+import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { log } from "@/log/log.ts";
 import { validateEntryName } from "@features/explorer/entryName.ts";
-import { isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
+import { canMoveEntry, isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
 import FileMenu from "@layout/context-menu/FileMenu.tsx";
 import { useTranslation } from "react-i18next";
 
@@ -116,6 +119,11 @@ function AveFileList({
     const draft = useCreateStore((state) => state.draft);
     const cancelCreate = useCreateStore((state) => state.cancelCreate);
     const { t } = useTranslation();
+
+    // Dropping on the blank area means "the workspace root"; the store marks it
+    // with a `null` path so it cannot be confused with a row that is not hovered.
+    const rootPath = useWorkspaceStore((state) => state.workspace?.path ?? null);
+    const rootTarget = useDragStore((state) => state.target !== null && state.target.path === null);
 
     /**
      * Commits a rename and makes every surface follow the entry's new path.
@@ -220,6 +228,124 @@ function AveFileList({
             }
         },
         [cancelCreate, openTab, t],
+    );
+
+    /**
+     * Moves an entry into another folder, asking first about same-name files.
+     *
+     * The plan is read before anything is written: folders merge silently, so
+     * only a file that would be replaced needs consent, and one prompt covers
+     * every conflict of that move. The move itself rebases open tabs and tells
+     * the explorer which folders to re-list.
+     */
+    const handleMove = useCallback(
+        async (source: string, destination: string): Promise<void> => {
+            const name = source.split(/[\\/]/).at(-1) ?? source;
+
+            try {
+                const plan = await fsApi.planMove(source, destination);
+
+                // Dropped where it already is: the backend reports the entry as
+                // its own target, and nothing needs to change.
+                if (isSamePath(plan.target, source)) return;
+
+                let overwrite = false;
+
+                if (plan.conflicts.length > 0) {
+                    const content =
+                        plan.conflicts.length === 1
+                            ? t("ave.confirm-dialog.overwrite.file", {
+                                  name: plan.conflicts[0].split(/[\\/]/).at(-1) ?? name,
+                              })
+                            : t("ave.confirm-dialog.overwrite.folder", {
+                                  count: plan.conflicts.length,
+                              });
+
+                    overwrite = await confirmDialog({
+                        title: t("ave.confirm-dialog.overwrite.title"),
+                        content,
+                        highlight: "cancel",
+                        danger: "confirm",
+                        closable: false,
+                        confirmText: t("ave.confirm-dialog.overwrite.action"),
+                    });
+
+                    if (!overwrite) return;
+                }
+
+                const result = await fsApi.move(source, destination, overwrite);
+
+                // Tab ids are paths: rebase before anything reads them, or the
+                // tab bar and the breadcrumb would keep pointing at the old one.
+                renameTabPath(source, result.target, name);
+
+                window.dispatchEvent(
+                    new CustomEvent("ave:entry-renamed", {
+                        detail: { from: source, to: result.target },
+                    }),
+                );
+
+                window.dispatchEvent(
+                    new CustomEvent("ave:files-changed", {
+                        detail: { folders: result.folders },
+                    }),
+                );
+            } catch (error) {
+                log.error(`Failed to move ${source} to ${destination}:`, error);
+                notification.error(t("ave.notification.move.failed"));
+            }
+        },
+        [renameTabPath, t],
+    );
+
+    // The blank area of the list is the workspace root. Rows handle their own
+    // drops and stop propagation, so an event that still names a row here lost
+    // that row's validity check and must not turn into a root drop.
+    const blankArea = useCallback((event: React.DragEvent<HTMLDivElement>): boolean => {
+        return event.target instanceof Element && event.target.closest(".file-list__row") !== null;
+    }, []);
+
+    const handleRootDragOver = useCallback(
+        (event: React.DragEvent<HTMLDivElement>) => {
+            const source = useDragStore.getState().draggingPath;
+            if (source === null || rootPath === null || blankArea(event)) return;
+            if (!canMoveEntry(source, rootPath)) return;
+
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+
+            const current = useDragStore.getState().target;
+            if (current === null || current.path !== null) {
+                useDragStore.getState().hover({ path: null });
+            }
+        },
+        [blankArea, rootPath],
+    );
+
+    const handleRootDragLeave = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+        // Moving between the list's own children is not leaving it.
+        const next = event.relatedTarget;
+        if (next instanceof Node && event.currentTarget.contains(next)) return;
+
+        const current = useDragStore.getState().target;
+        if (current !== null && current.path === null) {
+            useDragStore.getState().hover(null);
+        }
+    }, []);
+
+    const handleRootDrop = useCallback(
+        (event: React.DragEvent<HTMLDivElement>) => {
+            const source =
+                useDragStore.getState().draggingPath ??
+                (event.dataTransfer.getData("application/x-ave-entry") || null);
+            if (source === null || rootPath === null || blankArea(event)) return;
+            if (!canMoveEntry(source, rootPath)) return;
+
+            event.preventDefault();
+            useDragStore.getState().endDrag();
+            void handleMove(source, rootPath);
+        },
+        [blankArea, handleMove, rootPath],
     );
 
     // Rows opt into the custom menu through `data-context-menu="enable"` on
@@ -349,6 +475,10 @@ function AveFileList({
                     className="file-list__inner"
                     ref={virtualizer.containerRef}
                     data-context-menu="enable"
+                    data-drop-target={rootTarget || undefined}
+                    onDragOver={handleRootDragOver}
+                    onDragLeave={handleRootDragLeave}
+                    onDrop={handleRootDrop}
                 >
                     {virtualizer.getVirtualItems().map((virtualRow) => {
                         const row = rows[virtualRow.index];
@@ -382,6 +512,7 @@ function AveFileList({
                                     onRenameCancel={stopRename}
                                     onCreate={handleCreate}
                                     onCreateCancel={cancelCreate}
+                                    onMove={handleMove}
                                     onToggle={onToggle}
                                     onOpen={onOpenFile}
                                 />

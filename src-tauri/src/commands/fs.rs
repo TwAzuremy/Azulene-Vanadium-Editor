@@ -409,6 +409,344 @@ fn move_entry(source: &Path, target: &Path) -> std::io::Result<()> {
     }
 }
 
+/// What a drag-and-drop move would do, so the caller can ask about conflicts
+/// before anything is written.
+///
+/// Mirrors the `MovePlan` interface in `src/types/explorer/fs.ts`.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+#[specta(inline)]
+pub struct MovePlan {
+    /// Absolute path the dragged entry would end up at.
+    pub target: String,
+
+    /// Existing files the move would replace, outermost entries first.
+    ///
+    /// Empty when nothing collides, including a folder that only merges new
+    /// names into an existing one. A file/folder type clash is an error instead
+    /// of a conflict: silently replacing a folder with a file would discard a
+    /// whole tree.
+    pub conflicts: Vec<String>,
+}
+
+/// Absolute path of the moved entry and the folders whose listings changed.
+///
+/// Mirrors the `MoveResult` interface in `src/types/explorer/fs.ts`.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+#[specta(inline)]
+pub struct MoveResult {
+    /// Absolute path of the moved entry after the move.
+    pub target: String,
+
+    /// Directories to re-list: the destination and the source's parent.
+    ///
+    /// Deduplicated, so dropping an entry inside its own folder reports it once.
+    pub folders: Vec<String>,
+}
+
+/// Resolves the source and destination of a move into the final target path.
+///
+/// The destination is always a folder: dropping onto a file means "into that
+/// file's folder", which the frontend resolves before calling in.
+fn move_paths(source: &str, destination: &str) -> Result<(PathBuf, PathBuf), AppError> {
+    let source_path = PathBuf::from(source);
+
+    if !source_path.is_absolute() {
+        return Err(AppError::Validation(format!(
+            "source must be absolute: {source}"
+        )));
+    }
+
+    if !source_path.exists() {
+        return Err(AppError::NotFound(source.to_string()));
+    }
+
+    let destination_path = PathBuf::from(destination);
+
+    if !destination_path.is_absolute() {
+        return Err(AppError::Validation(format!(
+            "destination must be absolute: {destination}"
+        )));
+    }
+
+    match std::fs::metadata(&destination_path) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => {
+            return Err(AppError::Validation(format!(
+                "not a directory: {}",
+                destination_path.display()
+            )));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(AppError::NotFound(destination.to_string()));
+        }
+        Err(error) => {
+            return Err(AppError::Io(format!(
+                "{}: {error}",
+                destination_path.display()
+            )));
+        }
+    }
+
+    let name = source_path.file_name().ok_or_else(|| {
+        AppError::Validation(format!("cannot move {source}: it has no file name"))
+    })?;
+    let target = destination_path.join(name);
+
+    // Dropping an entry where it already is looks like a move into its own
+    // subtree; let the callers treat that case as the no-op it is.
+    if same_entry(&source_path, &target) {
+        return Ok((source_path, target));
+    }
+
+    // Moving a folder into itself or a descendant would recurse forever.
+    if target.starts_with(&source_path) {
+        return Err(AppError::Validation(format!(
+            "cannot move {} into itself: {}",
+            source_path.display(),
+            destination_path.display()
+        )));
+    }
+
+    Ok((source_path, target))
+}
+
+/// Collects the existing files a merge or overwrite would replace.
+///
+/// A folder over a folder is a merge: only the names inside it collide. Two
+/// files collide directly, and a file and a folder with the same name are a
+/// type clash the user cannot resolve without deleting one of them.
+fn collect_conflicts(
+    source: &Path,
+    target: &Path,
+    conflicts: &mut Vec<String>,
+) -> Result<(), AppError> {
+    let source_meta = std::fs::metadata(source)
+        .map_err(|error| AppError::Io(format!("{}: {error}", source.display())))?;
+    let target_meta = std::fs::metadata(target)
+        .map_err(|error| AppError::Io(format!("{}: {error}", target.display())))?;
+
+    if source_meta.is_dir() && target_meta.is_dir() {
+        let entries = std::fs::read_dir(source)
+            .map_err(|error| AppError::Io(format!("{}: {error}", source.display())))?;
+
+        for entry in entries {
+            let entry =
+                entry.map_err(|error| AppError::Io(format!("{}: {error}", source.display())))?;
+            let child_source = entry.path();
+            let child_target = target.join(entry.file_name());
+
+            if child_target.exists() {
+                collect_conflicts(&child_source, &child_target, conflicts)?;
+            }
+        }
+
+        return Ok(());
+    }
+
+    if source_meta.is_file() && target_meta.is_file() {
+        conflicts.push(target.to_string_lossy().into_owned());
+        return Ok(());
+    }
+
+    Err(AppError::Validation(format!(
+        "cannot overwrite {}: a file and a folder share the name",
+        target.display()
+    )))
+}
+
+/// Replaces `target` with `source`, merging folders and optionally overwriting
+/// the files inside them.
+fn replace_entry(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
+    let source_meta = std::fs::metadata(source)?;
+    let target_meta = std::fs::metadata(target)?;
+
+    if source_meta.is_dir() && target_meta.is_dir() {
+        return merge_move(source, target, overwrite);
+    }
+
+    if source_meta.is_file() && target_meta.is_file() {
+        if !overwrite {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("already exists: {}", target.display()),
+            ));
+        }
+
+        std::fs::remove_file(target)?;
+        return move_entry(source, target);
+    }
+
+    Err(std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "a file and a folder share the name",
+    ))
+}
+
+/// Moves the children of `source` into the existing folder `target`.
+///
+/// Same-name folders keep merging; a same-name file is replaced only when
+/// `overwrite` is set. The emptied source folder is removed last, so a failure
+/// part-way through leaves the remaining entries where they were.
+fn merge_move(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let child_source = entry.path();
+        let child_target = target.join(entry.file_name());
+
+        if !child_target.exists() {
+            move_entry(&child_source, &child_target)?;
+            continue;
+        }
+
+        let source_meta = std::fs::metadata(&child_source)?;
+        let target_meta = std::fs::metadata(&child_target)?;
+
+        if source_meta.is_dir() && target_meta.is_dir() {
+            merge_move(&child_source, &child_target, overwrite)?;
+            continue;
+        }
+
+        if !overwrite {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("already exists: {}", child_target.display()),
+            ));
+        }
+
+        if target_meta.is_dir() {
+            std::fs::remove_dir_all(&child_target)?;
+        } else {
+            std::fs::remove_file(&child_target)?;
+        }
+
+        move_entry(&child_source, &child_target)?;
+    }
+
+    std::fs::remove_dir(source)
+}
+
+/// Reports what moving `source` into the folder `destination` would collide with.
+///
+/// Nothing is written: the caller shows a confirmation for a non-empty
+/// [`MovePlan::conflicts`] and then calls [`move_path`] with `overwrite = true`.
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_move(source: String, destination: String) -> Result<MovePlan, AppError> {
+    tauri::async_runtime::spawn_blocking(move || plan_move_blocking(source, destination))
+        .await
+        .map_err(|error| AppError::Internal(format!("the move plan task failed: {error}")))?
+}
+
+/// The blocking half of [`plan_move`].
+fn plan_move_blocking(source: String, destination: String) -> Result<MovePlan, AppError> {
+    let (source_path, target) = move_paths(&source, &destination)?;
+
+    if same_entry(&source_path, &target) {
+        return Ok(MovePlan {
+            target: source,
+            conflicts: Vec::new(),
+        });
+    }
+
+    let mut conflicts = Vec::new();
+
+    if target.exists() {
+        collect_conflicts(&source_path, &target, &mut conflicts)?;
+    }
+
+    Ok(MovePlan {
+        target: target.to_string_lossy().into_owned(),
+        conflicts,
+    })
+}
+
+/// Moves `source` into the folder `destination`, merging folders.
+///
+/// Without `overwrite` a colliding file aborts the whole move before anything
+/// is written; with it, those files are replaced. Folder names always merge.
+#[tauri::command]
+#[specta::specta]
+pub async fn move_path(
+    source: String,
+    destination: String,
+    overwrite: bool,
+) -> Result<MoveResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || move_path_blocking(source, destination, overwrite))
+        .await
+        .map_err(|error| AppError::Internal(format!("the move task failed: {error}")))?
+}
+
+/// The blocking half of [`move_path`].
+fn move_path_blocking(
+    source: String,
+    destination: String,
+    overwrite: bool,
+) -> Result<MoveResult, AppError> {
+    let started = std::time::Instant::now();
+    let (source_path, target) = move_paths(&source, &destination)?;
+
+    if same_entry(&source_path, &target) {
+        return Ok(MoveResult {
+            target: source,
+            folders: vec![destination],
+        });
+    }
+
+    let mut conflicts = Vec::new();
+
+    if target.exists() {
+        collect_conflicts(&source_path, &target, &mut conflicts)?;
+    }
+
+    if !conflicts.is_empty() && !overwrite {
+        // The first blocking file is the useful message; the target itself may
+        // be a folder that the merge would otherwise keep.
+        return Err(AppError::AlreadyExistsFile(conflicts[0].clone()));
+    }
+
+    let result = if target.exists() {
+        replace_entry(&source_path, &target, overwrite)
+    } else {
+        move_entry(&source_path, &target)
+    };
+
+    if let Err(error) = result {
+        log::error!(
+            "move_path: failed to move {} to {}: {error}",
+            source_path.display(),
+            target.display()
+        );
+        return Err(AppError::Io(format!("{}: {error}", source_path.display())));
+    }
+
+    let mut folders = vec![destination];
+
+    if let Some(parent) = source_path.parent() {
+        let parent = parent.to_string_lossy().into_owned();
+        let already_listed = folders
+            .iter()
+            .any(|folder| same_entry(Path::new(folder), Path::new(&parent)));
+
+        if !already_listed {
+            folders.push(parent);
+        }
+    }
+
+    let moved = target.to_string_lossy().into_owned();
+    log::debug!(
+        "move_path: {} -> {moved:?} (overwrite = {overwrite}) in {:?}",
+        source_path.display(),
+        started.elapsed()
+    );
+
+    Ok(MoveResult {
+        target: moved,
+        folders,
+    })
+}
+
 /// Device names Windows reserves whatever the extension: `CON.txt` is still
 /// the console device, not a file called "CON.txt".
 const RESERVED_NAMES: [&str; 22] = [
@@ -1032,10 +1370,7 @@ mod tests {
         )
         .expect_err("an existing target must be rejected");
 
-        assert!(
-            matches!(err, AppError::AlreadyExistsFile(_)),
-            "{err:?}"
-        );
+        assert!(matches!(err, AppError::AlreadyExistsFile(_)), "{err:?}");
         assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"a");
         assert_eq!(std::fs::read(dir.join("b.txt")).unwrap(), b"b");
 
@@ -1096,10 +1431,7 @@ mod tests {
         )
         .expect_err("an existing target must be rejected");
 
-        assert!(
-            matches!(err, AppError::AlreadyExistsFile(_)),
-            "{err:?}"
-        );
+        assert!(matches!(err, AppError::AlreadyExistsFile(_)), "{err:?}");
         // Nothing was truncated by the rejected create.
         assert_eq!(std::fs::read(dir.join("taken.txt")).unwrap(), b"old");
 
@@ -1135,10 +1467,7 @@ mod tests {
         let err = create_entry_blocking(dir.to_string_lossy().into_owned(), "Taken".into(), true)
             .expect_err("an existing folder must be rejected");
 
-        assert!(
-            matches!(err, AppError::AlreadyExistsFolder(_)),
-            "{err:?}"
-        );
+        assert!(matches!(err, AppError::AlreadyExistsFolder(_)), "{err:?}");
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1153,10 +1482,255 @@ mod tests {
         let err = create_entry_blocking(dir.to_string_lossy().into_owned(), "taken".into(), true)
             .expect_err("a file with the name must be rejected");
 
-        assert!(
-            matches!(err, AppError::AlreadyExistsFile(_)),
-            "{err:?}"
-        );
+        assert!(matches!(err, AppError::AlreadyExistsFile(_)), "{err:?}");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn plans_a_move_between_folders() {
+        let dir = temp_dir("move-plan");
+        let source = dir.join("note.txt");
+        std::fs::write(&source, b"hello").unwrap();
+        let destination = dir.join("dest");
+        std::fs::create_dir(&destination).unwrap();
+
+        let plan = plan_move_blocking(
+            source.to_string_lossy().into_owned(),
+            destination.to_string_lossy().into_owned(),
+        )
+        .unwrap();
+
+        assert_eq!(PathBuf::from(&plan.target), destination.join("note.txt"));
+        assert!(plan.conflicts.is_empty());
+        assert!(source.exists(), "planning must not touch the filesystem");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn plans_no_conflicts_for_a_folder_merge() {
+        let dir = temp_dir("move-plan-merge");
+        let source = dir.join("Folder");
+        std::fs::create_dir_all(source.join("Sub")).unwrap();
+        std::fs::write(source.join("Sub").join("new.txt"), b"x").unwrap();
+        let target = dir.join("dest").join("Folder");
+        std::fs::create_dir_all(target.join("Sub")).unwrap();
+
+        let plan = plan_move_blocking(
+            source.to_string_lossy().into_owned(),
+            dir.join("dest").to_string_lossy().into_owned(),
+        )
+        .unwrap();
+
+        assert!(plan.conflicts.is_empty(), "{plan:?}");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn plans_conflicts_for_files_inside_a_merged_folder() {
+        let dir = temp_dir("move-plan-collisions");
+        let source = dir.join("Folder");
+        std::fs::create_dir_all(source.join("Sub")).unwrap();
+        std::fs::write(source.join("Sub").join("taken.txt"), b"new").unwrap();
+        std::fs::write(source.join("fresh.txt"), b"new").unwrap();
+        let target = dir.join("dest").join("Folder");
+        std::fs::create_dir_all(target.join("Sub")).unwrap();
+        std::fs::write(target.join("Sub").join("taken.txt"), b"old").unwrap();
+
+        let plan = plan_move_blocking(
+            source.to_string_lossy().into_owned(),
+            dir.join("dest").to_string_lossy().into_owned(),
+        )
+        .unwrap();
+
+        assert_eq!(plan.conflicts.len(), 1, "{plan:?}");
+        assert!(plan.conflicts[0].ends_with("taken.txt"));
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_moving_a_folder_into_itself() {
+        let dir = temp_dir("move-into-self");
+        let folder = dir.join("Folder");
+        std::fs::create_dir_all(folder.join("Sub")).unwrap();
+
+        let err = plan_move_blocking(
+            folder.to_string_lossy().into_owned(),
+            folder.join("Sub").to_string_lossy().into_owned(),
+        )
+        .expect_err("a folder cannot move into its own subtree");
+
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn moves_a_file_between_folders() {
+        let dir = temp_dir("move-file");
+        let source = dir.join("note.txt");
+        std::fs::write(&source, b"hello").unwrap();
+        let destination = dir.join("dest");
+        std::fs::create_dir(&destination).unwrap();
+
+        let result = move_path_blocking(
+            source.to_string_lossy().into_owned(),
+            destination.to_string_lossy().into_owned(),
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(PathBuf::from(&result.target), destination.join("note.txt"));
+        assert!(destination.join("note.txt").exists());
+        assert!(!source.exists());
+        // Both the destination and the source's parent are refreshed.
+        assert_eq!(result.folders.len(), 2, "{result:?}");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_to_overwrite_a_file_without_permission() {
+        let dir = temp_dir("move-refuse");
+        let source = dir.join("note.txt");
+        std::fs::write(&source, b"new").unwrap();
+        let destination = dir.join("dest");
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("note.txt"), b"old").unwrap();
+
+        let err = move_path_blocking(
+            source.to_string_lossy().into_owned(),
+            destination.to_string_lossy().into_owned(),
+            false,
+        )
+        .expect_err("a collision must be refused");
+
+        assert!(matches!(err, AppError::AlreadyExistsFile(_)), "{err:?}");
+        // Nothing moved and the existing file kept its bytes.
+        assert_eq!(std::fs::read(destination.join("note.txt")).unwrap(), b"old");
+        assert!(source.exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn overwrites_a_file_when_allowed() {
+        let dir = temp_dir("move-overwrite");
+        let source = dir.join("note.txt");
+        std::fs::write(&source, b"new").unwrap();
+        let destination = dir.join("dest");
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("note.txt"), b"old").unwrap();
+
+        move_path_blocking(
+            source.to_string_lossy().into_owned(),
+            destination.to_string_lossy().into_owned(),
+            true,
+        )
+        .unwrap();
+
+        assert_eq!(std::fs::read(destination.join("note.txt")).unwrap(), b"new");
+        assert!(!source.exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn merges_folders_and_keeps_unrelated_entries() {
+        let dir = temp_dir("move-merge");
+        let source = dir.join("Folder");
+        std::fs::create_dir_all(source.join("Sub")).unwrap();
+        std::fs::write(source.join("fresh.txt"), b"new").unwrap();
+        std::fs::write(source.join("Sub").join("inner.txt"), b"inner").unwrap();
+        let target = dir.join("dest").join("Folder");
+        std::fs::create_dir_all(target.join("Sub")).unwrap();
+        std::fs::write(target.join("kept.txt"), b"old").unwrap();
+
+        move_path_blocking(
+            source.to_string_lossy().into_owned(),
+            dir.join("dest").to_string_lossy().into_owned(),
+            false,
+        )
+        .unwrap();
+
+        assert!(target.join("fresh.txt").exists());
+        assert!(target.join("Sub").join("inner.txt").exists());
+        assert!(target.join("kept.txt").exists());
+        assert!(!source.exists(), "the emptied source folder is removed");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn merging_overwrites_the_nested_file_only_when_allowed() {
+        let dir = temp_dir("move-merge-nested");
+        let source = dir.join("Folder");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("taken.txt"), b"new").unwrap();
+        let target = dir.join("dest").join("Folder");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("taken.txt"), b"old").unwrap();
+
+        let err = move_path_blocking(
+            source.to_string_lossy().into_owned(),
+            dir.join("dest").to_string_lossy().into_owned(),
+            false,
+        )
+        .expect_err("the nested collision must be refused");
+
+        assert!(matches!(err, AppError::AlreadyExistsFile(_)), "{err:?}");
+        assert_eq!(std::fs::read(target.join("taken.txt")).unwrap(), b"old");
+
+        move_path_blocking(
+            source.to_string_lossy().into_owned(),
+            dir.join("dest").to_string_lossy().into_owned(),
+            true,
+        )
+        .unwrap();
+
+        assert_eq!(std::fs::read(target.join("taken.txt")).unwrap(), b"new");
+        assert!(!source.exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn treats_a_drop_in_the_same_folder_as_a_no_op() {
+        let dir = temp_dir("move-noop");
+        let source = dir.join("note.txt");
+        std::fs::write(&source, b"hello").unwrap();
+
+        let result = move_path_blocking(
+            source.to_string_lossy().into_owned(),
+            dir.to_string_lossy().into_owned(),
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(PathBuf::from(&result.target), source);
+        assert_eq!(std::fs::read(&source).unwrap(), b"hello");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_a_file_replacing_a_folder() {
+        let dir = temp_dir("move-type-clash");
+        let source = dir.join("thing");
+        std::fs::write(&source, b"new").unwrap();
+        let destination = dir.join("dest");
+        std::fs::create_dir_all(destination.join("thing")).unwrap();
+
+        let err = plan_move_blocking(
+            source.to_string_lossy().into_owned(),
+            destination.to_string_lossy().into_owned(),
+        )
+        .expect_err("a file must not replace a folder");
+
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -83,4 +83,27 @@
     &[data-cut="true"] .node-name {
         color: var(--color-text-placeholder);
     }
+
+    /*
+     * The dragged row mirrors the cut look: the entry is on its way somewhere
+     * else, and the placeholder colour says so without competing with the
+     * hover/active colours on the row itself.
+     */
+    &[data-dragging="true"] .node-name {
+        color: var(--color-text-placeholder);
+    }
+
+    /*
+     * Placeholder highlight for the row under the pointer while dragging. Only
+     * valid drop targets set `data-drop-target`, so the fill never appears on a
+     * row that would refuse the drop. The final look is still being designed.
+     */
+    &[data-drop-target="true"] {
+        .explorer-folder {
+            background: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
+        }
+        .explorer-file {
+            background: var(--color-brand-subtle);
+        }
+    }
 }
