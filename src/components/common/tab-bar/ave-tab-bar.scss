@@ -41,8 +41,18 @@
             color: var(--color-text-secondary);
             user-select: none;
 
+            // Tabs move by transform, so a slot taken or given back can be
+            // animated: the drag replays the layout change onto this transition.
+            transition: transform var(--duration-fast) var(--ease-standard);
+
             &:first-child {
                 margin-left: 0;
+            }
+
+            // The dragged tab keeps its slot but is not painted there; a copy of
+            // it follows the pointer instead.
+            &[data-dragging="true"] {
+                visibility: hidden;
             }
 
             .file-name {
@@ -71,5 +81,41 @@
 
     .ave-divider {
         height: 100%;
+    }
+}
+
+// The copy of a tab that follows the pointer while it is dragged. It is portaled
+// to the body, so it cannot be nested under `.ave-tab-bar`; it repeats the box of
+// the tab it copies instead.
+.ave-tab__ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+
+    display: none;
+    align-items: center;
+    gap: var(--space-2);
+
+    width: fit-content;
+    height: var(--size-component-md);
+    padding: var(--space-2) var(--space-4);
+
+    border-radius: 12px;
+    background: var(--color-surface);
+    box-shadow: 0 2px 4px 0 var(--color-shadow);
+
+    font-size: var(--font-size-md);
+    color: var(--color-brand);
+    white-space: nowrap;
+    user-select: none;
+
+    pointer-events: none;
+    will-change: transform;
+    z-index: var(--z-index-tooltip);
+
+    // Painted only while a drag runs. The element itself stays mounted so the
+    // drag can place it before the first frame is drawn.
+    &[data-dragging="true"] {
+        display: flex;
     }
 }

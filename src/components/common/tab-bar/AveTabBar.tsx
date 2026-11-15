@@ -1,5 +1,6 @@
 import "./ave-tab-bar.scss";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveDivider from "@ui/divider/AveDivider.tsx";
@@ -8,6 +9,7 @@ import AveText from "@ui/text/AveText.tsx";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import AveTabItem from "./AveTabItem.tsx";
 import { useTabStore } from "@/stores/tab.ts";
+import { useTabReorder } from "@features/tab-bar/useTabReorder.ts";
 
 /** Distance in pixels the list moves for one click on an arrow button. */
 const SCROLL_STEP = 192;
@@ -20,11 +22,45 @@ function AveTabBar() {
     const activeTabId = useTabStore((state) => state.activeTabId);
     const activateTab = useTabStore((state) => state.activateTab);
     const closeTab = useTabStore((state) => state.closeTab);
+    const moveTab = useTabStore((state) => state.moveTab);
 
     /** The scroll container forwards its ref to the scrolling viewport. */
     const listRef = useRef<HTMLDivElement>(null);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
+
+    /** The copy of the dragged tab; the drag owns its position. */
+    const ghostRef = useRef<HTMLDivElement>(null);
+
+    const { draggingId, gapIndex, onPointerDown } = useTabReorder({
+        listRef,
+        onMove: moveTab,
+        ghostRef,
+    });
+
+    /**
+     * The tabs as the bar draws them while one of them is dragged.
+     *
+     * The dragged tab has no slot until the pointer has rested somewhere, and
+     * then it takes the slot it would be dropped into — rendered, but not
+     * painted. That way the bar is already showing the layout the drop will
+     * produce, and committing the reorder moves nothing on screen.
+     */
+    const drawnTabs = useMemo(() => {
+        if (draggingId === null) return tabs;
+
+        const dragged = tabs.find((tab) => tab.id === draggingId);
+        const rest = tabs.filter((tab) => tab.id !== draggingId);
+
+        if (dragged === undefined || gapIndex === null) return rest;
+
+        const at = Math.max(0, Math.min(gapIndex, rest.length));
+
+        return [...rest.slice(0, at), dragged, ...rest.slice(at)];
+    }, [tabs, draggingId, gapIndex]);
+
+    const draggedTab =
+        draggingId === null ? null : (tabs.find((tab) => tab.id === draggingId) ?? null);
 
     /** Disable an arrow once the list is already at that end, or when it does not overflow at all. */
     const updateScrollBounds = useCallback(() => {
@@ -77,11 +113,14 @@ function AveTabBar() {
                 onClick={() => scrollList(-1)}
             />
             <AveScrollContainer className={"ave-tab__list"} vertical={false} ref={listRef}>
-                {tabs.map((tab) => (
+                {drawnTabs.map((tab) => (
                     <AveTabItem
                         key={tab.id}
+                        tabId={tab.id}
                         name={tab.name}
                         active={tab.id === activeTabId}
+                        dragging={tab.id === draggingId}
+                        onPointerDown={onPointerDown}
                         onSelect={() => activateTab(tab.id)}
                         onClose={() => closeTab(tab.id)}
                     />
@@ -97,6 +136,23 @@ function AveTabBar() {
             <AveTooltip tip={<AveText tKey={"ave.editor.tab-bar.outline"} />} placement={"bottom"}>
                 <AveButton icon={<AveIcon name={"outline"} size={"small"} />} size={"small"} />
             </AveTooltip>
+            {/*
+             * Portaled to the body: the copy has to follow the pointer across the
+             * whole window, and the list itself clips what it scrolls. It stays
+             * mounted so the drag can place it before the first frame paints.
+             */}
+            {createPortal(
+                <div
+                    ref={ghostRef}
+                    className={"ave-tab__ghost"}
+                    data-dragging={draggedTab === null ? undefined : "true"}
+                    aria-hidden={"true"}
+                >
+                    <AveIcon name={"file"} size={"small"} />
+                    <span className={"file-name"}>{draggedTab?.name ?? ""}</span>
+                </div>,
+                document.body,
+            )}
         </div>
     );
 }

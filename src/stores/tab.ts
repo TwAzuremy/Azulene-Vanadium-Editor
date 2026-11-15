@@ -43,6 +43,17 @@ type TabStore = {
     activateTab: (id: string) => void;
 
     /**
+     * Moves the tab `id` to `index`, counted without it.
+     *
+     * `index` is the position the tab ends up at, which is also how the tab bar
+     * describes a drop: the slot is a place between the other tabs, so a slot
+     * of `0` puts the tab first and a slot equal to the number of the other
+     * tabs puts it last. The active tab is untouched — reordering does not
+     * change which file is open.
+     */
+    moveTab: (id: string, index: number) => void;
+
+    /**
      * Closes the tab with `id`.
      *
      * Closing the active tab hands over to the next one, or to the previous
@@ -85,7 +96,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
     openTab: (path, name) => {
         // Paths from different surfaces can disagree about the separators (the
         // breadcrumb lists with `/`, the explorer with `\`), so the reuse check
-        // compares the normalised form rather than the raw string.
+        // compares the normalized form rather than the raw string.
         const existing = get().tabs.find((tab) => isSamePath(tab.path, path));
 
         if (existing) {
@@ -104,6 +115,32 @@ export const useTabStore = create<TabStore>((set, get) => ({
     activateTab: (id) => {
         log.debug("Activating the tab:", id);
         set({ activeTabId: id });
+    },
+
+    moveTab: (id, index) => {
+        const { tabs } = get();
+        const from = tabs.findIndex((tab) => tab.id === id);
+
+        if (from === -1) {
+            log.warn("Ignoring a move request for an unknown tab:", id);
+            return;
+        }
+
+        const nextTabs = [...tabs];
+        const [tab] = nextTabs.splice(from, 1);
+
+        // The slot counts only the other tabs, and a tab dropped past the end
+        // belongs at the end rather than nowhere.
+        const to = Math.max(0, Math.min(index, nextTabs.length));
+
+        if (to === from) {
+            log.debug("Ignoring a move request that would not reorder:", id);
+            return;
+        }
+
+        nextTabs.splice(to, 0, tab);
+        log.debug("Moving the tab:", id, "from", from, "to", to);
+        set({ tabs: nextTabs });
     },
 
     closeTab: (id) => {
