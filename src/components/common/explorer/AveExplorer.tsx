@@ -44,6 +44,7 @@ const AveExplorer = () => {
     const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
     const { history, remember, clear } = useWorkspaceHistory();
     const openTab = useTabStore((state) => state.openTab);
+    const closeAllTabs = useTabStore((state) => state.closeAllTabs);
 
     // A pending creation adds a draft row to the tree before anything exists on
     // disk; the row's editor commits the name to the backend.
@@ -153,6 +154,14 @@ const AveExplorer = () => {
         // Commit name and entries together, so a failed listing never leaves
         // the header pointing at a workspace whose files are not shown.
         setWorkspace({ path, name, entries });
+
+        // Tabs belong to the workspace that opened them: switching drops them
+        // instead of leaving the bar and the breadcrumb on paths the new
+        // workspace does not list. Re-opening the same folder keeps them.
+        if (workspace === null || !isSamePath(workspace.path, path)) {
+            closeAllTabs();
+        }
+
         // A new workspace starts collapsed, at the top of the list.
         setFolders(new Map());
         // Results from the previous workspace would otherwise cover the new one.

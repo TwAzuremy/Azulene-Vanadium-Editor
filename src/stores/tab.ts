@@ -63,6 +63,15 @@ type TabStore = {
     closeTab: (id: string) => void;
 
     /**
+     * Closes every tab and clears the active one.
+     *
+     * Used when the explorer switches to another workspace: the tabs belong to
+     * the workspace that opened them, and keeping them would leave the bar and
+     * the breadcrumb pointing at paths the new workspace does not list.
+     */
+    closeAllTabs: () => void;
+
+    /**
      * Rebases every tab that points at `path` or sits inside it onto
      * `nextPath`, after a rename.
      *
@@ -164,6 +173,13 @@ export const useTabStore = create<TabStore>((set, get) => ({
         const nextActive = nextTabs[index] ?? nextTabs[index - 1] ?? null;
         log.debug("Closing the active tab:", id, "next active tab:", nextActive?.id ?? "none");
         set({ tabs: nextTabs, activeTabId: nextActive?.id ?? null });
+    },
+
+    closeAllTabs: () => {
+        if (get().tabs.length === 0) return;
+
+        log.debug("Closing every tab for a workspace change.");
+        set({ tabs: [], activeTabId: null });
     },
 
     renamePath: (path, nextPath, name) => {
