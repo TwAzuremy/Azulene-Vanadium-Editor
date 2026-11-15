@@ -11,6 +11,7 @@ import AveCheckbox, { type AveCheckboxValue } from "@ui/checkbox/AveCheckbox.tsx
 import { searchApi } from "@/api/search.ts";
 import type { FileEntry } from "@/types/explorer/fs.ts";
 import { log } from "@/log/log.ts";
+import { IpcError } from "@/ipc/error.ts";
 import { notification } from "@/stores/notification.ts";
 import {
     isSearchOption,
@@ -60,6 +61,10 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
      *
      * Both the typed query and the toggles call this: the options are part of
      * the request, so the same text can match differently after a toggle.
+     *
+     * An invalid regular expression is not reported as a failure: while the
+     * pattern is still being typed, half-finished groups and escapes are the
+     * normal state, and the list simply shows no matches.
      */
     const runSearch = useCallback(
         async (query: string) => {
@@ -131,6 +136,24 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
             } catch (error) {
                 // A stale failure belongs to a query the user already replaced.
                 if (searchId !== latestSearch.current) return;
+
+                // The backend rejects a pattern it cannot compile as `Validation`.
+                // With the regex toggle on that is an ordinary intermediate state,
+                // not an error worth interrupting the user with.
+                if (
+                    searchOptions.includes("useRegex") &&
+                    error instanceof IpcError &&
+                    error.is("Validation")
+                ) {
+                    log.debug(
+                        "Incomplete regular expression, showing no matches:",
+                        query,
+                        "| reason:",
+                        error.message,
+                    );
+                    onResults([]);
+                    return;
+                }
 
                 log.error("Failed to search the workspace:", error, "| query:", query);
                 notification.error(t("ave.notification.search.failed"));
