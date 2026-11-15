@@ -66,7 +66,9 @@
     --palette-neutral-0: 255 255 255; // #FFFFFF
     --palette-neutral-50: 248 249 250; // #F8F9FA
     --palette-neutral-100: 245 245 245; // #F5F5F5
+    --palette-neutral-150: 242 242 242; // #F2F2F2 — active line on light
     --palette-neutral-200: 232 232 232; // #E8E8E8
+    --palette-neutral-225: 229 229 230; // #E5E5E6 — matching-bracket wash on light
     --palette-neutral-250: 224 224 224; // #E0E0E0
     --palette-neutral-350: 196 196 198; // #C4C4C6
     --palette-neutral-500: 152 152 157; // #98989D
@@ -77,7 +79,7 @@
     --palette-neutral-850: 58 58 60; // #3A3A3C
     --palette-neutral-900: 44 44 46; // #2C2C2E
     --palette-neutral-950: 42 42 42; // #2A2A2A
-    --palette-neutral-975: 30 30 30; // #1E1E1E
+    --palette-neutral-975: 30 30 30; // #1E1E1E — active line on dark
     --palette-neutral-990: 18 18 18; // #121212
     --palette-neutral-1000: 11 11 11; // #0B0B0B
 
@@ -97,11 +99,15 @@
     --palette-red-550: 221 86 88; // #DD5658 — 3:1 icon on light tints
     --palette-green-500: 52 199 89; // #34C759 — success identity
     --palette-green-600: 0 161 61; // #00A13D — 3:1 icon on light surfaces
+    --palette-green-900: 59 81 77; // #3B514D — matching-bracket wash on dark
 
-    // Explorer accents — tree rows
+    // Azure and yellow — tree accents; the azure 100/900 pair is also the
+    // editor selection wash.
+    --palette-azure-100: 200 220 245; // #C8DCF5 — selection wash on light
     --palette-azure-400: 57 164 255; // #39A4FF — AA text on dark tints
     --palette-azure-500: 33 150 243; // #2196F3 — identity color
     --palette-azure-600: 0 106 180; // #006AB4 — AA text on light tints
+    --palette-azure-900: 36 58 86; // #243A56 — selection wash on dark
     --palette-yellow-300: 255 197 61; // #FFC53D — identity color, folder wash
     --palette-yellow-700: 138 90 0; // #8A5A00 — AA text; shifted a touch toward amber
 
@@ -142,6 +148,18 @@
     --color-brand: rgb(var(--palette-brand-600));
     --color-brand-strong: rgb(var(--palette-brand-700));
     --color-brand-subtle: rgb(var(--palette-brand-500) / var(--opacity-subtle));
+
+    // Selection — a washed azure; the glyph stays the primary text colour,
+    // which clears the wash by ~10:1 in both themes.
+    --color-selection-background: rgb(var(--palette-azure-100)); // #C8DCF5
+    --color-selection-foreground: rgb(var(--palette-neutral-900));
+
+    // Matching pair (CodeMirror `matchingBracket`) — a quiet grey on light, a
+    // deep teal on dark; the bracket glyphs keep their own colour on top.
+    --color-matching-bracket-background: rgb(var(--palette-neutral-225)); // #E5E5E6
+
+    // Active line (CodeMirror `activeLine`) — one neutral step above the canvas.
+    --color-active-line-background: rgb(var(--palette-neutral-150)); // #F2F2F2
 
     // Feedback — text roles are AA; icons use their identity hue. Warning is a
     // bright amber sign whose dark glyph, not the fill, carries the contrast.
@@ -279,6 +297,14 @@ html[data-theme="dark"] {
     // lighter end of the ramp so the same role stays readable on dark.
     --color-brand: rgb(var(--palette-brand-500));
     --color-brand-strong: rgb(var(--palette-brand-400));
+
+    // Selection
+    --color-selection-background: rgb(var(--palette-azure-900)); // #243A56
+    --color-selection-foreground: rgb(var(--palette-neutral-100));
+    --color-matching-bracket-background: rgb(var(--palette-green-900)); // #3B514D
+
+    // Active line
+    --color-active-line-background: rgb(var(--palette-neutral-975)); // #1E1E1E
     --color-info: rgb(var(--palette-blue-400));
     --color-warning: rgb(var(--palette-orange-500));
     --color-error: rgb(var(--palette-red-400));

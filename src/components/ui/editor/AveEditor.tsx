@@ -2,6 +2,7 @@ import "./ave-editor.scss";
 import React, { useEffect, useRef } from "react";
 import { basicSetup, EditorView } from "codemirror";
 import { combinedClassName } from "@lib/dom/className.ts";
+import { scrollCursorIntoView } from "./scrollCursorIntoView.ts";
 
 /**
  * Props of {@link AveEditor}. Native `<div>` attributes are forwarded to the
@@ -40,9 +41,9 @@ export type AveEditorProps = Omit<React.HTMLAttributes<HTMLDivElement>, "childre
  * One {@link EditorView} is created on mount and kept for the component's
  * lifetime, because CodeMirror owns the DOM below the mount point and React
  * never re-renders it. The extension set is the stock `basicSetup` from the
- * `codemirror` meta package — line numbers, history, search, bracket matching,
- * autocompletion, active-line highlighting — plus line wrapping, which keeps a
- * single narrow document pane free of a horizontal scrollbar.
+ * `codemirror` meta package — line numbers, history, search keymap, bracket
+ * matching, autocompletion, active-line highlighting — plus line wrapping,
+ * which keeps a single narrow document pane free of a horizontal scrollbar.
  *
  * No language extension is configured, so the buffer is a plain text document:
  * nothing is highlighted, and the default highlight style that `basicSetup`
@@ -52,8 +53,9 @@ export type AveEditorProps = Omit<React.HTMLAttributes<HTMLDivElement>, "childre
  * extensions once the tab's path is known; keeping that decision out of this
  * component is what makes the text default explicit.
  *
- * The pane is sized by `ave-editor.scss`; the root fills its parent, so give
- * the parent a definite height (`flex: 1` inside the content column is enough).
+ * The pane is sized by `ave-editor.scss`: the editor grows with its document
+ * and the surrounding scroll container owns the scrolling, so the wrapper must
+ * not impose a fixed height — a flexible (`flex: 1`) column slot is enough.
  */
 function AveEditor({ value = "", onChange, className, ...props }: AveEditorProps) {
     const hostRef = useRef<HTMLDivElement>(null);
@@ -86,6 +88,15 @@ function AveEditor({ value = "", onChange, className, ...props }: AveEditorProps
                 EditorView.lineWrapping,
                 EditorView.updateListener.of((update) => {
                     if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
+
+                    // The scroll container, not the editor's own scroller, owns
+                    // scrolling. CodeMirror only asks for a scroll when an update
+                    // requests it; a paste or a programmatic dispatch can move the
+                    // cursor out of sight without one, so reveal it explicitly
+                    // after the view has measured the new layout.
+                    if (!update.docChanged && !update.selectionSet) return;
+                    const view = update.view;
+                    window.requestAnimationFrame(() => scrollCursorIntoView(view));
                 }),
             ],
         });

@@ -62,7 +62,14 @@
         // Only the text gets the highlight: a lit gutter would draw a separate
         // strip to the left of the line instead of one continuous band.
         .cm-activeLine {
-            background: var(--color-surface-subtle);
+            background: var(--color-active-line-background);
+        }
+
+        // The active-line wash is painted by the content layer, which sits above
+        // the selection layer; while a selection is drawn it would cut a grey
+        // band through the selection at the cursor line, so drop it.
+        &:has(.cm-selectionLayer .cm-selectionBackground) .cm-activeLine {
+            background: transparent;
         }
 
         .cm-activeLineGutter {
@@ -78,10 +85,26 @@
         // `drawSelection` paints the selection on its own layer, and the focused
         // variant of that rule is the deepest selector the base theme ships.
         // Matching it (with `ave-editor` prepended) is what overrides it without
-        // `!important`.
+        // `!important`. The tint and the glyph color come from the theme
+        // selection tokens, so both themes keep their own pair.
         &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
         > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
-            background: var(--color-brand-subtle);
+            background: var(--color-selection-background);
+        }
+
+        // CodeMirror paints the native selection transparent so the drawn layer
+        // supplies the background, but it leaves the glyph color to us: the
+        // foreground token flips with the tint so the text stays readable.
+        .cm-line::selection {
+            color: var(--color-selection-foreground);
+        }
+
+        // `bracketMatching` (part of `basicSetup`) tints the pair around the
+        // cursor through these marks. The wash has its own token per theme, so
+        // a matched pair stays distinct from a real selection and keeps the
+        // bracket glyphs readable.
+        .cm-matchingBracket {
+            background: var(--color-matching-bracket-background);
         }
 
         .cm-selectionMatch {
