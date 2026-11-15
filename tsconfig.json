@@ -26,6 +26,7 @@
             "@styles/*": ["./src/styles/*"],
             "@assets/*": ["./src/assets/*"],
             "@features/*": ["./src/features/*"],
+            "@lib/*": ["./src/lib/*"],
             "@icons/*": ["./src/assets/icons/*"],
             "@illustrations/*": ["./src/assets/illustrations/*"],
             "@type/*": ["./src/types/*"]

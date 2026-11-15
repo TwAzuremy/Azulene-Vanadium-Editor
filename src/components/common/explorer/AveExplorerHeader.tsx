@@ -48,7 +48,7 @@ function AveExplorerHeader({
         <header className={"ave-explorer__header"}>
             <div className={"ave-explorer__workspace"} onClick={onOpenWorkspace}>
                 <AveIcon name={"workspace"} size={"small"} />
-                <span className={"ave-explorer__workspace--name"}>
+                <span className={"ave-explorer__workspace-name"}>
                     {workspace?.name ?? t("ave.explorer.header.select-workspace")}
                 </span>
             </div>

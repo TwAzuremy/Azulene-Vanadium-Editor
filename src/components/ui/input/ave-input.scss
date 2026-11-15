@@ -8,7 +8,7 @@
     padding: 0 var(--space-2);
     padding-right: 0;
     background: var(--color-surface-subtle);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
 
     &:focus-within {
         > .ave-icon {

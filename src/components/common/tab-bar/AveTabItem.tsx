@@ -60,10 +60,10 @@ function AveTabItem({
 }: AveTabItemProps) {
     return (
         <div
-            className={"ave-tab__list--item"}
+            className={"ave-tab-bar__tab"}
             data-tab-id={tabId}
             data-active={String(active)}
-            data-dragging={dragging ? "true" : undefined}
+            data-dragging={dragging ? "true" : void 0}
             onClick={onSelect}
             onPointerDown={onPointerDown}
             onMouseDown={(event) => {
@@ -80,7 +80,7 @@ function AveTabItem({
             }}
         >
             <AveIcon name={"file"} size={"small"} />
-            <span className={"file-name"}>{name}</span>
+            <span className={"ave-tab-bar__name"}>{name}</span>
             <AveButton
                 icon={<AveIcon name={"close"} size={"small"} />}
                 size={"small"}

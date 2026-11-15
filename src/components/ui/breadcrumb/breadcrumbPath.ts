@@ -1,10 +1,12 @@
 /**
- * Path maths for the breadcrumb: normalising separators, splitting a path into
- * segments and building the list the component renders.
+ * Path maths for the breadcrumb: splitting a path into segments and building
+ * the list the component renders.
  *
- * Everything here is pure and free of React, so the rules that decide what the
- * path looks like can be reasoned about (and tested) on their own.
+ * Normalisation and containment come from `pathUtils`, so the breadcrumb and
+ * the explorer agree on when one path is inside another.
  */
+
+import { isPathInside, isSamePath, normalizePath } from "@features/explorer/pathUtils.ts";
 
 /** One segment of the rendered path. */
 export type BreadcrumbSegment = {
@@ -24,16 +26,6 @@ export type BreadcrumbWorkspace = {
     name: string;
     path: string;
 };
-
-/**
- * Unifies separators so Windows (`C:\a\b`) and POSIX (`/a/b`) paths can share
- * the same comparison and splitting code, and drops a trailing separator so a
- * root and a file inside it cannot disagree about their prefix.
- */
-export function normalizePath(path: string): string {
-    const unified = path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
-    return unified.length > 1 ? unified.replace(/\/$/, "") : unified;
-}
 
 /** Splits a normalized path into its segments (`C:/a/b` → `["C:", "a", "b"]`). */
 export function pathSegments(path: string): string[] {
@@ -67,12 +59,9 @@ export function buildBreadcrumbItems(
     if (workspace !== null && file !== null) {
         const root = normalizePath(workspace.path);
         const filePath = normalizePath(file.path);
-        const prefix = root.endsWith("/") ? root : `${root}/`;
-        const inside =
-            filePath.toLowerCase() === root.toLowerCase() ||
-            filePath.toLowerCase().startsWith(prefix.toLowerCase());
 
-        if (inside) {
+        if (isSamePath(filePath, root) || isPathInside(filePath, root)) {
+            const prefix = root.endsWith("/") ? root : `${root}/`;
             const items: BreadcrumbSegment[] = [{ name: workspace.name, path: root }];
             let current = root;
 
@@ -97,9 +86,15 @@ export function buildBreadcrumbItems(
 
         // A file at a drive or filesystem root has no parent folder to name.
         if (segments.length > 1) {
+            let parentPath = filePath.slice(0, filePath.length - name.length - 1);
+
+            // `C:` is drive-relative; the parent of a file on a drive root is
+            // the root itself (`C:/`), not the drive letter.
+            if (/^[a-zA-Z]:$/.test(parentPath)) parentPath = `${parentPath}/`;
+
             items.push({
                 name: segments[segments.length - 2],
-                path: filePath.slice(0, filePath.length - name.length - 1),
+                path: parentPath,
             });
         }
 

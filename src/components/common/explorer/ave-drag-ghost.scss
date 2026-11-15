@@ -1,8 +1,8 @@
 /*
- * The row copy that follows the pointer while it drags.
+ * The row copy that follows the pointer while dragging.
  *
- * Rendered into `document.body` by `AveDragGhost.tsx`, so it lives outside the
- * explorer's own scope: everything it needs is a plain, viewport-relative box.
+ * Portalled to `document.body`, so it sits outside the explorer's own scope:
+ * everything it needs is a plain, viewport-relative box.
  */
 .ave-drag-ghost {
     position: fixed;
@@ -19,17 +19,15 @@
     border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-surface);
-    box-shadow: 0 4px 8px 0 var(--color-shadow);
+    box-shadow: var(--shadow-overlay);
 
     color: var(--color-text-secondary);
     font-size: var(--font-size-sm);
 
-    // The ghost rides the pointer, so it must never be what `elementFromPoint`
-    // finds: the drag hit-tests whatever row is underneath it.
+    // The drag must hit-test the row underneath, never the ghost.
     pointer-events: none;
 
-    // Rewritten on every frame; without this the browser would re-rasterise the
-    // icon and the label on each move.
+    // Rewritten every frame; this stops the icon and label being re-rasterised.
     will-change: transform;
 
     z-index: var(--z-index-tooltip);

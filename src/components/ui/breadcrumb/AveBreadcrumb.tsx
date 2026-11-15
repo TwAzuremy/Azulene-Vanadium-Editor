@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { fsApi } from "@/api/fs.ts";
 import { log } from "@/log/log.ts";
 import { useTabStore } from "@/stores/tab.ts";

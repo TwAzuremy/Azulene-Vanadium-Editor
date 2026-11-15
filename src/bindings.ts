@@ -82,8 +82,8 @@ export const commands = {
 	 *  cannot be read.
 	 * 
 	 *  # Blocking
-	 *  Uses synchronous [`std::fs`] calls; a directory listing is short-lived, and
-	 *  the command runs off the IPC serialisation path like the other commands.
+	 *  Directory metadata is blocking I/O — a network drive can stall for seconds —
+	 *  so the command hands the walk to the blocking pool rather than the UI thread.
 	 */
 	listDir: (path: string) => typedError<({
 	/**  File or directory name, without its parent path. */
@@ -119,17 +119,17 @@ export const commands = {
 	 *  recursive copy plus delete across volumes), `false` copies recursively.
 	 * 
 	 *  Conflicts are rejected up front, before anything is written: pasting onto an
-	 *  existing name fails with [`AppError::Validation`] instead of overwriting
-	 *  silently or leaving a half-copied folder behind. With `overwrite` set, those
-	 *  entries are replaced instead — the caller asks first, using [`plan_paste`] to
-	 *  learn which names are affected — and a folder merges into a same-name folder
-	 *  rather than replacing it.
+	 *  existing name fails with [`AppError::AlreadyExistsFile`] instead of
+	 *  overwriting silently or leaving a half-copied folder behind. With
+	 *  `overwrite` set, those entries are replaced instead — the caller asks first,
+	 *  using [`plan_paste`] to learn which names are affected — and a folder merges
+	 *  into a same-name folder rather than replacing it.
 	 * 
 	 *  # Errors
-	 *  [`AppError::Validation`] for a relative or missing target directory, a
-	 *  nonexistent or colliding destination entry, or a paste into the source
-	 *  itself; [`AppError::NotFound`] for a source that vanished; [`AppError::Io`]
-	 *  for a failing copy or move.
+	 *  [`AppError::Validation`] for a relative or missing target directory or a
+	 *  paste into the source itself; [`AppError::AlreadyExistsFile`] for a colliding
+	 *  destination entry; [`AppError::NotFound`] for a source that vanished;
+	 *  [`AppError::Io`] for a failing copy or move.
 	 * 
 	 *  # Blocking
 	 *  A paste can copy a folder of several gigabytes or move one across volumes,
@@ -160,12 +160,12 @@ export const commands = {
 	/**  Absolute path of the folder the entries would be pasted into. */
 	destination: string,
 	/**
-	 *  Destination entries that already exist, in clipboard order.
+	 *  Destination paths that already exist, in clipboard order.
 	 * 
-	 *  A whole entry is listed, not the files inside it: a folder pasted over a
-	 *  folder of the same name merges into it, replacing only the names that
-	 *  clash. Pasting an entry into the folder it already sits in is a no-op and
-	 *  is not reported.
+	 *  A folder pasted over a folder of the same name merges into it, so its
+	 *  conflicting contents are listed individually rather than the folder.
+	 *  Pasting an entry into the folder it already sits in is a no-op and is
+	 *  not reported.
 	 */
 	conflicts: string[],
 }, AppError>(__TAURI_INVOKE("plan_paste", { target, targetIsFolder, paths })),

@@ -1,6 +1,6 @@
-import React, { forwardRef, useEffect, useMemo } from "react";
+import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./ave-context-menu.scss";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import {
     CONTEXT_MENU_CLASS,
     CONTEXT_MENU_ENABLE_SELECTOR,
@@ -32,10 +32,13 @@ export type AveContextMenuProps = React.HTMLAttributes<HTMLDivElement>;
  * provider supplies the content. With none registered the menu still opens, just
  * empty — that is intentional while the button set is not built yet.
  *
- * Positioning is deliberately not clamped to the viewport: the menu sits at the
- * pointer, and a caller that cares about the far edges can clamp inside
- * `style.left` / `style.top` later.
+ * Positioning starts at the pointer. Only the right and bottom edges are
+ * clamped: a menu that would overflow there is pulled back inside the viewport,
+ * while top and left are trusted (the pointer cannot be outside the page). A
+ * caller may still pin the menu by overriding `left` / `top` through `style`.
  */
+const CONTEXT_MENU_EDGE_MARGIN = 8;
+
 const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
     ({ className, style, ...props }, ref) => {
         const show = useContextMenuStore((s) => s.show);
@@ -48,6 +51,9 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
         const open = useContextMenuStore((s) => s.open);
         const close = useContextMenuStore((s) => s.close);
 
+        const menuRef = useRef<HTMLDivElement | null>(null);
+        const [offset, setOffset] = useState({ x, y });
+
         // Deps are the store values, not just `content`: a render function may
         // close over the target it was resolved for, so it has to be re-invoked
         // when that changes. `close` is a stable store action.
@@ -56,6 +62,28 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
             if (!target || !enabled) return null;
             return content({ target, enabled, close });
         }, [content, target, enabled, close]);
+
+        // Measured after layout so the menu's own size decides whether it has to
+        // move: clamping before render would need a guess at its width.
+        useLayoutEffect(() => {
+            if (!show) return;
+
+            const menu = menuRef.current;
+            if (menu === null) return;
+
+            const { width, height } = menu.getBoundingClientRect();
+            const maxX = window.scrollX + window.innerWidth - width - CONTEXT_MENU_EDGE_MARGIN;
+            const maxY = window.scrollY + window.innerHeight - height - CONTEXT_MENU_EDGE_MARGIN;
+
+            // Top and left are not checked: the pointer that opened the menu
+            // cannot be outside the page. A menu wider or taller than the
+            // viewport simply starts at its top-left corner.
+            const next = { x: Math.min(x, maxX), y: Math.min(y, maxY) };
+
+            setOffset((previous) =>
+                previous.x === next.x && previous.y === next.y ? previous : next,
+            );
+        }, [show, x, y, id, rendered]);
 
         // Top-level rows share one level, so hovering a row closes whichever
         // submenu the pointer just left instead of stacking two open at once.
@@ -132,7 +160,12 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
         return (
             <div
                 {...props}
-                ref={ref}
+                ref={(node) => {
+                    menuRef.current = node;
+
+                    if (typeof ref === "function") ref(node);
+                    else if (ref !== null) ref.current = node;
+                }}
                 className={combinedClassName(CONTEXT_MENU_CLASS, className)}
                 data-show={show}
                 // A hidden menu keeps its last content mounted for the exit
@@ -144,8 +177,8 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
                 inert={!show}
                 // Spread last: a caller may pin the menu (e.g. to a drawer) by
                 // overriding `left` / `top`, while the defaults stay in sync with
-                // the right-click.
-                style={{ left: x, top: y, ...style }}
+                // the right-click and the viewport clamp.
+                style={{ left: offset.x, top: offset.y, ...style }}
             >
                 <React.Fragment key={id}>
                     <ContextMenuLevelContext.Provider value={level}>

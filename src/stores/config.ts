@@ -44,8 +44,9 @@ interface ConfigStore {
     loading: boolean;
 
     /**
-     * The error from the last `load()` attempt, or `null`. Typed `unknown`; in
-     * practice an `IpcError`, since `call()` normalizes before rejecting.
+     * The error from the last `load` / `set` / `update` attempt, or `null`.
+     * Typed `unknown`; in practice an `IpcError`, since `call()` normalizes
+     * before rejecting.
      */
     error: unknown;
 
@@ -164,7 +165,17 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         const seq = ++writeSeq;
         log.debug("Updating the configuration with:", patch);
 
-        const next = await configApi.update(patch);
+        let next;
+
+        try {
+            next = await configApi.update(patch);
+        } catch (error) {
+            // A write the caller awaited failed: keep the error observable, then
+            // re-throw so the caller's own handling still runs.
+            log.error("Failed to update the configuration:", error);
+            set({ error });
+            throw error;
+        }
 
         // Staleness guard via sequence: drop this write if a newer write has
         // already been committed. Unlike identity comparison, this preserves
@@ -189,7 +200,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         }
 
         log.debug("Configuration updated:", next);
-        set({ config: next });
+        set({ config: next, error: null });
         return next;
     },
 
@@ -197,7 +208,14 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         const seq = ++writeSeq;
         log.debug("Replacing the configuration with:", cfg);
 
-        await configApi.set(cfg);
+        try {
+            await configApi.set(cfg);
+        } catch (error) {
+            // Mirror `update`: expose the failure, then let the caller decide.
+            log.error("Failed to replace the configuration:", error);
+            set({ error });
+            throw error;
+        }
 
         // Same staleness guard as `update`.
         if (seq <= lastAppliedSeq) {
@@ -215,7 +233,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         }
 
         log.debug("Configuration replaced:", cfg);
-        set({ config: cfg });
+        set({ config: cfg, error: null });
     },
 }));
 

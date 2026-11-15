@@ -5,7 +5,7 @@
 
     border-radius: 0 16px 16px;
     background: var(--color-surface);
-    box-shadow: 0 4px 8px 0 var(--color-shadow);
+    box-shadow: var(--shadow-overlay);
 
     // The renderer only flips `data-show`; without this the empty shell would
     // still catch clicks while closed. Panel styling is still to be written.

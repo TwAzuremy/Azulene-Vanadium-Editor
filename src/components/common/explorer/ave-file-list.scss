@@ -1,0 +1,45 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-file-list {
+    flex: 1;
+
+    .ave-scroll-container__content {
+        position: relative;
+        height: 100%;
+        padding: 0 var(--space-3);
+    }
+
+    &__inner {
+        position: relative;
+        width: 100%;
+        min-height: 100%;
+    }
+
+    &__row {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: var(--size-component-sm);
+    }
+
+    &__empty,
+    &__search-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+
+        height: 100%;
+
+        svg {
+            @include mx.max-size(var(--size-illustration));
+            margin: var(--space-4) 0;
+        }
+
+        .ave-text {
+            font-size: var(--font-size-sm);
+            color: var(--color-text-secondary);
+        }
+    }
+}

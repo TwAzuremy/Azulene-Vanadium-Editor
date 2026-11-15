@@ -87,13 +87,35 @@ impl Drop for WatcherState {
 /// watcher threads cannot be started (or on platforms without an implementation).
 #[tauri::command]
 #[specta::specta]
-pub fn watch_workspace(app: AppHandle, path: String) -> Result<(), AppError> {
+pub async fn watch_workspace(app: AppHandle, path: String) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || watch_workspace_blocking(app, path))
+        .await
+        .map_err(|error| AppError::Internal(format!("the watch task failed: {error}")))?
+}
+
+/// The blocking half of [`watch_workspace`].
+fn watch_workspace_blocking(app: AppHandle, path: String) -> Result<(), AppError> {
     let root = PathBuf::from(&path);
 
     if !root.is_absolute() {
         return Err(AppError::Validation(format!(
             "path must be absolute: {path}"
         )));
+    }
+
+    // `ReadDirectoryChangesW` would accept a file handle, but the explorer
+    // only ever watches folders; rejecting here keeps the error actionable.
+    match std::fs::metadata(&root) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => {
+            return Err(AppError::Validation(format!("not a directory: {path}")));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(AppError::NotFound(path));
+        }
+        Err(error) => {
+            return Err(AppError::Io(format!("{path}: {error}")));
+        }
     }
 
     let state = app.state::<WatcherState>();
@@ -115,7 +137,14 @@ pub fn watch_workspace(app: AppHandle, path: String) -> Result<(), AppError> {
 /// Stops the watcher of the current workspace, if any.
 #[tauri::command]
 #[specta::specta]
-pub fn unwatch_workspace(app: AppHandle) -> Result<(), AppError> {
+pub async fn unwatch_workspace(app: AppHandle) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || unwatch_workspace_blocking(app))
+        .await
+        .map_err(|error| AppError::Internal(format!("the unwatch task failed: {error}")))?
+}
+
+/// The blocking half of [`unwatch_workspace`].
+fn unwatch_workspace_blocking(app: AppHandle) -> Result<(), AppError> {
     let state = app.state::<WatcherState>();
     let mut slot = state
         .running
@@ -650,7 +679,7 @@ mod platform {
                 .collect();
 
             // Real records pad the name to a 4-byte boundary.
-            while name_bytes.len() % 4 != 0 {
+            while !name_bytes.len().is_multiple_of(4) {
                 name_bytes.push(0);
             }
 

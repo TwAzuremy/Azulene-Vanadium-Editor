@@ -77,7 +77,7 @@ export function useThrottleFn<T extends AnyFn>(
         args: null,
         // -Infinity = never invoked, guaranteeing the first call opens a new window.
         lastInvoke: -Infinity,
-        result: undefined,
+        result: void 0,
     }).current;
 
     /** Invoke the pending args (if any) and return the last result. */
@@ -106,10 +106,13 @@ export function useThrottleFn<T extends AnyFn>(
     const arm = useCallback(
         (delay: number) => {
             stop();
-            s.timer = setTimeout(() => {
-                s.timer = null;
-                if (optionsRef.current.trailing ?? true) invoke();
-            }, Math.max(delay, 0));
+            s.timer = setTimeout(
+                () => {
+                    s.timer = null;
+                    if (optionsRef.current.trailing ?? true) invoke();
+                },
+                Math.max(delay, 0),
+            );
         },
         [invoke, s, stop],
     );

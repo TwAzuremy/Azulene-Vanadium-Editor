@@ -1,4 +1,4 @@
-import "./window-control.scss";
+import "./ave-window-control.scss";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -32,7 +32,7 @@ const RESIZE_SYNC_INTERVAL_MS = 120;
  */
 let cachedWindow: ReturnType<typeof getCurrentWindow> | null | undefined;
 function getAppWindow(): ReturnType<typeof getCurrentWindow> | null {
-    if (cachedWindow !== undefined) return cachedWindow;
+    if (cachedWindow !== void 0) return cachedWindow;
     try {
         cachedWindow = getCurrentWindow();
     } catch {
@@ -86,7 +86,7 @@ function readMaximized(): void {
         .catch((e) => log.error("Failed to read the maximized state:", e));
 }
 
-function WindowControl() {
+function AveWindowControl() {
     // `config !== null` means the store has loaded *something*; a missing
     // optional field (e.g. `is_maximized?: boolean`) is then handled by the
     // `?? false` below, instead of being conflated with "still loading".
@@ -135,9 +135,9 @@ function WindowControl() {
                 return;
             }
 
-            if (trailing !== undefined) clearTimeout(trailing);
+            if (trailing !== void 0) clearTimeout(trailing);
             trailing = setTimeout(() => {
-                trailing = undefined;
+                trailing = void 0;
                 lastRead = performance.now();
                 readMaximized();
             }, RESIZE_SYNC_INTERVAL_MS - elapsed);
@@ -164,9 +164,9 @@ function WindowControl() {
             disposed = true;
             unlisten?.();
 
-            if (trailing !== undefined) {
+            if (trailing !== void 0) {
                 clearTimeout(trailing);
-                trailing = undefined;
+                trailing = void 0;
             }
         };
     }, [loaded]);
@@ -238,7 +238,7 @@ function WindowControl() {
     };
 
     return (
-        <div className="window-control">
+        <div className="ave-window-control">
             <AveTooltip placement={"bottom"} tip={<AveText tKey={"ave.app.window.minimize"} />}>
                 <AveButton
                     clickAnimate={"off"}
@@ -261,18 +261,18 @@ function WindowControl() {
                         loaded ? (
                             // `aria-hidden` because the icons are decorative — without
                             // it a screen reader would announce both of them.
-                            <span className="icon--stack" aria-hidden="true">
-                                <span ref={maxIconRef} className="icon-layer">
+                            <span className="ave-window-control__icon-stack" aria-hidden="true">
+                                <span ref={maxIconRef} className="ave-window-control__icon-layer">
                                     <AveIcon name="maximize" />
                                 </span>
-                                <span ref={unmaxIconRef} className="icon-layer">
+                                <span ref={unmaxIconRef} className="ave-window-control__icon-layer">
                                     <AveIcon name="unmaximize" />
                                 </span>
                             </span>
                         ) : (
                             // Same wrapper as the loaded case, just empty, so only
                             // its contents change once the icons appear.
-                            <span className="icon--stack icon--stack--placeholder" />
+                            <span className="ave-window-control__icon-stack ave-window-control__icon-stack--placeholder" />
                         )
                     }
                     clickAnimate={"off"}
@@ -281,7 +281,7 @@ function WindowControl() {
             </AveTooltip>
             <AveTooltip placement={"bottom"} tip={<AveText tKey={"ave.app.window.close"} />}>
                 <AveButton
-                    className={"button--close"}
+                    className={"ave-window-control__close"}
                     clickAnimate={"off"}
                     icon={<AveIcon name="close" />}
                     onClick={close}
@@ -291,4 +291,4 @@ function WindowControl() {
     );
 }
 
-export default WindowControl;
+export default AveWindowControl;

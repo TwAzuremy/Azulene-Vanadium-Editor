@@ -71,7 +71,7 @@ function AveFooter() {
                 }
             >
                 <AveButton
-                    className={"collapse-button"}
+                    className={"ave-footer__collapse-button"}
                     clickAnimate={"off"}
                     icon={<AveIcon name={"collapse"} size={"small"} />}
                     size={"small"}

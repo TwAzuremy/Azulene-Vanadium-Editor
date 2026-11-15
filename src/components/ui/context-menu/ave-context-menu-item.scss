@@ -33,8 +33,7 @@
     }
 
     // The open dropdown is a descendant of the row, so `:hover` also covers the
-    // panel: the row stays highlighted while the pointer is inside its submenu.
-    // `>` keeps the highlight out of the rows nested inside that panel.
+    // panel; `>` keeps the highlight out of the rows nested inside it.
     &:hover:not([data-disabled="true"]),
     &[data-hover="true"] {
         background: var(--menu-item-bg-hover);
@@ -57,8 +56,7 @@
     }
 }
 
-// Fixed-size slot instead of indenting icon-less labels: text stays on the same
-// column whether or not a row has an icon.
+// Fixed-size slot keeps labels aligned whether or not a row has an icon.
 .ave-context-menu__item-icon {
     display: inline-flex;
     flex: none;
@@ -84,13 +82,11 @@
 
         border-radius: 0 16px 16px;
         background: var(--color-surface);
-        box-shadow: 0 4px 8px 0 var(--color-shadow);
+        box-shadow: var(--shadow-overlay);
 
         opacity: 0;
         // `visibility` keeps the hidden panel out of the hit test and the tab
-        // order, which `opacity` alone does not. It is discrete, so the closing
-        // fade is given the full duration before the panel is taken out of play;
-        // the open state overrides the delay below.
+        // order; the delay lets the close fade finish before it is hidden.
         visibility: hidden;
         pointer-events: none;
 
@@ -99,8 +95,7 @@
             visibility 0s linear var(--duration-fast);
     }
 
-    // `>` matters: the panel is a child of the row, and a descendant selector
-    // would also match the nested submenu containers inside it.
+    // `>` keeps the rule off nested submenu containers.
     &[data-hover="true"] {
         > .ave-context-submenu__container {
             z-index: 1;
@@ -113,10 +108,8 @@
         }
     }
 
-    // A child can re-enable pointer events even when the menu root disables
-    // them, so the panel also follows the menu itself: while the menu is
-    // closing, the invisible panel must not swallow a click that was meant for
-    // the name editor underneath — it would re-run the row that closed the menu.
+    // A child can re-enable pointer events, so hide the panel while the menu is
+    // closing; otherwise it swallows the click meant for the row underneath.
     .ave-context-menu:not([data-show="true"]) & > &__container {
         pointer-events: none;
     }

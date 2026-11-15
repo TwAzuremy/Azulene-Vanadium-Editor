@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
-import { cssTimeToSeconds, getCssVar } from "@features/element/cssUtils.ts";
+import { cssTimeToSeconds, getCssVar } from "@lib/dom/css.ts";
 import {
     NOTIFICATION_FALLBACK_SECONDS,
     useNotificationStore,
@@ -59,7 +59,7 @@ function NotificationCard({ item }: { item: NotificationItem }) {
     /** Starts every card's entrance exactly once, even across a StrictMode remount. */
     const enteredRef = useRef(false);
 
-    const autoClose = item.duration === undefined || item.duration >= 0;
+    const autoClose = item.duration === void 0 || item.duration >= 0;
 
     useLayoutEffect(() => {
         const card = cardRef.current;
@@ -139,12 +139,12 @@ function NotificationCard({ item }: { item: NotificationItem }) {
             data-level={item.level}
             data-id={item.id}
             data-countdown={String(autoClose)}
-            data-leaving={item.leaving ? "true" : undefined}
+            data-leaving={item.leaving ? "true" : void 0}
             title={item.message}
             role={"status"}
             style={
-                item.duration === undefined || item.duration < 0
-                    ? undefined
+                item.duration === void 0 || item.duration < 0
+                    ? void 0
                     : ({ "--countdown": `${item.duration}s` } as React.CSSProperties)
             }
         >
@@ -207,7 +207,7 @@ function AveNotification() {
             next.set(id, top);
 
             const before = previous.get(id);
-            if (before === undefined || Math.abs(before - top) < 0.5) continue;
+            if (before === void 0 || Math.abs(before - top) < 0.5) continue;
             if (prefersReducedMotion()) continue;
 
             gsap.fromTo(

@@ -58,11 +58,20 @@ pub struct FileEntry {
 /// cannot be read.
 ///
 /// # Blocking
-/// Uses synchronous [`std::fs`] calls; a directory listing is short-lived, and
-/// the command runs off the IPC serialisation path like the other commands.
+/// Directory metadata is blocking I/O — a network drive can stall for seconds —
+/// so the command hands the walk to the blocking pool rather than the UI thread.
 #[tauri::command]
 #[specta::specta]
-pub fn list_dir(path: String) -> Result<Vec<FileEntry>, AppError> {
+pub async fn list_dir(path: String) -> Result<Vec<FileEntry>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || list_dir_blocking(path))
+        .await
+        .map_err(|error| {
+            AppError::Internal(format!("the directory listing task failed: {error}"))
+        })?
+}
+
+/// The blocking half of [`list_dir`], kept separate so unit tests can call it.
+fn list_dir_blocking(path: String) -> Result<Vec<FileEntry>, AppError> {
     let started = std::time::Instant::now();
     log::debug!("list_dir: listing {path:?}");
 
@@ -185,12 +194,12 @@ pub struct PastePlan {
     /// Absolute path of the folder the entries would be pasted into.
     pub destination: String,
 
-    /// Destination entries that already exist, in clipboard order.
+    /// Destination paths that already exist, in clipboard order.
     ///
-    /// A whole entry is listed, not the files inside it: a folder pasted over a
-    /// folder of the same name merges into it, replacing only the names that
-    /// clash. Pasting an entry into the folder it already sits in is a no-op and
-    /// is not reported.
+    /// A folder pasted over a folder of the same name merges into it, so its
+    /// conflicting contents are listed individually rather than the folder.
+    /// Pasting an entry into the folder it already sits in is a no-op and is
+    /// not reported.
     pub conflicts: Vec<String>,
 }
 
@@ -204,17 +213,17 @@ pub struct PastePlan {
 /// recursive copy plus delete across volumes), `false` copies recursively.
 ///
 /// Conflicts are rejected up front, before anything is written: pasting onto an
-/// existing name fails with [`AppError::Validation`] instead of overwriting
-/// silently or leaving a half-copied folder behind. With `overwrite` set, those
-/// entries are replaced instead — the caller asks first, using [`plan_paste`] to
-/// learn which names are affected — and a folder merges into a same-name folder
-/// rather than replacing it.
+/// existing name fails with [`AppError::AlreadyExistsFile`] instead of
+/// overwriting silently or leaving a half-copied folder behind. With
+/// `overwrite` set, those entries are replaced instead — the caller asks first,
+/// using [`plan_paste`] to learn which names are affected — and a folder merges
+/// into a same-name folder rather than replacing it.
 ///
 /// # Errors
-/// [`AppError::Validation`] for a relative or missing target directory, a
-/// nonexistent or colliding destination entry, or a paste into the source
-/// itself; [`AppError::NotFound`] for a source that vanished; [`AppError::Io`]
-/// for a failing copy or move.
+/// [`AppError::Validation`] for a relative or missing target directory or a
+/// paste into the source itself; [`AppError::AlreadyExistsFile`] for a colliding
+/// destination entry; [`AppError::NotFound`] for a source that vanished;
+/// [`AppError::Io`] for a failing copy or move.
 ///
 /// # Blocking
 /// A paste can copy a folder of several gigabytes or move one across volumes,
@@ -256,16 +265,19 @@ fn paste_files_blocking(
 
     let (destination, plan) = paste_plan(&target, target_is_folder, &paths)?;
 
-    // Rejecting up front is what keeps a failure from leaving the entries
-    // before the clash already written.
+    // Reject every clash before writing anything: a merge can hide collisions
+    // deeper inside the folders, so this recurses like the move plan does.
     if !overwrite {
-        for (_, existing) in &plan {
+        let mut conflicts = Vec::new();
+
+        for (source, existing) in &plan {
             if existing.exists() {
-                return Err(AppError::Validation(format!(
-                    "already exists: {}",
-                    existing.display()
-                )));
+                collect_conflicts(source, existing, &mut conflicts)?;
             }
+        }
+
+        if let Some(first) = conflicts.first() {
+            return Err(AppError::AlreadyExistsFile(first.clone()));
         }
     }
 
@@ -281,14 +293,12 @@ fn paste_files_blocking(
             }
         }
 
-        let result = match (cut, target.exists()) {
-            // A clashing entry only reaches this point with `overwrite` set: the
-            // check above rejected every other collision first.
-            (true, true) => replace_entry(&source, &target, overwrite),
-            (true, false) => move_entry(&source, &target),
-            (false, true) => replace_copy(&source, &target, overwrite),
-            (false, false) => copy_entry(&source, &target),
+        let mode = if cut {
+            TransferMode::Move
+        } else {
+            TransferMode::Copy
         };
+        let result = transfer(&source, &target, overwrite, mode);
 
         if let Err(error) = result {
             log::error!(
@@ -403,12 +413,12 @@ fn paste_pairs(
 
         // Pasting into the folder the entry already sits in is a no-op, not a
         // conflict with itself.
-        if target == source {
+        if same_entry(&target, &source) {
             continue;
         }
 
         // Copying or moving a folder into its own subtree would recurse forever.
-        if target.starts_with(&source) {
+        if is_inside(&target, &source) {
             return Err(AppError::Validation(format!(
                 "cannot paste {} into itself: {}",
                 source.display(),
@@ -422,33 +432,78 @@ fn paste_pairs(
     Ok(plan)
 }
 
+/// Which way a transfer moves or copies an entry.
+#[derive(Clone, Copy)]
+enum TransferMode {
+    Copy,
+    Move,
+}
+
+impl TransferMode {
+    /// Places `source` at `target`, which must not exist.
+    fn place(self, source: &Path, target: &Path) -> std::io::Result<()> {
+        match self {
+            Self::Copy => copy_entry(source, target),
+            Self::Move => move_entry(source, target),
+        }
+    }
+
+    fn is_move(self) -> bool {
+        matches!(self, Self::Move)
+    }
+}
+
 /// Recursively copies `source` to `target`, which must not exist yet.
+///
+/// Directory links are followed deliberately — the explorer shows their
+/// targets — so `ancestors` remembers the canonical directories on the current
+/// branch and rejects a link that points back up the tree.
 fn copy_entry(source: &Path, target: &Path) -> std::io::Result<()> {
+    copy_entry_inner(source, target, &mut Vec::new())
+}
+
+fn copy_entry_inner(
+    source: &Path,
+    target: &Path,
+    ancestors: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
     let meta = std::fs::metadata(source)?;
 
-    if meta.is_dir() {
-        std::fs::create_dir(target)?;
-
-        for entry in std::fs::read_dir(source)? {
-            let entry = entry?;
-            copy_entry(&entry.path(), &target.join(entry.file_name()))?;
-        }
-
-        Ok(())
-    } else {
-        std::fs::copy(source, target).map(|_| ())
+    if !meta.is_dir() {
+        return std::fs::copy(source, target).map(|_| ());
     }
+
+    let canonical = std::fs::canonicalize(source)?;
+
+    if ancestors.contains(&canonical) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("recursive directory link: {}", source.display()),
+        ));
+    }
+
+    ancestors.push(canonical);
+    std::fs::create_dir(target)?;
+
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        copy_entry_inner(&entry.path(), &target.join(entry.file_name()), ancestors)?;
+    }
+
+    ancestors.pop();
+    Ok(())
 }
 
 /// Moves `source` to `target`, falling back to copy-and-delete across volumes.
 ///
-/// `rename` fails with `EXDEV` when the destination is on another drive; the
-/// fallback then copies the tree and removes the original only after the copy
+/// The fallback is limited to `EXDEV` (Windows uses the same code 17 for
+/// `ERROR_NOT_SAME_DEVICE`): a sharing or permission error must surface instead
+/// of becoming a partial copy. The original is removed only after the copy
 /// succeeded, so a failure never loses data.
 fn move_entry(source: &Path, target: &Path) -> std::io::Result<()> {
     match std::fs::rename(source, target) {
         Ok(()) => Ok(()),
-        Err(_) => {
+        Err(error) if error.raw_os_error() == Some(17) => {
             copy_entry(source, target)?;
 
             let meta = std::fs::metadata(source)?;
@@ -459,6 +514,7 @@ fn move_entry(source: &Path, target: &Path) -> std::io::Result<()> {
                 std::fs::remove_file(source)
             }
         }
+        Err(error) => Err(error),
     }
 }
 
@@ -554,7 +610,7 @@ fn move_paths(source: &str, destination: &str) -> Result<(PathBuf, PathBuf), App
     }
 
     // Moving a folder into itself or a descendant would recurse forever.
-    if target.starts_with(&source_path) {
+    if is_inside(&target, &source_path) {
         return Err(AppError::Validation(format!(
             "cannot move {} into itself: {}",
             source_path.display(),
@@ -609,147 +665,164 @@ fn collect_conflicts(
     )))
 }
 
-/// Replaces `target` with `source`, merging folders and optionally overwriting
-/// the files inside them.
-fn replace_entry(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
+/// Replaces `target` with `source`, merging folders and replacing a leaf only
+/// when `overwrite` is set. A move empties `source`; a copy leaves it in place.
+fn transfer(
+    source: &Path,
+    target: &Path,
+    overwrite: bool,
+    mode: TransferMode,
+) -> std::io::Result<()> {
     let source_meta = std::fs::metadata(source)?;
-    let target_meta = std::fs::metadata(target)?;
+    let target_meta = match std::fs::metadata(target) {
+        Ok(meta) => Some(meta),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+
+    let Some(target_meta) = target_meta else {
+        return mode.place(source, target);
+    };
 
     if source_meta.is_dir() && target_meta.is_dir() {
-        return merge_move(source, target, overwrite);
+        return merge_into(source, target, overwrite, mode);
     }
 
-    if source_meta.is_file() && target_meta.is_file() {
-        if !overwrite {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                format!("already exists: {}", target.display()),
-            ));
-        }
-
-        std::fs::remove_file(target)?;
-        return move_entry(source, target);
+    if source_meta.is_dir() != target_meta.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a file and a folder share the name",
+        ));
     }
 
-    Err(std::io::Error::new(
-        std::io::ErrorKind::InvalidInput,
-        "a file and a folder share the name",
-    ))
+    if !overwrite {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("already exists: {}", target.display()),
+        ));
+    }
+
+    replace_one(source, target, mode)
 }
 
 /// Moves the children of `source` into the existing folder `target`.
 ///
-/// Same-name folders keep merging; a same-name file is replaced only when
-/// `overwrite` is set. The emptied source folder is removed last, so a failure
-/// part-way through leaves the remaining entries where they were.
-fn merge_move(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
+/// Same-name folders merge; a leaf is replaced only with `overwrite`. The
+/// emptied source folder is removed last, so a failure part-way through leaves
+/// the remaining entries where they were.
+fn merge_into(
+    source: &Path,
+    target: &Path,
+    overwrite: bool,
+    mode: TransferMode,
+) -> std::io::Result<()> {
     for entry in std::fs::read_dir(source)? {
         let entry = entry?;
         let child_source = entry.path();
         let child_target = target.join(entry.file_name());
 
-        if !child_target.exists() {
-            move_entry(&child_source, &child_target)?;
+        if child_target.exists() {
+            let source_meta = std::fs::metadata(&child_source)?;
+            let target_meta = std::fs::metadata(&child_target)?;
+
+            if source_meta.is_dir() && target_meta.is_dir() {
+                merge_into(&child_source, &child_target, overwrite, mode)?;
+                continue;
+            }
+
+            if !overwrite {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    format!("already exists: {}", child_target.display()),
+                ));
+            }
+
+            replace_one(&child_source, &child_target, mode)?;
             continue;
         }
 
-        let source_meta = std::fs::metadata(&child_source)?;
-        let target_meta = std::fs::metadata(&child_target)?;
-
-        if source_meta.is_dir() && target_meta.is_dir() {
-            merge_move(&child_source, &child_target, overwrite)?;
-            continue;
-        }
-
-        if !overwrite {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                format!("already exists: {}", child_target.display()),
-            ));
-        }
-
-        if target_meta.is_dir() {
-            std::fs::remove_dir_all(&child_target)?;
-        } else {
-            std::fs::remove_file(&child_target)?;
-        }
-
-        move_entry(&child_source, &child_target)?;
+        mode.place(&child_source, &child_target)?;
     }
 
-    std::fs::remove_dir(source)
-}
-
-/// Replaces `target` with a copy of `source`, merging folders.
-///
-/// The paste-side counterpart of [`replace_entry`]: it removes what it replaces
-/// but never touches `source`, which a copy is expected to leave in place.
-fn replace_copy(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
-    let source_meta = std::fs::metadata(source)?;
-    let target_meta = std::fs::metadata(target)?;
-
-    if source_meta.is_dir() && target_meta.is_dir() {
-        return merge_copy(source, target, overwrite);
-    }
-
-    if source_meta.is_file() && target_meta.is_file() {
-        if !overwrite {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                format!("already exists: {}", target.display()),
-            ));
-        }
-
-        std::fs::remove_file(target)?;
-        return copy_entry(source, target);
-    }
-
-    Err(std::io::Error::new(
-        std::io::ErrorKind::InvalidInput,
-        "a file and a folder share the name",
-    ))
-}
-
-/// Copies the children of `source` into the existing folder `target`.
-///
-/// Same-name folders keep merging; a same-name file is replaced only when
-/// `overwrite` is set.
-fn merge_copy(source: &Path, target: &Path, overwrite: bool) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(source)? {
-        let entry = entry?;
-        let child_source = entry.path();
-        let child_target = target.join(entry.file_name());
-
-        if !child_target.exists() {
-            copy_entry(&child_source, &child_target)?;
-            continue;
-        }
-
-        let source_meta = std::fs::metadata(&child_source)?;
-        let target_meta = std::fs::metadata(&child_target)?;
-
-        if source_meta.is_dir() && target_meta.is_dir() {
-            merge_copy(&child_source, &child_target, overwrite)?;
-            continue;
-        }
-
-        if !overwrite {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                format!("already exists: {}", child_target.display()),
-            ));
-        }
-
-        if target_meta.is_dir() {
-            std::fs::remove_dir_all(&child_target)?;
-        } else {
-            std::fs::remove_file(&child_target)?;
-        }
-
-        copy_entry(&child_source, &child_target)?;
+    if mode.is_move() {
+        std::fs::remove_dir(source)?;
     }
 
     Ok(())
+}
+
+/// Replaces `target` with `source` through a staging name.
+///
+/// The old entry is moved aside before the transfer and restored if anything
+/// fails, so a failed overwrite never leaves the destination missing.
+fn replace_one(source: &Path, target: &Path, mode: TransferMode) -> std::io::Result<()> {
+    let aside = if target.exists() {
+        Some(move_aside(target)?)
+    } else {
+        None
+    };
+    let staging = sibling_temp(target, "new");
+
+    let placed = mode
+        .place(source, &staging)
+        .and_then(|()| std::fs::rename(&staging, target));
+
+    if let Err(error) = placed {
+        let _ = remove_any(&staging);
+
+        if let Some(aside) = aside {
+            let _ = std::fs::rename(&aside, target);
+        }
+
+        return Err(error);
+    }
+
+    if let Some(aside) = aside
+        && let Err(error) = remove_any(&aside)
+    {
+        log::warn!(
+            "fs: failed to remove the replaced entry {}: {error}",
+            aside.display()
+        );
+    }
+
+    Ok(())
+}
+
+/// Renames `path` to an unused sibling so it can be restored later.
+fn move_aside(path: &Path) -> std::io::Result<PathBuf> {
+    let aside = sibling_temp(path, "old");
+    std::fs::rename(path, &aside)?;
+    Ok(aside)
+}
+
+/// A unique hidden sibling name for staging or retirement.
+fn sibling_temp(path: &Path, kind: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+
+    loop {
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(".ave-{kind}-{sequence}-{name}"));
+
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+}
+
+/// Removes a file or a directory tree; a missing path is already removed.
+fn remove_any(path: &Path) -> std::io::Result<()> {
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 /// Reports what moving `source` into the folder `destination` would collide with.
@@ -815,9 +888,9 @@ fn plan_paste_blocking(
     let (destination, plan) = paste_plan(&target, target_is_folder, &paths)?;
     let mut conflicts = Vec::new();
 
-    for (_, existing) in &plan {
+    for (source, existing) in &plan {
         if existing.exists() {
-            conflicts.push(existing.to_string_lossy().into_owned());
+            collect_conflicts(source, existing, &mut conflicts)?;
         }
     }
 
@@ -871,11 +944,7 @@ fn move_path_blocking(
         return Err(AppError::AlreadyExistsFile(conflicts[0].clone()));
     }
 
-    let result = if target.exists() {
-        replace_entry(&source_path, &target, overwrite)
-    } else {
-        move_entry(&source_path, &target)
-    };
+    let result = transfer(&source_path, &target, overwrite, TransferMode::Move);
 
     if let Err(error) = result {
         log::error!(
@@ -981,9 +1050,39 @@ fn validate_entry_name(name: &str) -> Result<(), AppError> {
 ///
 /// Windows compares paths case-insensitively, so renaming `a.txt` to `A.txt`
 /// must not be reported as a conflict with the file itself. Lowercasing both
-/// sides is Unicode-aware, which the ASCII-only comparison would not be.
+/// sides is Unicode-aware, which an ASCII-only comparison would not be.
 fn same_entry(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    comparable(a) == comparable(b)
+}
+
+/// Whether `child` sits below `parent` in the tree (equality excluded).
+fn is_inside(child: &Path, parent: &Path) -> bool {
+    let child = comparable(child);
+    let parent = comparable(parent);
+
+    if parent == "/" {
+        return child.len() > 1;
+    }
+
+    child.len() > parent.len()
+        && child.starts_with(&parent)
+        && child.as_bytes()[parent.len()] == b'/'
+}
+
+/// Canonical form for path comparisons: forward slashes, no trailing slash and,
+/// on Windows, lower case.
+fn comparable(path: &Path) -> String {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    let trimmed = raw.trim_end_matches('/');
+    let trimmed = if trimmed.is_empty() { "/" } else { trimmed };
+
+    #[cfg(windows)]
+    let trimmed = trimmed.to_lowercase();
+
+    #[cfg(not(windows))]
+    let trimmed = trimmed.to_string();
+
+    trimmed
 }
 
 /// Describes the entry that already owns a destination name.
@@ -1274,7 +1373,8 @@ mod tests {
 
     #[test]
     fn rejects_relative_paths() {
-        let err = list_dir("relative/path".into()).expect_err("relative path must be rejected");
+        let err =
+            list_dir_blocking("relative/path".into()).expect_err("relative path must be rejected");
 
         assert!(matches!(err, AppError::Validation(_)), "{err:?}");
     }
@@ -1282,7 +1382,7 @@ mod tests {
     #[test]
     fn rejects_missing_paths() {
         let dir = temp_dir("missing").join("nope");
-        let err = list_dir(dir.to_string_lossy().into_owned())
+        let err = list_dir_blocking(dir.to_string_lossy().into_owned())
             .expect_err("missing path must be rejected");
 
         assert!(matches!(err, AppError::NotFound(_)), "{err:?}");
@@ -1296,7 +1396,7 @@ mod tests {
         std::fs::write(dir.join("b.txt"), b"hello").unwrap();
         std::fs::write(dir.join("archive.tar.gz"), b"x").unwrap();
 
-        let entries = list_dir(dir.to_string_lossy().into_owned()).unwrap();
+        let entries = list_dir_blocking(dir.to_string_lossy().into_owned()).unwrap();
 
         let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, vec!["Folder", "A", "archive.tar.gz", "b.txt"]);
@@ -1429,7 +1529,7 @@ mod tests {
         )
         .expect_err("an existing target must be rejected");
 
-        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        assert!(matches!(err, AppError::AlreadyExistsFile(_)), "{err:?}");
         // The conflict is detected before anything is written.
         assert_eq!(std::fs::read(destination.join("note.txt")).unwrap(), b"old");
 
@@ -1563,7 +1663,8 @@ mod tests {
             ".gitignore",
             "报告.md",
         ] {
-            validate_entry_name(name).expect(&format!("{name:?} must be accepted"));
+            validate_entry_name(name)
+                .unwrap_or_else(|error| panic!("{name:?} must be accepted: {error:?}"));
         }
     }
 

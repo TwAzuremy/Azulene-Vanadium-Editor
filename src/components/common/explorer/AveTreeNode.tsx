@@ -333,14 +333,14 @@ const AveTreeNode = memo(function AveTreeNode({
 
     return (
         <div
-            className={"node-container"}
+            className={"ave-tree-node"}
             title={node.path}
-            data-cut={cut || undefined}
-            data-dragging={dragging || undefined}
-            data-drop-target={dropTarget || undefined}
+            data-cut={cut || void 0}
+            data-dragging={dragging || void 0}
+            data-drop-target={dropTarget || void 0}
         >
             <div
-                className={`explorer-${node.isFolder ? "folder" : "file"}`}
+                className={`ave-tree-node__${node.isFolder ? "folder" : "file"}`}
                 data-active={String(active)}
                 style={{
                     paddingLeft: `calc(var(--space-2) + ${depth} * var(--space-3))`,
@@ -348,14 +348,14 @@ const AveTreeNode = memo(function AveTreeNode({
                 // Editing must not open the file: placing the caret inside the
                 // input would otherwise add it to the tab bar.
                 onClick={
-                    editing ? undefined : node.isFolder ? () => onToggle(node) : () => onOpen(node)
+                    editing ? void 0 : node.isFolder ? () => onToggle(node) : () => onOpen(node)
                 }
             >
                 <Icon className={"ave-icon ave-icon__size--small"} />
                 <input
                     ref={inputRef}
                     type={"text"}
-                    className={"node-name"}
+                    className={"ave-tree-node__name"}
                     value={editing ? draft : node.name}
                     readOnly={!editing}
                     // Never a tab stop: the field is a label unless the row is
@@ -366,8 +366,8 @@ const AveTreeNode = memo(function AveTreeNode({
                     onClick={(event) => {
                         if (editing) event.stopPropagation();
                     }}
-                    onKeyDown={editing ? handleKeyDown : undefined}
-                    onPaste={editing ? handlePaste : undefined}
+                    onKeyDown={editing ? handleKeyDown : void 0}
+                    onPaste={editing ? handlePaste : void 0}
                     onChange={handleChange}
                     onBlur={handleBlur}
                 />

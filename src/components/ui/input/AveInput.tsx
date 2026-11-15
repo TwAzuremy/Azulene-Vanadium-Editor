@@ -1,5 +1,5 @@
 import "./ave-input.scss";
-import { combinedClassName } from "@/features/element/idProcessing";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { ComponentSize } from "@/types/components/component.type";
 import { forwardRef, useCallback, useRef } from "react";
 import type {
@@ -86,169 +86,177 @@ type AveInputProps = {
  * />
  * ```
  */
-const AveInput = forwardRef<HTMLInputElement, AveInputProps>(({
-    size = "medium",
-    icon,
-    className,
-    placeholder,
-    allowClear = true,
-    debounceWait = DEFAULT_DEBOUNCE_WAIT,
-    onEnter,
-    onInput,
-    onChange,
-    onKeyDown,
-    onBlur,
-    onCompositionStart,
-    onCompositionEnd,
-    onClear,
-    ...props
-}, ref) => {
-    /** Internal ref; the clear button needs direct access to the DOM node. */
-    const innerRef = useRef<HTMLInputElement | null>(null);
-
-    /** True while an IME composition session is active (pinyin not yet committed). */
-    const composingRef = useRef(false);
-
-    /**
-     * Merges the internal ref with the forwarded ref so that both receive
-     * the underlying `<input>` instance.
-     */
-    const setMergedRef = useCallback((node: HTMLInputElement | null) => {
-        innerRef.current = node;
-        if (typeof ref === "function") ref(node);
-        else if (ref) (ref as { current: HTMLInputElement | null }).current = node;
-    }, [ref]);
-
-    /**
-     * Debounced input runner. `run` and `flush` are stable references,
-     * so they can be attached directly to DOM handlers.
-     *
-     * The wrapped callback runs after the event handler returns, by which
-     * point React has nulled out `currentTarget`. We patch it back from
-     * `target` so consumers can safely read `e.currentTarget.value`.
-     */
-    const { run: runInput, flush: flushInput } = useDebounceFn<InputHandler>(
-        (e: InputEvent<HTMLInputElement>) => {
-            if (e.currentTarget == null) {
-                Object.defineProperty(e, "currentTarget", {
-                    value: e.target,
-                    configurable: true,
-                });
-            }
-            onInput?.(e);
+const AveInput = forwardRef<HTMLInputElement, AveInputProps>(
+    (
+        {
+            size = "medium",
+            icon,
+            className,
+            placeholder,
+            allowClear = true,
+            debounceWait = DEFAULT_DEBOUNCE_WAIT,
+            onEnter,
+            onInput,
+            onChange,
+            onKeyDown,
+            onBlur,
+            onCompositionStart,
+            onCompositionEnd,
+            onClear,
+            ...props
         },
-        { wait: debounceWait },
-    );
+        ref,
+    ) => {
+        /** Internal ref; the clear button needs direct access to the DOM node. */
+        const innerRef = useRef<HTMLInputElement | null>(null);
 
-    /**
-     * Input handler that drops events emitted during IME composition.
-     * Checks both the local ref and `nativeEvent.isComposing` as a fallback
-     * in case ref timing and browser event dispatch diverge.
-     */
-    const handleInput = (e: InputEvent<HTMLInputElement>) => {
-        if (composingRef.current || e.nativeEvent.isComposing) return;
-        runInput(e);
-    };
+        /** True while an IME composition session is active (pinyin not yet committed). */
+        const composingRef = useRef(false);
 
-    /** Marks the start of an IME composition session. */
-    const handleCompositionStart = (e: CompositionEvent<HTMLInputElement>) => {
-        composingRef.current = true;
-        onCompositionStart?.(e);
-    };
+        /**
+         * Merges the internal ref with the forwarded ref so that both receive
+         * the underlying `<input>` instance.
+         */
+        const setMergedRef = useCallback(
+            (node: HTMLInputElement | null) => {
+                innerRef.current = node;
+                if (typeof ref === "function") ref(node);
+                else if (ref) (ref as { current: HTMLInputElement | null }).current = node;
+            },
+            [ref],
+        );
 
-    /**
-     * Ends the IME composition session.
-     * Legacy Firefox does not emit a follow-up `input` event after
-     * `compositionend`, so we dispatch one manually; the debounce coalesces
-     * this with the browser-emitted event in Chrome/Safari.
-     */
-    const handleCompositionEnd = (e: CompositionEvent<HTMLInputElement>) => {
-        composingRef.current = false;
-        onCompositionEnd?.(e);
+        /**
+         * Debounced input runner. `run` and `flush` are stable references,
+         * so they can be attached directly to DOM handlers.
+         *
+         * The wrapped callback runs after the event handler returns, by which
+         * point React has nulled out `currentTarget`. We patch it back from
+         * `target` so consumers can safely read `e.currentTarget.value`.
+         */
+        const { run: runInput, flush: flushInput } = useDebounceFn<InputHandler>(
+            (e: InputEvent<HTMLInputElement>) => {
+                if (e.currentTarget == null) {
+                    Object.defineProperty(e, "currentTarget", {
+                        value: e.target,
+                        configurable: true,
+                    });
+                }
+                onInput?.(e);
+            },
+            { wait: debounceWait },
+        );
 
-        innerRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
-    };
+        /**
+         * Input handler that drops events emitted during IME composition.
+         * Checks both the local ref and `nativeEvent.isComposing` as a fallback
+         * in case ref timing and browser event dispatch diverge.
+         */
+        const handleInput = (e: InputEvent<HTMLInputElement>) => {
+            if (composingRef.current || e.nativeEvent.isComposing) return;
+            runInput(e);
+        };
 
-    /**
-     * Keydown handler: forwards to the consumer first, then on Enter flushes
-     * any pending `onInput` and calls `onEnter` (unless already prevented).
-     */
-    const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-        onKeyDown?.(e);
+        /** Marks the start of an IME composition session. */
+        const handleCompositionStart = (e: CompositionEvent<HTMLInputElement>) => {
+            composingRef.current = true;
+            onCompositionStart?.(e);
+        };
 
-        if (e.key === "Enter") {
-            flushInput();
-            if (!e.defaultPrevented) onEnter?.(e);
-        }
-    };
+        /**
+         * Ends the IME composition session.
+         * Legacy Firefox does not emit a follow-up `input` event after
+         * `compositionend`, so we dispatch one manually; the debounce coalesces
+         * this with the browser-emitted event in Chrome/Safari.
+         */
+        const handleCompositionEnd = (e: CompositionEvent<HTMLInputElement>) => {
+            composingRef.current = false;
+            onCompositionEnd?.(e);
 
-    /** On blur, flush pending `onInput` so no keystroke is lost, then notify consumer. */
-    const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
-        flushInput();
-        onBlur?.(e);
-    };
+            innerRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
+        };
 
-    /**
-     * Clears the input using the native value setter (bypassing React's
-     * controlled-value interception), dispatches an `input` event so React
-     * picks up the change, flushes `onInput` immediately, then refocuses.
-     */
-    const handleClear = (e: MouseEvent<HTMLButtonElement>) => {
-        e.preventDefault();
-        // Avoid re-focusing the input when wrapped in a <label>.
-        e.stopPropagation();
+        /**
+         * Keydown handler: forwards to the consumer first, then on Enter flushes
+         * any pending `onInput` and calls `onEnter` (unless already prevented).
+         */
+        const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+            onKeyDown?.(e);
 
-        const el = innerRef.current;
-        if (!el) return;
-
-        const setter = Object.getOwnPropertyDescriptor(
-            window.HTMLInputElement.prototype,
-            "value",
-        )?.set;
-
-        setter?.call(el, "");
-
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-
-        // Clearing is explicit; deliver `onInput` right away instead of waiting 200ms.
-        flushInput();
-
-        el.focus();
-        onClear?.();
-    };
-
-    return (
-        <label className={
-            combinedClassName(
-                "ave-input__container",
-                `ave-input__size--${size}`,
-                className
-            )
-        }>
-            {icon}
-            <input
-                type="text"
-                {...props}
-                ref={setMergedRef}
-                className="ave-input"
-                placeholder={placeholder}
-                onInput={handleInput}
-                onChange={onChange}
-                onKeyDown={handleKeyDown}
-                onBlur={handleBlur}
-                onCompositionStart={handleCompositionStart}
-                onCompositionEnd={handleCompositionEnd}
-            />
-            {allowClear ?
-                <AveButton
-                    className={"ave-input__clear"}
-                    icon={<AveIcon name={"close"} size={"small"} />}
-                    size={size}
-                    onClick={handleClear}
-                /> : null
+            if (e.key === "Enter") {
+                flushInput();
+                if (!e.defaultPrevented) onEnter?.(e);
             }
-        </label>
-    );
-});
+        };
+
+        /** On blur, flush pending `onInput` so no keystroke is lost, then notify consumer. */
+        const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
+            flushInput();
+            onBlur?.(e);
+        };
+
+        /**
+         * Clears the input using the native value setter (bypassing React's
+         * controlled-value interception), dispatches an `input` event so React
+         * picks up the change, flushes `onInput` immediately, then refocuses.
+         */
+        const handleClear = (e: MouseEvent<HTMLButtonElement>) => {
+            e.preventDefault();
+            // Avoid re-focusing the input when wrapped in a <label>.
+            e.stopPropagation();
+
+            const el = innerRef.current;
+            if (!el) return;
+
+            const setter = Object.getOwnPropertyDescriptor(
+                window.HTMLInputElement.prototype,
+                "value",
+            )?.set;
+
+            setter?.call(el, "");
+
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+
+            // Clearing is explicit; deliver `onInput` right away instead of waiting 200ms.
+            flushInput();
+
+            el.focus();
+            onClear?.();
+        };
+
+        return (
+            <label
+                className={combinedClassName(
+                    "ave-input__container",
+                    `ave-input__size--${size}`,
+                    className,
+                )}
+            >
+                {icon}
+                <input
+                    type="text"
+                    {...props}
+                    ref={setMergedRef}
+                    className="ave-input"
+                    placeholder={placeholder}
+                    onInput={handleInput}
+                    onChange={onChange}
+                    onKeyDown={handleKeyDown}
+                    onBlur={handleBlur}
+                    onCompositionStart={handleCompositionStart}
+                    onCompositionEnd={handleCompositionEnd}
+                />
+                {allowClear ? (
+                    <AveButton
+                        className={"ave-input__clear"}
+                        icon={<AveIcon name={"close"} size={"small"} />}
+                        size={size}
+                        onClick={handleClear}
+                    />
+                ) : null}
+            </label>
+        );
+    },
+);
 
 export default AveInput;

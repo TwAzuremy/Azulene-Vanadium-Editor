@@ -1,109 +1,80 @@
 @use "@styles/abstracts/_mixins" as mx;
 
-.node-container {
+.ave-tree-node {
     height: var(--size-component-sm);
 
-    .explorer-folder,
-    .explorer-file {
+    &__folder,
+    &__file {
         height: var(--size-component-sm);
         font-size: var(--font-size-sm);
 
         display: flex;
         align-items: center;
         padding: 0 var(--space-2);
-        border-radius: 8px;
+        border-radius: var(--radius-sm);
 
         color: var(--color-text-primary);
-
         transition: background var(--duration-theme-switch) var(--ease-standard);
+    }
 
-        .node-name {
-            /// Remove default style
-            border: none;
-            outline: none;
-            box-shadow: none;
-            background: none;
-            appearance: none;
-            -webkit-appearance: none;
-            -moz-appearance: none;
+    // The name is a text field only while renaming; otherwise it behaves as a
+    // label that never intercepts the pointer.
+    &__name {
+        appearance: none;
+        border: none;
+        outline: none;
+        box-shadow: none;
+        background: none;
 
-            @include mx.ellipsis;
+        @include mx.ellipsis;
 
-            flex: 1;
-            margin-left: var(--space-2);
-            height: var(--line-height-base);
+        flex: 1;
+        height: var(--line-height-base);
+        margin-left: var(--space-2);
 
-            color: inherit;
-            font-family: var(--font-family-sans), var(--font-family-fallback), serif;
+        color: inherit;
+        font-family: var(--font-family-sans), var(--font-family-fallback), serif;
+        transition: color var(--duration-theme-switch) var(--ease-standard);
+        cursor: default;
 
-            transition: color var(--duration-theme-switch) var(--ease-standard);
-
-            cursor: default;
-        }
-
-        /*
-         * Edit mode is the only time the name behaves like a text field; the
-         * rest of the time it is a read-only label that must not grow a caret
-         * or a selection.
-         */
-        input.node-name:not([readonly]) {
+        &:not([readonly]) {
             cursor: text;
             user-select: text;
         }
 
-        /*
-         * A read-only name must not intercept the pointer at all: the click
-         * falls through to the row (opening the file, toggling the folder), and
-         * no caret or text selection can appear in the field.
-         */
-        input.node-name[readonly] {
+        &[readonly] {
             pointer-events: none;
             user-select: none;
         }
     }
 
-    .explorer-folder:hover {
+    &__folder:hover {
         color: var(--color-tree-folder-active);
     }
 
-    .explorer-file:hover {
+    &__file:hover {
         color: var(--color-tree-file-active);
     }
 
-    .explorer-file[data-active="true"] {
+    &__file[data-active="true"] {
         color: var(--color-tree-file-active);
         background: var(--color-tree-file-hover-bg);
     }
 
-    /*
-     * A cut entry is waiting to be moved. The colour is applied to the name
-     * rather than the row so the hover/active colours on the row do not win by
-     * inheritance; only cutting sets `data-cut`, so copying changes nothing.
-     */
-    &[data-cut="true"] .node-name {
+    // A cut or dragged entry is on its way elsewhere. Colouring the name keeps
+    // the row's hover and active colours intact.
+    &[data-cut="true"] &__name,
+    &[data-dragging="true"] &__name {
         color: var(--color-text-placeholder);
     }
 
-    /*
-     * The dragged row mirrors the cut look: the entry is on its way somewhere
-     * else, and the placeholder colour says so without competing with the
-     * hover/active colours on the row itself.
-     */
-    &[data-dragging="true"] .node-name {
-        color: var(--color-text-placeholder);
+    // Only valid drop targets set the attribute, so the fill never appears on a
+    // row that would refuse the drop.
+    &[data-drop-target="true"] &__folder {
+        background: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
     }
 
-    /*
-     * Placeholder highlight for the row under the pointer while dragging. Only
-     * valid drop targets set `data-drop-target`, so the fill never appears on a
-     * row that would refuse the drop. The final look is still being designed.
-     */
-    &[data-drop-target="true"] {
-        .explorer-folder {
-            background: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
-        }
-        .explorer-file {
-            background: var(--color-brand-subtle);
-        }
+    &[data-drop-target="true"] &__file {
+        background: var(--color-brand-subtle);
     }
 }

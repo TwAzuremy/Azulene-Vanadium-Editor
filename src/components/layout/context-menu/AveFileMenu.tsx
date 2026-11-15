@@ -1,4 +1,4 @@
-import "./file-menu.scss";
+import "./ave-file-menu.scss";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import AveContextMenuItem from "@ui/context-menu/AveContextMenuItem.tsx";
@@ -37,7 +37,7 @@ function isAbsolutePath(value: string): boolean {
     return ABSOLUTE_PATH_PATTERN.test(value);
 }
 
-type FileMenuProps = {
+type AveFileMenuProps = {
     /** Deepest element under the pointer, as reported by the context-menu store. */
     target: Element;
 
@@ -50,7 +50,7 @@ type FileMenuProps = {
  *
  * The menu is generic — it is opened for the whole list and learns what was
  * right-clicked from `target`. A row carries its absolute path in `data-key`,
- * so `target.closest(".file-list__row")` resolves both a row and the blank area
+ * so `target.closest(".ave-file-list__row")` resolves both a row and the blank area
  * around rows: the former enables the per-entry actions, the latter only offers
  * a paste into the workspace root.
  *
@@ -60,7 +60,7 @@ type FileMenuProps = {
  * change while the menu is open) and delegates the copy/move to the backend,
  * which also resolves the "paste beside a file" rule.
  */
-function FileMenu({ target, close }: FileMenuProps) {
+function AveFileMenu({ target, close }: AveFileMenuProps) {
     const { t } = useTranslation();
 
     const workspacePath = useWorkspaceStore((state) => state.workspace?.path ?? null);
@@ -77,13 +77,13 @@ function FileMenu({ target, close }: FileMenuProps) {
     // The row — not the clicked glyph — carries the path and tells files from
     // folders. `data-key` is the virtualizer's key: normally the entry path, but
     // a `row-<index>` placeholder when the index cannot be resolved.
-    const row = target.closest<HTMLElement>(".file-list__row");
+    const row = target.closest<HTMLElement>(".ave-file-list__row");
     // A draft row for a creation that has not been committed yet: its `path` is
     // synthetic, so it must not offer entry actions.
-    const isDraftRow = row?.classList.contains("file-list__row--draft") ?? false;
+    const isDraftRow = row?.classList.contains("ave-file-list__row--draft") ?? false;
     const key = row?.dataset.key ?? null;
     const path = key !== null && isAbsolutePath(key) && !isDraftRow ? key : null;
-    const isFolder = row?.querySelector(".explorer-folder") !== null;
+    const isFolder = row?.querySelector(".ave-tree-node__folder") !== null;
 
     useEffect(() => {
         let cancelled = false;
@@ -368,4 +368,4 @@ function FileMenu({ target, close }: FileMenuProps) {
     );
 }
 
-export default FileMenu;
+export default AveFileMenu;

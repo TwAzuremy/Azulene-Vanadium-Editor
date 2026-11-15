@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useMemo } from "react";
 import "./ave-dialog.scss";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { useDialogStore } from "@/stores/dialog.ts";
 
 /**

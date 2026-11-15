@@ -1,7 +1,7 @@
 import "./ave-button.scss";
 import React, { forwardRef } from "react";
 import { ComponentSize } from "@type/components/component.type";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 
 /**
  * Visual variants, exported so other button-shaped components can share the set

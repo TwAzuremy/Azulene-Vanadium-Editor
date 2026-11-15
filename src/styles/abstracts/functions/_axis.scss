@@ -1,21 +1,12 @@
-/// Maps a tooltip placement to its primary axis: `top` / `bottom` → `Y`,
-/// `left` / `right` → `X`.
+/// Maps a tooltip placement to its primary axis: top/bottom → `Y`,
+/// left/right → `X`.
 ///
-/// Lets callers write axis-agnostic code (`translate#{$axis}(…)`,
-/// `margin-#{$axis}`, `calc()` against the right dimension) instead of
-/// branching on all four placements. Returns an **unquoted identifier**, not a
-/// string, so it interpolates directly into property and function names.
+/// Returns an unquoted identifier so it interpolates into property names.
+/// There is deliberately no fallback: an unknown placement is a compile error,
+/// which forces a new `AveTooltipPlacement` to be added here too.
 ///
-/// @param {String} $placement - One of `top`, `bottom`, `left`, `right`
-///   (matching `AveTooltipPlacement` in `AveTooltip.tsx`).
+/// @param {String} $placement - `top`, `bottom`, `left` or `right`.
 /// @return {Ident} `Y` for vertical placements, `X` for horizontal ones.
-///
-/// @remarks
-/// **No fallback branch:** there is no `@else` and no trailing `@return`, so an
-/// unrecognised `$placement` (typo, or a placement added on the TS side but not
-/// here) falls off the end of the function. Embedded Dart Sass (1.105) reports
-/// that as a hard "Function finished without @return" error rather than a silent
-/// `null`; either way a new `AveTooltipPlacement` must be added here too.
 @function axis($placement) {
     @if $placement == "top" or $placement == "bottom" {
         @return Y;

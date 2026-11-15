@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { create } from "zustand/react";
-import { getCssVar } from "@features/element/cssUtils.ts";
-import { stringToMilliseconds } from "@features/convert/stringTo.ts";
+import { getCssVar } from "@lib/dom/css.ts";
+import { stringToMilliseconds } from "@lib/convert/time.ts";
 
 /**
  * Global, single-instance modal dialog state, backed by Zustand.
@@ -78,10 +78,11 @@ type DialogState = {
     _resolve?: (v: unknown) => void;
 
     /**
-     * Opens the dialog and resolves when it is closed. Superseding a previous
-     * dialog resolves its promise with `undefined` instead of hanging it.
+     * Opens the dialog and resolves when it is closed. Dismissal and
+     * supersession both settle the promise with `undefined`, so the result is
+     * optional whatever `T` says.
      */
-    showModal: <T = void>(opts: DialogOptions) => Promise<T>;
+    showModal: <T = void>(opts: DialogOptions) => Promise<T | undefined>;
 
     /**
      * Closes the current dialog and resolves its promise with `result`.
@@ -118,7 +119,7 @@ export const useDialogStore = create<DialogState>((set, get) => ({
         get()._resolve?.(void 0);
 
         const id = ++seq;
-        return new Promise<T>((resolve) => {
+        return new Promise<T | undefined>((resolve) => {
             set({
                 id,
                 show: true,

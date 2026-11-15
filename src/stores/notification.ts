@@ -86,7 +86,7 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     items: [],
 
     push: (level, message, duration, closable = true) => {
-        const persistent = duration !== undefined && duration < 0;
+        const persistent = duration !== void 0 && duration < 0;
         let manualClose = closable;
 
         if (persistent && !closable) {

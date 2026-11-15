@@ -69,7 +69,7 @@ function describeError(e: Error): string {
     }
     // `new Error(msg, { cause })` defines `cause` as *non*-enumerable, so it
     // would be missed by `Object.entries`; carry it over explicitly.
-    if (e.cause !== undefined && !("cause" in extras)) extras.cause = e.cause;
+    if (e.cause !== void 0 && !("cause" in extras)) extras.cause = e.cause;
 
     const base = `${e.name}: ${e.message}`;
 

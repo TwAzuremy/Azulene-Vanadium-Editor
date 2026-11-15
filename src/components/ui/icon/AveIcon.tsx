@@ -1,16 +1,8 @@
-import { combinedClassName } from "@/features/element/idProcessing";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { ComponentSize } from "@type/components/component.type";
-import React, {
-    forwardRef,
-    lazy,
-    memo,
-    Suspense,
-    SVGProps,
-    useCallback,
-    useMemo,
-} from "react";
+import React, { forwardRef, lazy, memo, Suspense, SVGProps, useCallback, useMemo } from "react";
 
-import "./AveIcon.scss";
+import "./ave-icon.scss";
 import { log } from "@/log/log.ts";
 
 /**

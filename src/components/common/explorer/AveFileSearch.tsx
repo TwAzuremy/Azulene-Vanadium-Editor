@@ -41,6 +41,11 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
     // the results of the query the user has already typed past.
     const latestSearch = useRef(0);
 
+    // A workspace switch invalidates any search still in flight for the old one.
+    useEffect(() => {
+        latestSearch.current += 1;
+    }, [workspacePath]);
+
     // Mirror every change, so the toggles on screen are the toggles a reload gets.
     useEffect(() => {
         saveSearchOptions(searchOptions);

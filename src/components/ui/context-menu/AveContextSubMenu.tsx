@@ -1,7 +1,7 @@
 import "./ave-context-menu-item.scss";
 import React, { forwardRef, useEffect, useId, useState } from "react";
 import { AveTextProps } from "@ui/text/AveText.tsx";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import AveContextMenuItem from "./AveContextMenuItem.tsx";

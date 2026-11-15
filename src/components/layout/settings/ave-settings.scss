@@ -4,13 +4,13 @@
     position: absolute;
     inset: var(--page-inset);
 
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     background: var(--color-canvas);
-    box-shadow: 0 4px 8px 0 var(--color-shadow);
+    box-shadow: var(--shadow-overlay);
 
-    animation: in var(--duration-slow) var(--ease-spring-soft) forwards;
+    animation: ave-settings-in var(--duration-slow) var(--ease-spring-soft) forwards;
 
-    @keyframes in {
+    @keyframes ave-settings-in {
         0% {
             transform: translateY(-100%);
         }
@@ -27,21 +27,21 @@
         align-items: center;
 
         padding: 0 20px;
+    }
 
-        &--text {
-            display: flex;
-            align-items: center;
+    &__title {
+        display: flex;
+        align-items: center;
 
-            font-size: var(--font-size-lg);
+        font-size: var(--font-size-lg);
 
-            .ave-icon,
-            .ave-text {
-                color: var(--color-text-primary);
-            }
+        .ave-icon,
+        .ave-text {
+            color: var(--color-text-primary);
+        }
 
-            .ave-text {
-                margin-left: var(--space-3);
-            }
+        .ave-text {
+            margin-left: var(--space-3);
         }
     }
 

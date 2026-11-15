@@ -88,7 +88,7 @@ export function useDebounceFn<T extends AnyFn>(
         args: null,
         lastCall: -Infinity, // -Infinity = never called
         lastInvoke: -Infinity, // -Infinity = never invoked
-        result: undefined,
+        result: void 0,
     }).current;
 
     /** Invoke the pending args (if any) and return the last result. */
@@ -117,11 +117,14 @@ export function useDebounceFn<T extends AnyFn>(
     const arm = useCallback(
         (delay: number) => {
             stop();
-            s.timer = setTimeout(() => {
-                s.timer = null;
-                if (optionsRef.current.trailing ?? true) invoke();
-                else s.args = null; // discard, so flush() doesn't see stale args
-            }, Math.max(delay, 0));
+            s.timer = setTimeout(
+                () => {
+                    s.timer = null;
+                    if (optionsRef.current.trailing ?? true) invoke();
+                    else s.args = null; // discard, so flush() doesn't see stale args
+                },
+                Math.max(delay, 0),
+            );
         },
         [invoke, s, stop],
     );
@@ -137,7 +140,7 @@ export function useDebounceFn<T extends AnyFn>(
                 // this call (lodash's leadingEdge).
                 if (leading) invoke(s.lastCall);
                 else s.lastInvoke = s.lastCall;
-            } else if (maxWait !== undefined && s.lastCall - s.lastInvoke >= maxWait) {
+            } else if (maxWait !== void 0 && s.lastCall - s.lastInvoke >= maxWait) {
                 // maxWait reached: invoke immediately, then reopen the window.
                 invoke(s.lastCall);
             }

@@ -2,7 +2,7 @@ import "./ave-icon-toggle-button.scss";
 import { ComponentSize } from "@type/components/component.type";
 import { AveButtonVariant } from "@ui/button/AveButton.tsx";
 import React, { forwardRef } from "react";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 
 /** Props for {@link AveIconToggleButton}; native `<label>` attributes are forwarded. */
 type AveIconToggleButtonProps = {

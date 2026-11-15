@@ -1,10 +1,9 @@
-.window-control {
+.ave-window-control {
     display: flex;
     align-items: center;
-
     padding: var(--space-2);
 
-    .ave-button .icon--stack {
+    .ave-button .ave-window-control__icon-stack {
         position: relative;
 
         svg {
@@ -13,12 +12,12 @@
             transform: translateY(-50%);
         }
 
-        .icon--stack--placeholder {
+        &--placeholder {
             opacity: 0;
         }
     }
 
-    .button--close:hover .ave-icon {
-        color: var(--color-error);
+    .ave-window-control__close {
+        --button-hover-color: var(--color-error);
     }
 }

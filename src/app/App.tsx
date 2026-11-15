@@ -1,4 +1,4 @@
-import "./App.scss";
+import "./ave-app.scss";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import AveTopbar from "@layout/topbar/AveTopbar.tsx";
@@ -33,7 +33,7 @@ function App() {
     }, [configError, t]);
 
     return (
-        <div className="app">
+        <div className="ave-app">
             <AveTopbar />
             <AveSidebar />
             <AveContent />

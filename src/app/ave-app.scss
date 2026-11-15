@@ -1,15 +1,14 @@
-.app {
+.ave-app {
     width: 100vw;
     height: 100vh;
 
     display: grid;
     grid-template-columns: var(--layout-sidebar-width) 1fr;
     grid-template-rows: var(--layout-topbar-height) auto var(--layout-footer-height);
-    grid-gap: 0;
 
     transition: grid-template-columns var(--duration-slow) var(--ease-spring-soft);
 }
 
-html[data-collapse-sidebar="true"] .app {
+html[data-collapse-sidebar="true"] .ave-app {
     grid-template-columns: 0 1fr;
 }

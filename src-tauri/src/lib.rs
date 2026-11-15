@@ -28,10 +28,10 @@ pub fn make_builder() -> Builder<Wry> {
 /// is silently ignored. Otherwise `Debug` in debug builds, `Info` in release —
 /// `cfg!` rather than `#[cfg]` so both branches stay type-checked.
 fn log_level() -> log::LevelFilter {
-    if let Ok(v) = std::env::var("APP_LOG_LEVEL") {
-        if let Ok(l) = v.parse::<log::LevelFilter>() {
-            return l;
-        }
+    if let Ok(v) = std::env::var("APP_LOG_LEVEL")
+        && let Ok(l) = v.parse::<log::LevelFilter>()
+    {
+        return l;
     }
     if cfg!(debug_assertions) {
         log::LevelFilter::Debug
@@ -112,8 +112,9 @@ pub fn run() {
             // before the plugin writes its first line. Errors are ignored on
             // purpose: log housekeeping must never prevent the app from starting.
             let mut truncated = 0usize;
-            if let Some(dir) = &log_dir {
-                if let Ok(entries) = std::fs::read_dir(dir) {
+            if let Some(dir) = &log_dir
+                && let Ok(entries) = std::fs::read_dir(dir)
+            {
                     for entry in entries.flatten() {
                         let name = entry.file_name();
                         let name = name.to_string_lossy();
@@ -137,7 +138,6 @@ pub fn run() {
                             }
                         }
                     }
-                }
             }
 
             log::info!("App starting!");
@@ -183,10 +183,10 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 log::debug!("main window found; showing it");
 
-                if cfg.is_maximized {
-                    if let Err(error) = window.maximize() {
-                        log::warn!("Failed to maximize the main window: {error}");
-                    }
+                if cfg.is_maximized
+                    && let Err(error) = window.maximize()
+                {
+                    log::warn!("Failed to maximize the main window: {error}");
                 }
 
                 if let Err(error) = window.show() {
@@ -212,15 +212,13 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|_app_handle, event| match event {
-            tauri::RunEvent::Exit => {
+        .run(|_app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
                 log::info!("App exited! Thank you.");
 
                 // The file target buffers writes and the process is about to
                 // terminate; without this the last lines may be lost.
                 log::logger().flush();
             }
-
-            _ => {}
         });
 }

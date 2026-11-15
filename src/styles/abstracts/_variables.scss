@@ -1,10 +1,6 @@
-/// Maps a **placement axis** to the pieces needed to center a tooltip along the
-/// perpendicular axis.
-///
-/// The key is the axis the *tooltip placement* runs along, not the axis being
-/// centered: `X` (left / right) emits `top: 50%` + `translateY(-50%)`, `Y`
-/// (top / bottom) emits `left: 50%` + `translateX(-50%)`. `placement` is the
-/// emitted CSS property name, not a tooltip placement.
+/// Maps the axis a tooltip placement runs along to the properties that centre
+/// it on the perpendicular axis. `X` (left/right) sets `top: 50%` and
+/// `translateY(-50%)`; `Y` (top/bottom) sets `left: 50%` and `translateX(-50%)`.
 ///
 /// @type Map
 $axis-center-map: (
@@ -18,11 +14,8 @@ $axis-center-map: (
     ),
 );
 
-/// Maps each tooltip placement to its opposite: `top` ↔ `bottom`, `left` ↔
-/// `right`. `ave-tooltip.scss` uses it to offset the bubble from the side
-/// opposite the placement. Not referenced by
-/// [`axis-center`](#mixin-axis-center) — this is for callers that need the
-/// opposite-placement lookup.
+/// Maps each tooltip placement to its opposite, for offsetting the bubble away
+/// from the anchor.
 ///
 /// @type Map
 $reverse-placement-map: (

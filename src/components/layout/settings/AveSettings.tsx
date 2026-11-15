@@ -7,15 +7,18 @@ type AveSettingsProps = {
     close: () => void;
 } & React.HTMLAttributes<HTMLDivElement>;
 
+/**
+ * Settings dialog. Only the shell exists so far; the sections will live here.
+ */
 function AveSettings({ close }: AveSettingsProps) {
     return (
         <div className="ave-settings">
             <header className={"ave-settings__header"}>
-                <h2 className={"ave-settings__header--text"}>
+                <h2 className={"ave-settings__title"}>
                     <AveIcon name={"settings"} />
                     <AveText tKey={"ave.settings.dialog.title"} canSelect={false} />
                 </h2>
-                <div className={"__flex--blank"}></div>
+                <div className={"ave-flex-blank"}></div>
                 <AveButton
                     className={"ave-settings__close"}
                     icon={<AveIcon name={"close"} />}

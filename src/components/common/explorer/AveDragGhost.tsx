@@ -37,8 +37,11 @@ function AveDragGhost() {
     useEffect(() => {
         if (path === null) return;
 
-        const frame = requestAnimationFrame(function follow() {
-            requestAnimationFrame(follow);
+        let frame = 0;
+
+        const follow = () => {
+            // Schedule first so a throw below cannot stop the loop silently.
+            frame = requestAnimationFrame(follow);
 
             const ghost = ghostRef.current;
 
@@ -52,7 +55,9 @@ function AveDragGhost() {
                 point === null
                     ? "translate3d(-100vw, -100vh, 0)"
                     : `translate3d(${point.x + GHOST_OFFSET}px, ${point.y + GHOST_OFFSET}px, 0)`;
-        });
+        };
+
+        frame = requestAnimationFrame(follow);
 
         return () => cancelAnimationFrame(frame);
     }, [path]);

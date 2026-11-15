@@ -183,7 +183,7 @@ export function useTabReorder({ listRef, onMove, ghostRef }: TabReorderOptions):
         for (const element of viewport.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
             const id = element.dataset.tabId;
 
-            if (id === undefined) continue;
+            if (id === void 0) continue;
 
             positions.set(id, contentLeft(viewport, element));
         }
@@ -207,7 +207,7 @@ export function useTabReorder({ listRef, onMove, ghostRef }: TabReorderOptions):
 
             // The dragged tab is not in the flow while it is dragged, so it is
             // not one of the places the pointer can name.
-            if (id === undefined || id === dragging.current) continue;
+            if (id === void 0 || id === dragging.current) continue;
 
             measured.push({
                 id,
@@ -288,11 +288,11 @@ export function useTabReorder({ listRef, onMove, ghostRef }: TabReorderOptions):
         for (const element of viewport.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
             const id = element.dataset.tabId;
 
-            if (id === undefined || id === dragging.current) continue;
+            if (id === void 0 || id === dragging.current) continue;
 
             const before = first.get(id);
 
-            if (before === undefined) continue;
+            if (before === void 0) continue;
 
             const delta = before - contentLeft(viewport, element);
 
@@ -472,7 +472,7 @@ export function useTabReorder({ listRef, onMove, ghostRef }: TabReorderOptions):
         const item = target.closest<HTMLElement>(ITEM_SELECTOR);
         const id = item?.dataset.tabId;
 
-        if (item === null || id === undefined) return;
+        if (item === null || id === void 0) return;
 
         const bounds = item.getBoundingClientRect();
 
@@ -521,7 +521,7 @@ export function useTabReorder({ listRef, onMove, ghostRef }: TabReorderOptions):
             const bar = listRef.current?.getBoundingClientRect();
 
             if (
-                bar !== undefined &&
+                bar !== void 0 &&
                 (event.clientY < bar.top - DROP_SLACK || event.clientY > bar.bottom + DROP_SLACK)
             ) {
                 return;
@@ -579,8 +579,14 @@ export function useTabReorder({ listRef, onMove, ghostRef }: TabReorderOptions):
             window.removeEventListener("pointercancel", handleCancel);
             window.removeEventListener("blur", handleCancel);
             window.removeEventListener("keydown", handleKeyDown);
+
+            // Unmounting mid-drag must not leave the ghost loop or the dwell
+            // timer running against a component that no longer exists.
+            stopDwell();
+            stopGhost();
+            dragging.current = null;
         };
-    }, [begin, finish, listRef, openSlot, slotAt, stopDwell]);
+    }, [begin, finish, listRef, openSlot, slotAt, stopDwell, stopGhost]);
 
     return { draggingId, gapIndex, onPointerDown };
 }

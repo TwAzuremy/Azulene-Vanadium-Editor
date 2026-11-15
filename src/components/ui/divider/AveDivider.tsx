@@ -1,6 +1,6 @@
 import "./ave-divider.scss";
 import React, { ReactElement } from "react";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 
 /**
  * `"horizontal"` (default) matches native `<hr>`; `"vertical"` is pure CSS —

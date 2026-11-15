@@ -1,8 +1,7 @@
 @use "@styles/abstracts/_mixins" as mx;
-@use "@styles/abstracts/_placeholders" as pc;
 
 .ave-button {
-    @include pc.button-base;
+    @include mx.button-base;
 
     --button-radius: 12px;
     --button-padding: var(--space-2);

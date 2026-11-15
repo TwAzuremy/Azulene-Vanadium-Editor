@@ -10,7 +10,7 @@ import React, {
     useRef,
     useState,
 } from "react";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 
 /** Maps to `data-placement`: the side of the wrapped element the panel is anchored to. */
@@ -327,7 +327,7 @@ const AvePopoverTrigger = forwardRef<HTMLDivElement, AvePopoverTriggerProps>(
                 {...props}
                 ref={ref}
                 className={combinedClassName("ave-popover__trigger", className)}
-                style={panelStyle === undefined ? style : { ...style, ...panelStyle }}
+                style={panelStyle === void 0 ? style : { ...style, ...panelStyle }}
             >
                 <div className="ave-popover__trigger--animation">{children}</div>
             </div>
@@ -372,7 +372,7 @@ const AvePopover = Object.assign(
     ) {
         const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
 
-        const isControlled = open !== undefined;
+        const isControlled = open !== void 0;
         const isOpen = isControlled ? open : uncontrolledOpen;
 
         /** Viewport coordinates of a fixed panel; `undefined` uses the stylesheet. */
@@ -445,7 +445,7 @@ const AvePopover = Object.assign(
         // in the same commit as the open state, so the first paint is already right.
         useLayoutEffect(() => {
             if (!isOpen || strategy !== "fixed") {
-                setPanelStyle(undefined);
+                setPanelStyle(void 0);
                 return;
             }
 

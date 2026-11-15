@@ -1,6 +1,6 @@
 import "./ave-scroll-container.scss";
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 
 /** The two axes a scroll container can scroll along. */
 type AveScrollContainerAxis = "vertical" | "horizontal";
@@ -589,7 +589,7 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
                 className={combinedClassName("ave-scroll-container", className)}
                 data-vertical={String(vertical)}
                 data-horizontal={String(horizontal)}
-                data-fade={fadeSides || undefined}
+                data-fade={fadeSides || void 0}
             >
                 <div
                     className={"ave-scroll-container__viewport"}

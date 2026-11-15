@@ -5,7 +5,7 @@
 
 .ave-popover {
     --popover-distance: var(--space-2);
-    --popover-radius: 12px;
+    --popover-radius: var(--radius-md);
 
     position: relative;
 
@@ -21,14 +21,15 @@
         overflow: hidden;
 
         background: var(--color-surface);
-        box-shadow: 0 4px 8px 0 var(--color-shadow);
+        box-shadow: var(--shadow-overlay);
         border-radius: 0;
 
         pointer-events: none;
 
-        transition: grid-template-rows var(--duration-fast) var(--ease-out),
-        grid-template-columns var(--duration-fast) var(--ease-out),
-        border-radius var(--duration-fast) var(--ease-out);
+        transition:
+            grid-template-rows var(--duration-fast) var(--ease-out),
+            grid-template-columns var(--duration-fast) var(--ease-out),
+            border-radius var(--duration-fast) var(--ease-out);
 
         &--animation {
             min-height: 0;
@@ -49,24 +50,30 @@
 
     $placement: (top, bottom, left, right);
     $alignment-edges: (
-            start: (X: top, Y: left),
-            end: (X: bottom, Y: right),
+        start: (
+            X: top,
+            Y: left,
+        ),
+        end: (
+            X: bottom,
+            Y: right,
+        ),
     );
     @each $pm in $placement {
         $axis: fn.axis($pm);
 
-        &[data-placement=#{$pm}] &__trigger {
+        &[data-placement="#{$pm}"] &__trigger {
             $reverse-pm: map.get(v.$reverse-placement-map, $pm);
 
             #{$reverse-pm}: calc(100% + var(--popover-distance));
         }
 
-        &[data-placement=#{$pm}][data-alignment="center"] &__trigger {
+        &[data-placement="#{$pm}"][data-alignment="center"] &__trigger {
             @include mx.axis-center($axis, null, true);
         }
 
         @each $al, $edges in $alignment-edges {
-            &[data-placement=#{$pm}][data-alignment="#{$al}"] &__trigger {
+            &[data-placement="#{$pm}"][data-alignment="#{$al}"] &__trigger {
                 #{map.get($edges, $axis)}: 0;
             }
         }

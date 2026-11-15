@@ -1,10 +1,9 @@
 .ave-tab-bar {
     display: flex;
     align-items: center;
-
     padding: 0 var(--space-3);
 
-    .ave-tab__list {
+    &__list {
         flex: 1;
 
         .ave-scroll-container__viewport {
@@ -13,7 +12,6 @@
 
         .ave-scroll-container__content {
             display: flex;
-
             height: var(--size-component-md);
 
             &::before,
@@ -22,61 +20,56 @@
                 flex: 0 0 var(--space-2);
             }
         }
+    }
 
-        &--item {
-            flex: 0 0 auto;
+    &__tab {
+        flex: 0 0 auto;
 
-            display: flex;
-            align-items: center;
-            gap: var(--space-2);
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
 
-            width: fit-content;
-            height: var(--size-component-md);
-            padding: var(--space-2);
-            padding-left: var(--space-4);
-            margin-left: var(--space-2);
+        width: fit-content;
+        height: var(--size-component-md);
+        padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+        margin-left: var(--space-2);
 
-            border-radius: 12px;
-            font-size: var(--font-size-md);
-            color: var(--color-text-secondary);
-            user-select: none;
+        border-radius: var(--radius-md);
+        font-size: var(--font-size-md);
+        color: var(--color-text-secondary);
+        user-select: none;
 
-            // Tabs move by transform, so a slot taken or given back can be
-            // animated: the drag replays the layout change onto this transition.
-            transition: transform var(--duration-fast) var(--ease-standard);
+        // Tabs move by transform so a slot taken or returned can animate.
+        transition: transform var(--duration-fast) var(--ease-standard);
 
-            &:first-child {
-                margin-left: 0;
-            }
-
-            // The dragged tab keeps its slot but is not painted there; a copy of
-            // it follows the pointer instead.
-            &[data-dragging="true"] {
-                visibility: hidden;
-            }
-
-            .file-name {
-                white-space: nowrap;
-                transition: color var(--duration-theme-switch) var(--ease-standard);
-            }
-
-            &:hover {
-                color: var(--color-brand);
-            }
-
-            &[data-active="true"] {
-                background: var(--color-surface);
-                color: var(--color-brand);
-                font-weight: bold;
-                box-shadow: 0 2px 4px 0 var(--color-shadow);
-            }
-
-            .ave-button {
-                &:hover .ave-icon {
-                    color: var(--color-error);
-                }
-            }
+        &:first-child {
+            margin-left: 0;
         }
+
+        // The dragged tab keeps its slot but is not painted there.
+        &[data-dragging="true"] {
+            visibility: hidden;
+        }
+
+        &:hover {
+            color: var(--color-brand);
+        }
+
+        &[data-active="true"] {
+            background: var(--color-surface);
+            color: var(--color-brand);
+            font-weight: bold;
+            box-shadow: var(--shadow-raised);
+        }
+
+        .ave-button:hover .ave-icon {
+            color: var(--color-error);
+        }
+    }
+
+    &__name {
+        white-space: nowrap;
+        transition: color var(--duration-theme-switch) var(--ease-standard);
     }
 
     .ave-divider {
@@ -84,10 +77,9 @@
     }
 }
 
-// The copy of a tab that follows the pointer while it is dragged. It is portaled
-// to the body, so it cannot be nested under `.ave-tab-bar`; it repeats the box of
-// the tab it copies instead.
-.ave-tab__ghost {
+// Portaled to the body, so it cannot nest under `.ave-tab-bar`; it copies the
+// box of the tab it stands in for.
+.ave-tab-bar__ghost {
     position: fixed;
     top: 0;
     left: 0;
@@ -100,9 +92,9 @@
     height: var(--size-component-md);
     padding: var(--space-2) var(--space-4);
 
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     background: var(--color-surface);
-    box-shadow: 0 2px 4px 0 var(--color-shadow);
+    box-shadow: var(--shadow-raised);
 
     font-size: var(--font-size-md);
     color: var(--color-brand);
@@ -113,8 +105,7 @@
     will-change: transform;
     z-index: var(--z-index-tooltip);
 
-    // Painted only while a drag runs. The element itself stays mounted so the
-    // drag can place it before the first frame is drawn.
+    // Stays mounted so a drag can place it before the first frame.
     &[data-dragging="true"] {
         display: flex;
     }

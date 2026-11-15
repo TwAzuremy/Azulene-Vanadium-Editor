@@ -20,10 +20,10 @@ export default defineConfig(() => ({
         host: host || false,
         hmr: host
             ? {
-                protocol: "ws",
-                host,
-                port: 1421,
-            }
+                  protocol: "ws",
+                  host,
+                  port: 1421,
+              }
             : undefined,
         watch: {
             // 3. tell Vite to ignore watching `src-tauri`
@@ -43,6 +43,7 @@ export default defineConfig(() => ({
             "@styles": "/src/styles",
             "@assets": "/src/assets",
             "@features": "/src/features",
+            "@lib": "/src/lib",
             "@icons": "/src/assets/icons",
             "@illustrations": "/src/assets/illustrations",
             "@type": "/src/types",

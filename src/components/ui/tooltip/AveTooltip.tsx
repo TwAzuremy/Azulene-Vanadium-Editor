@@ -1,8 +1,8 @@
 import "./ave-tooltip.scss";
 import React, { useCallback, useEffect, useRef } from "react";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { AveTextProps } from "@ui/text/AveText.tsx";
-import { cssLengthToPx, getCssVar } from "@features/element/cssUtils.ts";
+import { cssLengthToPx, getCssVar } from "@lib/dom/css.ts";
 
 /** Maps to `ave-tooltip__placement--<placement>`; base geometry comes from `ave-tooltip.scss`. */
 type AveTooltipPlacement = "top" | "bottom" | "left" | "right";
@@ -94,14 +94,14 @@ function subscribeToWindowResize(notify: () => void): () => void {
  * handler.
  */
 function AveTooltip({
-                        tip,
-                        placement = "top",
-                        className,
-                        children,
-                        onMouseEnter,
-                        onMouseLeave,
-                        ...props
-                    }: AveTooltipProps) {
+    tip,
+    placement = "top",
+    className,
+    children,
+    onMouseEnter,
+    onMouseLeave,
+    ...props
+}: AveTooltipProps) {
     const wrapperRef = useRef<HTMLDivElement>(null);
     const textRef = useRef<HTMLParagraphElement>(null);
 

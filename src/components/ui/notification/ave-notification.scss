@@ -1,10 +1,10 @@
 @use "@styles/abstracts/_mixins" as mx;
 
 /**
- * Stack of notifications pinned to the top-right corner of the window.
+ * Stack of notifications pinned to the top-right corner.
  *
- * `pointer-events: none` lets clicks fall through the gaps; the cards turn
- * pointer events back on for themselves.
+ * The stack ignores pointer events so clicks fall through the gaps; each card
+ * restores them for itself.
  */
 .ave-notifications {
     position: fixed;
@@ -31,9 +31,9 @@
     width: var(--size-notification);
     padding: var(--space-3);
 
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     background: var(--color-surface);
-    box-shadow: 0 4px 8px 0 var(--color-shadow);
+    box-shadow: var(--shadow-overlay);
 
     overflow: hidden;
 
@@ -89,9 +89,8 @@
         height: var(--size-progress);
         border-radius: calc(var(--size-progress) / 2);
 
-        // `width` keeps the pill's rounded ends intact as the bar shrinks; a
-        // `scaleX` would squash them flatter and flatter. The bar is 4px tall,
-        // so animating width costs far less than the distortion did.
+        // `width` keeps the pill's rounded ends as the bar shrinks; `scaleX`
+        // would flatten them. The bar is 4px tall, so width animation is cheap.
         animation: ave-notification-countdown var(--countdown) linear forwards;
     }
 
@@ -100,8 +99,7 @@
         display: none;
     }
 
-    // An early close freezes the bar where it is instead of letting it run on
-    // under the fly-out.
+    // An early close freezes the bar under the fly-out.
     &[data-leaving="true"] &__progress {
         animation-play-state: paused;
     }

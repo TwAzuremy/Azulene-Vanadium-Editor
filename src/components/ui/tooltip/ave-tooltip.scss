@@ -5,7 +5,7 @@
 
 .ave-tooltip {
     --tooltip-distance: var(--space-2);
-    --tooltip-radius: 8px;
+    --tooltip-radius: var(--radius-sm);
 
     position: relative;
     display: flex;
@@ -22,7 +22,7 @@
         position: absolute;
         padding: var(--space-1) var(--space-2);
         border-radius: var(--tooltip-radius);
-        box-shadow: 0 4px 8px 0 var(--color-shadow);
+        box-shadow: var(--shadow-overlay);
         background: var(--color-surface);
         opacity: 0;
 

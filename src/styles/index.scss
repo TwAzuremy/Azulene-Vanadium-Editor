@@ -1,15 +1,8 @@
 /* ==========================================================================
- * Azulene Vanadium — global stylesheet and design tokens
+ * Global styles and design tokens.
  *
- * Token layers
- *   1. `--palette-*`  Raw color channels. Never referenced by components.
- *   2. `--color-*`    Semantic roles. The public color API.
- *   3. Typography, sizing, spacing, motion, layout and layering tokens.
- *
- * Palette entries are `r g b` channel triplets, so a color can be consumed at
- * full strength or with an alpha:
- *   rgb(var(--palette-brand-500))
- *   rgb(var(--palette-brand-500) / 0.12)
+ * Layers: `--palette-*` raw `r g b` channels → `--color-*` semantic roles →
+ * typography, sizing, spacing, motion, layout and layering tokens.
  * ========================================================================== */
 
 /* Poppins */
@@ -66,11 +59,7 @@
 
 :root {
     /* ======================================================================
-     * 1. Palette
-     *
-     * Steps run from 0 (white) to 1000 (black): a higher step is darker. The
-     * neutral ramp is sampled from the surfaces and text colors this UI
-     * actually uses, so several steps sit close together.
+     * 1. Palette — step 0 is white, 1000 black; only the used steps are kept.
      * ==================================================================== */
 
     // Neutral
@@ -98,13 +87,12 @@
     --palette-brand-600: 22 108 215; // #166CD7 — AA text on light surfaces
     --palette-brand-700: 6 100 206; // #0664CE — AA text on brand-subtle
 
-    // Feedback — the 500-level hue is the identity color; the outer steps
-    // are its accessible foreground variants.
+    // Feedback — each role's identity hue; darker steps are its accessible
+    // foreground variants where a role needs text contrast.
     --palette-blue-400: 67 145 255; // #4391FF — AA text on dark surfaces
     --palette-blue-600: 0 122 255; // #007AFF — info identity
     --palette-blue-700: 0 107 224; // #006BE0 — AA text on light surfaces
-    --palette-orange-500: 255 149 0; // #FF9500 — warning identity
-    --palette-orange-700: 164 94 0; // #A45E00 — AA text on light surfaces
+    --palette-orange-500: 255 193 7; // #FFC107 — warning identity (amber gold)
     --palette-red-400: 245 108 108; // #F56C6C — error identity
     --palette-red-550: 221 86 88; // #DD5658 — 3:1 icon on light tints
     --palette-green-500: 52 199 89; // #34C759 — success identity
@@ -118,17 +106,11 @@
     --palette-yellow-700: 138 90 0; // #8A5A00 — AA text; shifted a touch toward amber
 
     /* ======================================================================
-     * 2. Semantic colors — light theme
+     * 2. Semantic colours — light theme
      *
-     * Components consume only these. The dark-theme block overrides every
-     * role whose value changes; the shared `-subtle` tints and the scrollbar
-     * are the only roles that stay identical in both themes.
-     *
-     * WCAG note — foreground tokens are chosen for their role, against the
-     * lightest surface they can sit on: text and icons-on-tint ≥ 4.5:1,
-     * icons and controls ≥ 3:1. Disabled text is exempt (1.4.3 applies to
-     * active controls). Bright identity hues stay in the palette for fills,
-     * tints and decoration; the roles below carry the accessible steps.
+     * Components consume only these; the dark block overrides the roles that
+     * change. Text and icons on tinted surfaces must reach 4.5:1, controls
+     * 3:1. Disabled text is exempt.
      * ==================================================================== */
 
     /* Alpha shared by every `-subtle` tint (hover, selection, notice). */
@@ -140,9 +122,8 @@
     --color-surface-subtle: rgb(var(--palette-neutral-100)); // inputs, buttons, rows
     --color-overlay: rgb(var(--palette-neutral-1000) / 0.5); // modal scrim
 
-    // Text — every role is AA on the light surfaces. Placeholder text needs
-    // the same 4.5:1, so it shares the secondary tone; keep hierarchy on
-    // placeholder rows via weight or size, not via a paler gray.
+    // Text — every role is AA on light surfaces; placeholder shares the
+    // secondary tone, so use weight or size to convey hierarchy.
     --color-text-primary: rgb(var(--palette-neutral-900));
     --color-text-secondary: rgb(var(--palette-neutral-600));
     --color-text-placeholder: rgb(var(--palette-neutral-600));
@@ -154,30 +135,32 @@
 
     // Elevation
     --color-shadow: rgb(60 64 67 / 0.15); // neutral-tinted, not pure black
+    --shadow-raised: 0 2px 4px 0 var(--color-shadow);
+    --shadow-overlay: 0 4px 8px 0 var(--color-shadow);
 
     // Brand — `-strong` is brand text on `-subtle` rows (hover, selection).
     --color-brand: rgb(var(--palette-brand-600));
     --color-brand-strong: rgb(var(--palette-brand-700));
     --color-brand-subtle: rgb(var(--palette-brand-500) / var(--opacity-subtle));
 
-    // Feedback — text roles are AA; error/success are icon-first (3:1).
+    // Feedback — text roles are AA; icons use their identity hue. Warning is a
+    // bright amber sign whose dark glyph, not the fill, carries the contrast.
     --color-info: rgb(var(--palette-blue-700));
     --color-info-subtle: rgb(var(--palette-blue-600) / var(--opacity-subtle));
-    --color-warning: rgb(var(--palette-orange-700));
+    --color-warning: rgb(var(--palette-orange-500));
     --color-warning-subtle: rgb(var(--palette-orange-500) / var(--opacity-subtle));
     --color-error: rgb(var(--palette-red-550));
     --color-error-subtle: rgb(var(--palette-red-400) / var(--opacity-subtle));
     --color-success: rgb(var(--palette-green-600));
     --color-success-subtle: rgb(var(--palette-green-500) / var(--opacity-subtle));
 
-    // Explorer tree — folder and file accents
+    // Explorer tree — folder and file accents.
     --color-tree-folder-hover-bg: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
     --color-tree-folder-active: rgb(var(--palette-yellow-700));
     --color-tree-file-hover-bg: rgb(var(--palette-azure-500) / var(--opacity-subtle));
     --color-tree-file-active: rgb(var(--palette-azure-600));
 
-    // Highlight — readable form of the yellow accent, for text and icons
-    // (folder names, search matches) rather than for fills.
+    // Readable yellow for text and icons, not for fills.
     --color-highlight: rgb(var(--palette-yellow-700));
 
     // Scrollbar
@@ -207,6 +190,11 @@
     /* ======================================================================
      * 4. Sizing and spacing
      * ==================================================================== */
+
+    // Corner radii.
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
 
     // Control heights — `md` is the default.
     --size-component-sm: 2rem;
@@ -331,6 +319,6 @@ body {
     font-family: var(--font-family-sans), var(--font-family-fallback), sans-serif;
 }
 
-.__flex--blank {
+.ave-flex-blank {
     flex: 1;
 }

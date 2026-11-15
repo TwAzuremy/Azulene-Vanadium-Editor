@@ -52,7 +52,7 @@ function AveTabBar() {
         const dragged = tabs.find((tab) => tab.id === draggingId);
         const rest = tabs.filter((tab) => tab.id !== draggingId);
 
-        if (dragged === undefined || gapIndex === null) return rest;
+        if (dragged === void 0 || gapIndex === null) return rest;
 
         const at = Math.max(0, Math.min(gapIndex, rest.length));
 
@@ -112,7 +112,7 @@ function AveTabBar() {
                 disabled={!canScrollLeft}
                 onClick={() => scrollList(-1)}
             />
-            <AveScrollContainer className={"ave-tab__list"} vertical={false} ref={listRef}>
+            <AveScrollContainer className={"ave-tab-bar__list"} vertical={false} ref={listRef}>
                 {drawnTabs.map((tab) => (
                     <AveTabItem
                         key={tab.id}
@@ -144,12 +144,12 @@ function AveTabBar() {
             {createPortal(
                 <div
                     ref={ghostRef}
-                    className={"ave-tab__ghost"}
-                    data-dragging={draggedTab === null ? undefined : "true"}
+                    className={"ave-tab-bar__ghost"}
+                    data-dragging={draggedTab === null ? void 0 : "true"}
                     aria-hidden={"true"}
                 >
                     <AveIcon name={"file"} size={"small"} />
-                    <span className={"file-name"}>{draggedTab?.name ?? ""}</span>
+                    <span className={"ave-tab-bar__name"}>{draggedTab?.name ?? ""}</span>
                 </div>,
                 document.body,
             )}

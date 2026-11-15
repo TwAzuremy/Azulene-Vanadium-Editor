@@ -1,7 +1,7 @@
 import "./ave-context-menu-item.scss";
 import React, { forwardRef } from "react";
 import { AveTextProps } from "@ui/text/AveText.tsx";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { useContextMenuLevel } from "./contextMenuLevel.ts";
 
 /**
@@ -57,8 +57,8 @@ const AveContextMenuItem = forwardRef<HTMLDivElement, AveContextMenuItemProps>(
                 {...props}
                 ref={ref}
                 className={combinedClassName("ave-context-menu__item", className)}
-                data-hover={hovered || undefined}
-                data-disabled={disabled || undefined}
+                data-hover={hovered || void 0}
+                data-disabled={disabled || void 0}
                 onMouseEnter={(event) => {
                     if (!hovered) level?.close();
                     onMouseEnter?.(event);

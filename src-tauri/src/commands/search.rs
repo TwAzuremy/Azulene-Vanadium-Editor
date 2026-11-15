@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_log::log;
 
 use crate::error::AppError;
@@ -93,8 +93,17 @@ pub struct SearchMatch {
 #[tauri::command]
 #[specta::specta]
 pub async fn search_files(
-    state: State<'_, EverythingState>,
-    fs: State<'_, FsState>,
+    app: AppHandle,
+    request: SearchRequest,
+) -> Result<Vec<SearchMatch>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || search_files_blocking(app, request))
+        .await
+        .map_err(|error| AppError::Internal(format!("the search task failed: {error}")))?
+}
+
+/// The blocking half of [`search_files`].
+fn search_files_blocking(
+    app: AppHandle,
     request: SearchRequest,
 ) -> Result<Vec<SearchMatch>, AppError> {
     let started = std::time::Instant::now();
@@ -116,6 +125,8 @@ pub async fn search_files(
     };
 
     let folder = Path::new(&request.folder);
+    let state = app.state::<EverythingState>();
+    let fs = app.state::<FsState>();
     let excluded = SearchExclusions::load(&fs.0);
     let found = match request.backend {
         SearchBackend::Everything => state.search(folder, &request.query, options, &excluded),

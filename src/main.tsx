@@ -5,6 +5,7 @@ import App from "./app/App";
 import "@styles/index.scss";
 import { setupI18n } from "@/i18n";
 import { useConfigStore } from "@/stores/config.ts";
+import { applyTheme } from "@features/theme/theme.ts";
 import { log } from "@/log/log.ts";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -17,15 +18,16 @@ if (import.meta.env.DEV) {
 
 log.info("Application starting in", import.meta.env.MODE, "mode.");
 
-// Fire-and-forget: the store records the error for UI binding, so this `.catch`
-// only prevents an unhandled-rejection warning. `load()` de-duplicates, so a
-// component's own `load()` on mount shares this request.
-useConfigStore
+// Load the configuration before the first render: the theme it holds has to be
+// on `<html>` when the page paints, otherwise a dark-theme start flashes light.
+// The store records a failure, which `App` turns into a notification; rendering
+// light is the only sensible fallback.
+const config = await useConfigStore
     .getState()
     .load()
-    .catch(() => {
-        // The store logs the failure; `App` turns it into a notification.
-    });
+    .catch(() => null);
+
+if (config !== null) applyTheme(config.is_dark ?? false);
 
 try {
     const instance = await setupI18n();

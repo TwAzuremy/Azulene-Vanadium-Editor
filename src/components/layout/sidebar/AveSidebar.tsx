@@ -7,9 +7,10 @@ import AveButton from "@ui/button/AveButton.tsx";
 import AveIconToggleButton from "@ui/button/AveIconToggleButton.tsx";
 import { useConfigStore } from "@/stores/config.ts";
 import { log } from "@/log/log.ts";
-import { getCssVar } from "@features/element/cssUtils.ts";
-import { stringToMilliseconds } from "@features/convert/stringTo.ts";
-import { getElementCenter } from "@features/element/elementCalc.ts";
+import { getCssVar } from "@lib/dom/css.ts";
+import { stringToMilliseconds } from "@lib/convert/time.ts";
+import { getElementCenter } from "@lib/dom/element.ts";
+import { applyTheme } from "@features/theme/theme.ts";
 import AveText from "@ui/text/AveText.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import { dialog } from "@/stores/dialog.ts";
@@ -41,11 +42,7 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
     const transition = document.startViewTransition(() => {
         const theme = checked ? "dark" : "light";
 
-        document.documentElement.dataset.theme = theme;
-        // Also mirrored to `localStorage`; nothing reads it back yet, so the
-        // store stays the source of truth.
-        localStorage.setItem("theme", theme);
-
+        applyTheme(checked);
         log.info("Switch theme to:", theme);
     });
 
@@ -138,38 +135,28 @@ function AveSidebar() {
             .catch((e) => log.error("Failed to read the application version:", e));
     }, []);
 
-    // One-shot: apply the persisted theme once the config has loaded. The ref
-    // guard is what makes it one-shot — `cfg` changes again on every user toggle,
-    // and from here on `syncTheme` owns the document theme.
-    const didInitTheme = useRef(false);
-    useEffect(() => {
-        if (cfg === null || cfg === void 0 || didInitTheme.current) return;
-        didInitTheme.current = true;
-
-        log.debug("Applying the persisted theme:", isDark ? "dark" : "light");
-        document.documentElement.dataset.theme = isDark ? "dark" : "light";
-    }, [cfg, isDark]);
+    // One-shot: the persisted theme is applied before the first render in
+    // `src/main.tsx`, so nothing here needs to touch the document theme until
+    // the user toggles it.
 
     /**
-     * Opens the settings dialog and awaits the user's decision.
+     * Opens the settings dialog.
      *
      * Uses the {@link dialog} facade rather than the hook — this is an event
-     * handler, so there is nothing to subscribe to. The `<boolean>` type argument
-     * is a cast, not a guarantee: dismissal (ESC / mask) closes with no
-     * argument and `AveSettings.close` itself takes none, so `ok` is
-     * `undefined` at runtime while typed `boolean`.
+     * handler, so there is nothing to subscribe to. The dialog resolves with no
+     * value: dismissal and a superseded dialog are both normal ends here.
      */
     async function openSettings() {
         log.debug("Opening the settings dialog.");
 
         try {
-            const ok = await dialog.showModal<boolean>({
+            const result = await dialog.showModal({
                 // A DialogRender (not a ReactNode) so `close` can be handed to
                 // AveSettings, which commits its result through it.
                 content: ({ close }) => <AveSettings close={close} />,
             });
 
-            log.debug("Settings dialog closed with result:", ok);
+            log.debug("Settings dialog closed with result:", result);
         } catch (e) {
             log.error("Failed to open the settings dialog:", e);
         }
@@ -177,18 +164,23 @@ function AveSidebar() {
 
     return (
         <aside className={"ave-sidebar"}>
-            <header className={"ave-title"}>
-                <img className={"ave-title__logo"} src={LOGO} alt="LOGO" draggable={false} />
-                <h2 className={"ave-title__text"}>
+            <header className={"ave-sidebar__title"}>
+                <img
+                    className={"ave-sidebar__title-logo"}
+                    src={LOGO}
+                    alt={"LOGO"}
+                    draggable={false}
+                />
+                <h2 className={"ave-sidebar__title-text"}>
                     <AveText tKey={"ave.app.brand.name"} canSelect={false} />
                 </h2>
             </header>
             <AveExplorer />
             <AveDivider />
             <footer className={"ave-sidebar__footer"}>
-                <AveIcon className={"version-icon"} name={"version"} size={"small"} />
-                <AveText className={"ave-version"} tKey={version} noTranslate={true} />
-                <div className={"__flex--blank"}></div>
+                <AveIcon className={"ave-sidebar__version-icon"} name={"version"} size={"small"} />
+                <AveText className={"ave-sidebar__version"} tKey={version} noTranslate={true} />
+                <div className={"ave-flex-blank"}></div>
                 <AveTooltip
                     tip={
                         <AveText
@@ -209,7 +201,6 @@ function AveSidebar() {
                 </AveTooltip>
                 <AveTooltip tip={<AveText tKey={"ave.sidebar.settings"} />}>
                     <AveButton
-                        className={"ave-button__settings"}
                         icon={<AveIcon name={"settings"} size={"small"} />}
                         variant={"primary"}
                         size={"small"}

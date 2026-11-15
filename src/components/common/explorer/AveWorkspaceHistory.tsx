@@ -1,3 +1,4 @@
+import "./ave-workspace-history.scss";
 import AvePopover from "@/components/ui/popover/AvePopover.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
@@ -37,13 +38,13 @@ function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryPr
                 </AveTooltip>
             </AvePopover.Content>
             <AvePopover.Trigger>
-                <div className={"history-ws"}>
-                    <header className={"history-ws__header"}>
-                        <h4 className={"history-ws__title"}>
+                <div className={"ave-workspace-history"}>
+                    <header className={"ave-workspace-history__header"}>
+                        <h4 className={"ave-workspace-history__title"}>
                             <AveText tKey={"ave.explorer.history.title"} canSelect={false} />
                         </h4>
                         <AveButton
-                            className={"history-ws__clear"}
+                            className={"ave-workspace-history__clear"}
                             icon={<AveIcon name={"clear"} size={"small"} />}
                             text={<AveText tKey={"ave.explorer.history.clear"} />}
                             variant={"primary"}
@@ -52,17 +53,17 @@ function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryPr
                         />
                     </header>
                     <AveDivider />
-                    <div className={"history-ws__list"}>
+                    <div className={"ave-workspace-history__list"}>
                         {history.length === 0 ? (
-                            <div className={"history-ws__list--empty"}>
-                                <HistoryEmpTyIll className="history-ws__list--empty__icon" />
+                            <div className={"ave-workspace-history__empty"}>
+                                <HistoryEmpTyIll className="ave-workspace-history__empty-icon" />
                                 <AveText tKey={"ave.explorer.history.empty"} canSelect={false} />
                             </div>
                         ) : (
                             history.map((item) => (
                                 <div
                                     key={item.path}
-                                    className={"history-ws__item"}
+                                    className={"ave-workspace-history__item"}
                                     onClick={() => {
                                         // Switching to the same workspace is
                                         // harmless: it just re-lists the root.
@@ -70,8 +71,13 @@ function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryPr
                                     }}
                                 >
                                     <AveIcon name={"folder"} size={"medium"} />
-                                    <h4 className={"history-ws__item--name"}>{item.name}</h4>
-                                    <p className={"history-ws__item--path"} title={item.path}>
+                                    <h4 className={"ave-workspace-history__item-name"}>
+                                        {item.name}
+                                    </h4>
+                                    <p
+                                        className={"ave-workspace-history__item-path"}
+                                        title={item.path}
+                                    >
                                         {item.path}
                                     </p>
                                 </div>

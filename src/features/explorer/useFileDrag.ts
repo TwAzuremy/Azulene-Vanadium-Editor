@@ -334,7 +334,7 @@ export function useFileDrag({ scrollRef, rootPath, onMove, onPaste, onDragOut }:
         // The inline editor owns the pointer: dragging there selects text.
         if (target.closest("input:not([readonly])") !== null) return;
 
-        const row = target.closest<HTMLElement>(".file-list__row");
+        const row = target.closest<HTMLElement>(".ave-file-list__row");
 
         if (row === null) return;
 
@@ -342,7 +342,7 @@ export function useFileDrag({ scrollRef, rootPath, onMove, onPaste, onDragOut }:
 
         // Draft rows and rows the virtualizer is unmounting carry no usable path.
         if (path === null || path.length === 0) return;
-        if (row.classList.contains("file-list__row--draft")) return;
+        if (row.classList.contains("ave-file-list__row--draft")) return;
 
         point.current = { x: event.clientX, y: event.clientY };
         press.current = {
@@ -474,6 +474,16 @@ export function useFileDrag({ scrollRef, rootPath, onMove, onPaste, onDragOut }:
             window.removeEventListener("pointerup", onPointerUp);
             window.removeEventListener("pointercancel", onPointerCancel);
             window.removeEventListener("blur", onWindowBlur);
+
+            // Unmounting mid-drag must not leave the frame loop, the pointer
+            // capture or the store behind.
+            if (dragging.current) {
+                dragging.current = false;
+                useDragStore.getState().endDrag();
+            }
+
+            stopFrame();
+            releaseCapture();
         };
     }, [handOff, hoverPoint, releaseCapture, startFrame, stopFrame, swallowClick]);
 

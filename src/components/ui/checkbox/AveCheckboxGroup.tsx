@@ -1,5 +1,5 @@
 import "./ave-checkbox-group.scss";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { ComponentSize } from "@type/components/component.type.ts";
 import React, { forwardRef, useState } from "react";
 import type { AveCheckboxProps, AveCheckboxValue } from "./AveCheckbox.tsx";
@@ -112,7 +112,7 @@ function describeChild(node: React.ReactNode): string {
 
     const name = (type as { displayName?: string }).displayName ?? (type as { name?: string }).name;
 
-    return name === undefined ? "an unnamed component" : `<${name}>`;
+    return name === void 0 ? "an unnamed component" : `<${name}>`;
 }
 
 /**
@@ -162,7 +162,7 @@ const AveCheckboxGroup = forwardRef<HTMLDivElement, AveCheckboxGroupProps>(
 
         // Seeded once: children added later must not silently join the selection.
         const [innerValue, setInnerValue] = useState<AveCheckboxValue[]>(() => {
-            if (defaultValue !== undefined) return defaultValue;
+            if (defaultValue !== void 0) return defaultValue;
 
             return boxes.flatMap((box, index) => {
                 const seed = box.props.checked ?? box.props.defaultChecked;
@@ -178,7 +178,7 @@ const AveCheckboxGroup = forwardRef<HTMLDivElement, AveCheckboxGroupProps>(
                 {...props}
                 ref={ref}
                 role="group"
-                aria-disabled={disabled || undefined}
+                aria-disabled={disabled || void 0}
                 className={combinedClassName(
                     "ave-checkbox-group",
                     `ave-checkbox-group__direction--${direction}`,
@@ -193,7 +193,7 @@ const AveCheckboxGroup = forwardRef<HTMLDivElement, AveCheckboxGroupProps>(
                         checked: selected.includes(boxValue),
                         // `checked` makes the box controlled; React warns when both
                         // it and `defaultChecked` reach the input at once.
-                        defaultChecked: undefined,
+                        defaultChecked: void 0,
                         disabled: disabled || box.props.disabled,
                         size: box.props.size ?? size,
                         name: box.props.name ?? name,
@@ -209,7 +209,7 @@ const AveCheckboxGroup = forwardRef<HTMLDivElement, AveCheckboxGroupProps>(
                                     : [...selected, boxValue]
                                 : selected.filter((entry) => entry !== boxValue);
 
-                            if (value === undefined) setInnerValue(next);
+                            if (value === void 0) setInnerValue(next);
                             onChange?.(next, event);
                         },
                     });

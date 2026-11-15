@@ -14,7 +14,7 @@ let pending: Promise<unknown> = Promise.resolve();
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
     const next = pending.then(task, task);
 
-    pending = next.catch(() => undefined);
+    pending = next.catch(() => void 0);
 
     return next;
 }

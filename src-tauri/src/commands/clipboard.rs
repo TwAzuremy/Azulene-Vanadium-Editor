@@ -371,13 +371,15 @@ mod platform {
             return Ok(Vec::new());
         }
 
-        let mut cursor = unsafe { base.add(offset) }.cast::<u16>();
-        let end = unsafe { base.add(size) }.cast::<u16>();
+        // Only whole UTF-16 units are readable: an odd trailing byte cannot
+        // start a unit, and reading past it would step outside the payload.
+        let units = (size - offset) / 2;
+        let cursor = unsafe { base.add(offset) }.cast::<u16>();
         let mut current: Vec<u16> = Vec::new();
         let mut paths = Vec::new();
 
-        while cursor < end {
-            let unit = unsafe { std::ptr::read_unaligned(cursor) };
+        for index in 0..units {
+            let unit = unsafe { std::ptr::read_unaligned(cursor.add(index)) };
 
             if unit == 0 {
                 // An empty entry marks the end of the list (the second NUL).
@@ -390,8 +392,6 @@ mod platform {
             } else {
                 current.push(unit);
             }
-
-            cursor = unsafe { cursor.add(1) };
         }
 
         // A list missing its final NUL still yields its last path.
@@ -436,10 +436,10 @@ mod platform {
         // copy-style file list, so it must not fail the whole operation.
         let format = drop_effect_format();
 
-        if format != 0 {
-            if let Err(error) = set_bytes(format, &effect.to_le_bytes()) {
-                log::warn!("write_clipboard_files: failed to set the drop effect: {error}");
-            }
+        if format != 0
+            && let Err(error) = set_bytes(format, &effect.to_le_bytes())
+        {
+            log::warn!("write_clipboard_files: failed to set the drop effect: {error}");
         }
 
         log::debug!(

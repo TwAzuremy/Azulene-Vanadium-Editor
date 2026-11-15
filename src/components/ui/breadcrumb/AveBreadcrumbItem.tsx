@@ -117,7 +117,7 @@ function AveBreadcrumbItem({
                 <button
                     type={"button"}
                     className={"ave-breadcrumb__item"}
-                    aria-current={isLast ? "page" : undefined}
+                    aria-current={isLast ? "page" : void 0}
                     aria-expanded={open}
                     onClick={onSelect}
                 >
@@ -125,7 +125,7 @@ function AveBreadcrumbItem({
                 </button>
             </AvePopover.Content>
             <AvePopover.Trigger>
-                <div className={"ave-breadcrumb__fixed--container"}>
+                <div className={"ave-breadcrumb__fixed-container"}>
                     <AveScrollContainer
                         className={"ave-breadcrumb__list"}
                         horizontal={false}

@@ -11,12 +11,9 @@
         height: 100%;
         overflow: auto;
 
-        // Fading is a mask on the scrolling element itself, so the gradient
-        // stays pinned to the viewport edges while the content slides under
-        // it. Each axis contributes one mask layer -- an opaque one while that
-        // axis hides nothing -- and the layers are intersected, so one-axis and
-        // two-axis fading share the same rules. `data-fade` on the root lists
-        // the sides that currently have content hidden behind them.
+        // Fading is a mask on the scrolling element, so the gradient stays
+        // pinned to the viewport edges while the content slides under it.
+        // `data-fade` lists the sides that currently hide content.
         --scroll-fade-top: 0px;
         --scroll-fade-bottom: 0px;
         --scroll-fade-left: 0px;
@@ -24,8 +21,7 @@
         --scroll-fade-mask-vertical: linear-gradient(#000, #000);
         --scroll-fade-mask-horizontal: linear-gradient(#000, #000);
 
-        // The custom bars replace the native ones, which stay hidden on both
-        // engines so they never steal space from the content.
+        // Native bars stay hidden so they never take space from the content.
         scrollbar-width: none;
         -ms-overflow-style: none;
 
@@ -79,10 +75,8 @@
         );
     }
 
-    // The child combinator keeps the rule on this container's own viewport. As a
-    // descendant selector it also matched the viewports of scroll containers
-    // nested deeper -- a popover panel inside a horizontal path, for example --
-    // and took away the axis those containers were built to scroll.
+    // The child combinator keeps the rule on this container's own viewport:
+    // as a descendant selector it also matched nested scroll containers.
     &[data-vertical="false"] > &__viewport {
         overflow-y: hidden;
     }
@@ -97,10 +91,10 @@
         background: transparent;
         opacity: 0;
 
-        // The rail is interactive only while the bars are revealed (hover): a
-        // click on it jumps the slider, and wheel gestures are replayed on the
-        // viewport by the component. The slider itself keeps its own pointer
-        // events above the rail, so dragging never falls through to it.
+        // The rail is interactive only while the bars are revealed (hover):
+        // a click jumps the slider, and wheel gestures are replayed on the
+        // viewport. The slider keeps its own pointer events so dragging never
+        // falls through to the rail.
         pointer-events: none;
 
         transition:
@@ -134,8 +128,7 @@
 
         pointer-events: auto;
 
-        // Dragging must not be interpreted as a scroll gesture on touch, nor
-        // start a text selection inside the content.
+        // Dragging must not scroll on touch or start a text selection.
         touch-action: none;
         user-select: none;
 

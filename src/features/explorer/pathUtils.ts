@@ -11,6 +11,17 @@
  * different entry, so every helper here compares the normalised form.
  */
 
+/**
+ * Unifies separators so Windows (`C:\a\b`) and POSIX (`/a/b`) paths share one
+ * form, collapses repeated separators, and drops a trailing one — except for
+ * the POSIX root, which would otherwise become empty.
+ */
+export function normalizePath(path: string): string {
+    const unified = path.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+
+    return unified.length > 1 ? unified.replace(/\/$/, "") : unified;
+}
+
 /** Directory that contains `path`; `path` itself when it has no parent. */
 export function parentFolder(path: string): string {
     const index = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
@@ -31,12 +42,20 @@ export function parentFolder(path: string): string {
  * before matching prefixes, so that short form stays unambiguous.
  */
 function comparisonKey(path: string): string {
-    return path.toLowerCase().replace(/\\/g, "/").replace(/\/+$/, "");
+    return normalizePath(path).toLowerCase().replace(/\/+$/, "");
 }
 
 /** Whether both paths name the same entry, whatever their separators or case. */
 export function isSamePath(a: string, b: string): boolean {
     return comparisonKey(a) === comparisonKey(b);
+}
+
+/**
+ * Stable key for map and set lookups by path identity; equal to
+ * {@link comparisonKey}, exposed for callers that need a map key.
+ */
+export function pathKey(path: string): string {
+    return comparisonKey(path);
 }
 
 /** Whether `path` sits inside the directory `folder`, at any depth. */

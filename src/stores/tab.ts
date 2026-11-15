@@ -1,6 +1,6 @@
 import { create } from "zustand/react";
 import { log } from "@/log/log.ts";
-import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
+import { isPathInside, isSamePath, pathKey, rebasePath } from "@features/explorer/pathUtils.ts";
 
 /**
  * One open editor tab.
@@ -185,16 +185,36 @@ export const useTabStore = create<TabStore>((set, get) => ({
     renamePath: (path, nextPath, name) => {
         const { tabs, activeTabId } = get();
 
-        const nextTabs = tabs.map((tab) => {
+        // Renaming a folder can make a tab collide with one already open (a
+        // case-only rename, or a folder renamed onto one of its own entries):
+        // keep one tab per path identity, preferring the renamed entry.
+        const nextTabs: Tab[] = [];
+        const byPath = new Map<string, number>();
+
+        for (const tab of tabs) {
             const rebased = rebasePath(tab.path, path, nextPath);
+            const next =
+                rebased === tab.path
+                    ? tab
+                    : {
+                          id: rebased,
+                          path: rebased,
+                          name: isSamePath(tab.path, path) ? name : tab.name,
+                      };
 
-            if (rebased === tab.path) return tab;
+            if (next !== tab) log.debug("Rebasing the tab:", tab.path, "->", rebased);
 
-            const isRenamedEntry = isSamePath(tab.path, path);
-            log.debug("Rebasing the tab:", tab.path, "->", rebased);
+            const key = pathKey(next.id);
+            const existing = byPath.get(key);
 
-            return { id: rebased, path: rebased, name: isRenamedEntry ? name : tab.name };
-        });
+            if (existing === void 0) {
+                byPath.set(key, nextTabs.length);
+                nextTabs.push(next);
+            } else {
+                log.debug("Dropping a tab that now duplicates:", next.id);
+                nextTabs[existing] = next;
+            }
+        }
 
         set({
             tabs: nextTabs,

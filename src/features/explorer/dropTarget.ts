@@ -12,13 +12,13 @@
 import { parentFolder } from "./pathUtils.ts";
 
 /** A row, which carries its entry's absolute path in `data-key`. */
-const ROW_SELECTOR = ".file-list__row";
+const ROW_SELECTOR = ".ave-file-list__row";
 
 /** The surface the rows are laid out on; below them it is the workspace root. */
-const INNER_SELECTOR = ".file-list__inner";
+const INNER_SELECTOR = ".ave-file-list__inner";
 
 /** Class of the draft row: a new entry that does not exist on disk yet. */
-const DRAFT_CLASS = "file-list__row--draft";
+const DRAFT_CLASS = "ave-file-list__row--draft";
 
 /** What sits under a point: an entry's row, or the root's blank area. */
 export type DropTarget = { kind: "row"; path: string; isFolder: boolean } | { kind: "root" };

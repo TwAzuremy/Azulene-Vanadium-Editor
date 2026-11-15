@@ -1,6 +1,6 @@
 import "./ave-checkbox.scss";
-import { cssTimeToSeconds, getCssVar } from "@features/element/cssUtils.ts";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { cssTimeToSeconds, getCssVar } from "@lib/dom/css.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import React, { forwardRef, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ComponentSize } from "@type/components/component.type.ts";
 import AveIcon from "@ui/icon/AveIcon.tsx";
@@ -337,7 +337,7 @@ const AveCheckbox = Object.assign(
                 onChange?.(event);
                 onCheck?.(event.target.checked, event);
 
-                if (checked === undefined) {
+                if (checked === void 0) {
                     applyChecked(event.target.checked && !indeterminate, indeterminate);
                 }
             },

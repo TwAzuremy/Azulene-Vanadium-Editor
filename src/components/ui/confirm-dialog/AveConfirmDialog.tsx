@@ -136,7 +136,7 @@ function AveConfirmDialog({
                     ref={cancelRef}
                     className={"ave-confirm-dialog__operation--cancel"}
                     variant={cancelHighlighted ? "primary" : "transparent"}
-                    data-danger={danger === "cancel" ? "true" : undefined}
+                    data-danger={danger === "cancel" ? "true" : void 0}
                     text={
                         <AveText
                             tKey={cancelText ?? t("ave.confirm-dialog.cancel")}
@@ -150,7 +150,7 @@ function AveConfirmDialog({
                 <AveButton
                     className={"ave-confirm-dialog__operation--confirm"}
                     variant={confirmHighlighted ? "primary" : "transparent"}
-                    data-danger={danger === "confirm" ? "true" : undefined}
+                    data-danger={danger === "confirm" ? "true" : void 0}
                     text={
                         <AveText
                             tKey={confirmText ?? t("ave.confirm-dialog.confirm")}

@@ -1,8 +1,7 @@
 @use "@styles/abstracts/_mixins" as mx;
-@use "@styles/abstracts/_placeholders" as pc;
 
 .ave-icon-toggle-button {
-    @include pc.button-base;
+    @include mx.button-base;
 
     --button-radius: 12px;
     --button-bg-primary: var(--color-surface-subtle);
@@ -21,21 +20,21 @@
 
     @include mx.component-size();
 
-    >.ave-icon {
+    > .ave-icon {
         color: var(--color-text-secondary);
     }
 
     input[type="checkbox"] {
         display: none;
 
-        &~.ave-icon {
+        & ~ .ave-icon {
             transform: translateY(0px);
             transition:
                 color var(--duration-fast) var(--ease-standard),
                 transform var(--duration-theme-switch) var(--ease-spring-soft);
         }
 
-        &:checked~.ave-icon {
+        &:checked ~ .ave-icon {
             transform: translateY(calc(-100% - var(--space-2)));
         }
     }

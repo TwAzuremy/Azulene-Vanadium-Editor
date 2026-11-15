@@ -1,6 +1,6 @@
 import "./ave-text.scss";
 import React from "react";
-import { combinedClassName } from "@features/element/idProcessing.ts";
+import { combinedClassName } from "@lib/dom/className.ts";
 import { useTranslation } from "react-i18next";
 
 /**

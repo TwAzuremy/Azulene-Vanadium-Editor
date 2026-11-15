@@ -1,3 +1,4 @@
+import "./ave-file-list.scss";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -32,7 +33,7 @@ import { log } from "@/log/log.ts";
 import { validateEntryName } from "@features/explorer/entryName.ts";
 import { isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
 import { useFileDrag } from "@features/explorer/useFileDrag.ts";
-import FileMenu from "@layout/context-menu/FileMenu.tsx";
+import AveFileMenu from "@layout/context-menu/AveFileMenu.tsx";
 import { useTranslation } from "react-i18next";
 
 type AveFileListProps = {
@@ -388,13 +389,13 @@ function AveFileList({
     });
 
     // Rows opt into the custom menu through `data-context-menu="enable"` on
-    // `file-list__inner`; this provider only decides *which* menu those
+    // `ave-file-list__inner`; this provider only decides *which* menu those
     // right-clicks show. Placeholders and the scroll container stay opted out.
     // The menu receives the render api (with `close`) rather than the match
     // context: the row it acts on is derived from `target` inside the menu.
     useContextMenuProvider(
-        (context) => context.target.closest(".file-list__inner") !== null,
-        () => (api) => <FileMenu target={api.target} close={api.close} />,
+        (context) => context.target.closest(".ave-file-list__inner") !== null,
+        () => (api) => <AveFileMenu target={api.target} close={api.close} />,
     );
 
     // Bumped only to force a synchronous commit when the rendered range has
@@ -473,7 +474,7 @@ function AveFileList({
             if (!element) return;
 
             const key = element.dataset.key;
-            if (key === undefined) return;
+            if (key === void 0) return;
 
             virtualizer.elementsCache.set(key, element);
 
@@ -489,7 +490,12 @@ function AveFileList({
     );
 
     return (
-        <AveScrollContainer className="file-list" ref={scrollRef} horizontal={false} fade={true}>
+        <AveScrollContainer
+            className="ave-file-list"
+            ref={scrollRef}
+            horizontal={false}
+            fade={true}
+        >
             {/*
               Every branch is keyed: all three render a bare `<div>` in the same
               slot, so React would otherwise reuse one DOM node across states.
@@ -497,24 +503,28 @@ function AveFileList({
               reused node would carry that height into the empty placeholders.
             */}
             {searchResults === null && !hasWorkspace ? (
-                <div key="workspace-empty" className="file-list__empty" onClick={onOpenWorkspace}>
-                    <WorkspaceEmptyIll className={"file-list__empty__icon"} />
+                <div
+                    key="workspace-empty"
+                    className="ave-file-list__empty"
+                    onClick={onOpenWorkspace}
+                >
+                    <WorkspaceEmptyIll className={"ave-file-list__empty-icon"} />
                     <AveText tKey={"ave.explorer.file-list.workspace-empty"} canSelect={false} />
                 </div>
             ) : searchResults !== null && searchResults.length === 0 ? (
                 // A query is running and matched nothing; styled by the search UI.
-                <div key="search-empty" className={"file-search__empty"}>
-                    <SearchEmptyIll className={"file-search__empty__icon"} />
+                <div key="search-empty" className={"ave-file-list__search-empty"}>
+                    <SearchEmptyIll className={"ave-file-list__search-empty-icon"} />
                     <AveText tKey={"ave.explorer.file-list.search-empty"} canSelect={false} />
                 </div>
             ) : (
                 // `containerRef` owns the inner height; do not also render it.
                 <div
                     key="rows"
-                    className="file-list__inner"
+                    className="ave-file-list__inner"
                     ref={virtualizer.containerRef}
                     data-context-menu="enable"
-                    data-drop-target={rootTarget || undefined}
+                    data-drop-target={rootTarget || void 0}
                     onPointerDown={onPointerDown}
                     // Dragging runs on pointer events; a native drag the webview
                     // starts on its own (a selected name, a link) would cancel
@@ -523,18 +533,18 @@ function AveFileList({
                 >
                     {virtualizer.getVirtualItems().map((virtualRow) => {
                         const row = rows[virtualRow.index];
-                        const isDraft = draft !== null && draft.path === row.node.path;
+                        const isDraft = draft !== null && isSamePath(draft.path, row.node.path);
 
                         return (
                             <div
                                 key={virtualRow.key}
                                 className={
                                     isDraft
-                                        ? "file-list__row file-list__row--draft"
-                                        : "file-list__row"
+                                        ? "ave-file-list__row ave-file-list__row--draft"
+                                        : "ave-file-list__row"
                                 }
                                 data-key={String(virtualRow.key)}
-                                data-folder={row.node.isFolder ? "true" : undefined}
+                                data-folder={row.node.isFolder ? "true" : void 0}
                                 ref={registerRow}
                             >
                                 {/* Folders never open as tabs, so only a file can match the active tab. */}
@@ -547,8 +557,13 @@ function AveFileList({
                                         activeTabId !== null &&
                                         isSamePath(row.node.path, activeTabId)
                                     }
-                                    cut={cutPaths.includes(row.node.path)}
-                                    renaming={renamingPath === row.node.path}
+                                    cut={cutPaths.some((cutPath) =>
+                                        isSamePath(cutPath, row.node.path),
+                                    )}
+                                    renaming={
+                                        renamingPath !== null &&
+                                        isSamePath(renamingPath, row.node.path)
+                                    }
                                     creating={isDraft}
                                     onRename={handleRename}
                                     onRenameCancel={stopRename}

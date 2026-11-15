@@ -1,7 +1,4 @@
-// Button general appearance: variant, hover, disabled, micro-interaction animations
-// Relying on the CSS variables defined by each button itself:
-//   --button-bg-primary / --button-hover-color
-//   --color-surface-subtle / --color-text-disabled
+// Shared button appearance: variants, hover, disabled and press animation.
 @mixin button-base {
     &__variant {
         &--primary {
@@ -18,7 +15,6 @@
     }
 
     &:hover {
-
         .ave-text,
         .ave-icon {
             color: var(--button-hover-color);
@@ -26,7 +22,6 @@
     }
 
     &:is([disabled], :has(input:disabled)) {
-
         .ave-text,
         .ave-icon {
             color: var(--color-text-disabled);

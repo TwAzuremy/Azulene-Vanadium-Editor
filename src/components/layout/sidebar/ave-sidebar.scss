@@ -17,26 +17,26 @@
 
     transition: width var(--duration-slow) var(--ease-spring-soft);
 
-    >* {
+    > * {
         width: var(--layout-sidebar-width);
         transform: translateX(0);
         transition: transform var(--duration-fast) var(--ease-out) var(--duration-fast);
     }
 
-    .ave-title {
+    &__title {
         padding: var(--sidebar-padding);
 
         display: flex;
         align-items: center;
         gap: var(--space-2);
 
-        &__logo {
+        &-logo {
             user-select: none;
 
             @include mx.square-size(40px);
         }
 
-        &__text .ave-text {
+        &-text .ave-text {
             color: var(--color-brand);
             font-size: 1.5rem;
             line-height: 1.5em;
@@ -54,16 +54,16 @@
         display: flex;
         align-items: center;
 
-        .version-icon,
-        .ave-version {
+        .ave-sidebar__version-icon,
+        .ave-sidebar__version {
             color: var(--color-text-secondary);
         }
 
-        .version-icon {
+        .ave-sidebar__version-icon {
             margin-left: var(--space-2);
         }
 
-        .ave-version {
+        .ave-sidebar__version {
             margin-left: var(--space-1);
             font-size: var(--font-size-md);
             line-height: 1rem;
@@ -78,7 +78,7 @@
 html[data-collapse-sidebar="true"] .ave-sidebar {
     width: 0;
 
-    >* {
+    > * {
         transform: translateX(calc(-1 * var(--layout-sidebar-width)));
 
         transition: transform var(--duration-fast) var(--ease-out);

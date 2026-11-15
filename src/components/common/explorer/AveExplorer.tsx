@@ -52,6 +52,8 @@ const AveExplorer = () => {
     const cancelCreate = useCreateStore((state) => state.cancelCreate);
 
     const scrollRef = useRef<HTMLDivElement>(null);
+    // Identifies the latest workspace load, so a slow earlier one cannot commit.
+    const loadId = useRef(0);
     // Guards against a second request for a folder that is still loading.
     const loadingFolders = useRef<Set<string>>(new Set());
     // Folders named by watcher events since the last debounced refresh.
@@ -144,12 +146,25 @@ const AveExplorer = () => {
      * the history — so both routes share the listing and commit logic.
      */
     async function loadWorkspace(path: string) {
+        const requestId = ++loadId.current;
+
         log.debug("Loading the workspace at:", path);
 
         const name = (await basename(path)) || path;
         const entries = await fsApi.list(path);
 
+        // A newer pick or history entry started meanwhile: its listing is the
+        // one the window should show, not this earlier, slower answer.
+        if (requestId !== loadId.current) {
+            log.debug("Dropping a stale workspace load:", path);
+            return;
+        }
+
         log.info("Workspace loaded:", name, "| path:", path, "| entries:", entries.length);
+
+        // Read the committed workspace before replacing it: the render closure
+        // may be older than a workspace opened since it was captured.
+        const previous = useWorkspaceStore.getState().workspace;
 
         // Commit name and entries together, so a failed listing never leaves
         // the header pointing at a workspace whose files are not shown.
@@ -158,7 +173,7 @@ const AveExplorer = () => {
         // Tabs belong to the workspace that opened them: switching drops them
         // instead of leaving the bar and the breadcrumb on paths the new
         // workspace does not list. Re-opening the same folder keeps them.
-        if (workspace === null || !isSamePath(workspace.path, path)) {
+        if (previous === null || !isSamePath(previous.path, path)) {
             closeAllTabs();
         }
 
@@ -217,6 +232,13 @@ const AveExplorer = () => {
             notification.error(t("ave.notification.reveal.failed"));
         }
     }
+
+    const openFile = useCallback(
+        (node: FileEntry) => {
+            openTab(node.path, node.name);
+        },
+        [openTab],
+    );
 
     const toggleFolder = useCallback(
         async (node: FileEntry) => {
@@ -284,7 +306,7 @@ const AveExplorer = () => {
 
         const parent = rows.find((row) => isSamePath(row.node.path, draft.parentPath))?.node;
 
-        if (parent === undefined || !parent.isFolder) return;
+        if (parent === void 0 || !parent.isFolder) return;
         if (folders.get(parent.path)?.expanded) return;
 
         void toggleFolder(parent);
@@ -313,7 +335,7 @@ const AveExplorer = () => {
                 setFolders((prev) => {
                     const state = prev.get(folderPath);
 
-                    if (state === undefined) return prev;
+                    if (state === void 0) return prev;
 
                     const next = new Map(prev);
                     next.set(folderPath, { expanded: state.expanded, children });
@@ -416,7 +438,7 @@ const AveExplorer = () => {
         function onEntryRenamed(event: Event) {
             const detail = (event as CustomEvent<{ from: string; to: string }>).detail;
 
-            if (detail === undefined) return;
+            if (detail === void 0) return;
 
             const { from, to } = detail;
 
@@ -476,7 +498,7 @@ const AveExplorer = () => {
         function onEntryRemoved(event: Event) {
             const detail = (event as CustomEvent<{ path: string }>).detail;
 
-            if (detail === undefined) return;
+            if (detail === void 0) return;
 
             const { path } = detail;
 
@@ -620,9 +642,7 @@ const AveExplorer = () => {
                 rows={rows}
                 folders={folders}
                 onToggle={toggleFolder}
-                onOpenFile={(node) => {
-                    openTab(node.path, node.name);
-                }}
+                onOpenFile={openFile}
                 searchResults={searchResults}
                 hasWorkspace={workspace !== null}
                 onOpenWorkspace={() => {
