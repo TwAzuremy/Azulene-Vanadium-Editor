@@ -8,10 +8,13 @@
 //!
 //! ## Example
 //!
-//! ```no_run
+//! Not compiled: [`LayeredFs`] is crate-private, so a doctest (an external
+//! crate) cannot name it. The snippet documents the call shape.
+//!
+//! ```ignore
 //! # use tauri::AppHandle;
-//! # use azulene_vanadium_lib::FsError;
-//! # use azulene_vanadium_lib::utils::layered_fs::LayeredFs;
+//! # use crate::error::FsError;
+//! # use crate::utils::layered_fs::LayeredFs;
 //! # fn demo(app: AppHandle) -> Result<(), FsError> {
 //! let fs = LayeredFs::new(app);
 //!
