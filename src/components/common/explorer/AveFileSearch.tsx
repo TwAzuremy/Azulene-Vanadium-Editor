@@ -1,7 +1,7 @@
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { InputEvent } from "react";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
@@ -37,9 +37,13 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
     // every toggle unchecked and correct itself one frame later.
     const [searchOptions, setSearchOptions] = useState<SearchOption[]>(readSearchOptions);
 
-    // Bumped by every input, so a slow search for an older query cannot replace
+    // Bumped by every search, so a slow search for an older query cannot replace
     // the results of the query the user has already typed past.
     const latestSearch = useRef(0);
+
+    // The box is uncontrolled (`AveInput` debounces its events), so the native
+    // element is the source of truth for what is typed when a toggle changes.
+    const inputRef = useRef<HTMLInputElement>(null);
 
     // A workspace switch invalidates any search still in flight for the old one.
     useEffect(() => {
@@ -54,74 +58,114 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
     /**
      * Searches the open workspace and hands the matches to the file list.
      *
-     * `AveInput` already debounces `onInput` (200 ms) and drops IME
-     * composition, so this runs once the user pauses; Enter and blur flush a
-     * pending query immediately.
+     * Both the typed query and the toggles call this: the options are part of
+     * the request, so the same text can match differently after a toggle.
      */
-    async function onInput(e: InputEvent<HTMLInputElement>) {
-        const query = e.currentTarget.value.trim();
-        const searchId = ++latestSearch.current;
+    const runSearch = useCallback(
+        async (query: string) => {
+            const searchId = ++latestSearch.current;
 
-        // An empty query or no workspace ends the search: the list goes back to
-        // the tree. The id is bumped first so a search in flight is dropped.
-        if (query === "" || workspacePath === null) {
-            log.debug(
-                query === ""
-                    ? "Search cleared, showing the workspace tree."
-                    : "Search skipped, no workspace is open.",
-            );
-            onResults(null);
-            return;
-        }
-
-        const started = performance.now();
-        log.debug(
-            "Searching the workspace:",
-            workspacePath,
-            "| query:",
-            query,
-            "| options:",
-            searchOptions,
-        );
-
-        try {
-            const matches = await searchApi.find({
-                folder: workspacePath,
-                query,
-                ...toSearchFlags(searchOptions),
-            });
-
-            const elapsed = Math.round(performance.now() - started);
-
-            // A result for an older query is dropped instead of replacing what
-            // the latest one reports.
-            if (searchId !== latestSearch.current) {
-                log.debug("Dropping a stale search result:", query, "| matches:", matches.length);
+            // An empty query or no workspace ends the search: the list goes back
+            // to the tree. The id is bumped first so a search in flight is dropped.
+            if (query === "" || workspacePath === null) {
+                log.debug(
+                    query === ""
+                        ? "Search cleared, showing the workspace tree."
+                        : "Search skipped, no workspace is open.",
+                );
+                onResults(null);
                 return;
             }
 
-            log.debug("Search finished:", query, "| matches:", matches.length, "| ms:", elapsed);
-
-            // The backend reports the path and the file name; `ext` and `size`
-            // stay unknown — the list renders neither.
-            onResults(
-                matches.map((match) => ({
-                    path: match.path,
-                    name: match.name,
-                    isFolder: false,
-                    ext: "",
-                    size: 0,
-                })),
+            const started = performance.now();
+            log.debug(
+                "Searching the workspace:",
+                workspacePath,
+                "| query:",
+                query,
+                "| options:",
+                searchOptions,
             );
-        } catch (error) {
-            // A stale failure belongs to a query the user already replaced.
-            if (searchId !== latestSearch.current) return;
 
-            log.error("Failed to search the workspace:", error, "| query:", query);
-            notification.error(t("ave.notification.search.failed"));
-            onResults([]);
-        }
+            try {
+                const matches = await searchApi.find({
+                    folder: workspacePath,
+                    query,
+                    ...toSearchFlags(searchOptions),
+                });
+
+                const elapsed = Math.round(performance.now() - started);
+
+                // A result for an older query is dropped instead of replacing what
+                // the latest one reports.
+                if (searchId !== latestSearch.current) {
+                    log.debug(
+                        "Dropping a stale search result:",
+                        query,
+                        "| matches:",
+                        matches.length,
+                    );
+                    return;
+                }
+
+                log.debug(
+                    "Search finished:",
+                    query,
+                    "| matches:",
+                    matches.length,
+                    "| ms:",
+                    elapsed,
+                );
+
+                // The backend reports the path and the file name; `ext` and `size`
+                // stay unknown — the list renders neither.
+                onResults(
+                    matches.map((match) => ({
+                        path: match.path,
+                        name: match.name,
+                        isFolder: false,
+                        ext: "",
+                        size: 0,
+                    })),
+                );
+            } catch (error) {
+                // A stale failure belongs to a query the user already replaced.
+                if (searchId !== latestSearch.current) return;
+
+                log.error("Failed to search the workspace:", error, "| query:", query);
+                notification.error(t("ave.notification.search.failed"));
+                onResults([]);
+            }
+        },
+        [onResults, searchOptions, t, workspacePath],
+    );
+
+    /**
+     * `AveInput` already debounces this (200 ms) and drops IME composition, so a
+     * search starts once the user pauses; Enter and blur flush a pending query.
+     */
+    function onInput(e: InputEvent<HTMLInputElement>) {
+        void runSearch(e.currentTarget.value.trim());
     }
+
+    // The toggles narrow or widen what the same text matches, so re-run the
+    // search while the box still has a query. Mount is skipped: the initial
+    // selection is not a change, and an empty box has nothing to re-run.
+    const previousOptions = useRef(searchOptions);
+
+    useEffect(() => {
+        const previous = previousOptions.current;
+        previousOptions.current = searchOptions;
+
+        const changed =
+            previous.length !== searchOptions.length ||
+            previous.some((option) => !searchOptions.includes(option));
+
+        if (!changed) return;
+
+        const query = inputRef.current?.value.trim() ?? "";
+        if (query !== "") void runSearch(query);
+    }, [runSearch, searchOptions]);
 
     // The group emits plain values; keep only the toggles this build persists.
     function onOptionsChange(value: AveCheckboxValue[]) {
@@ -132,6 +176,7 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
         <div className={"ave-explorer__search"}>
             {/* The workspace is the search root: without one there is nothing to query. */}
             <AveInput
+                ref={inputRef}
                 size={"small"}
                 icon={<AveIcon name={"search"} size={"small"} />}
                 placeholder={t("ave.explorer.search.placeholder")}
