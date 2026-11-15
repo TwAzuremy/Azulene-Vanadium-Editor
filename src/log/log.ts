@@ -2,6 +2,17 @@ import { debug, info, warn, error } from "@tauri-apps/plugin-log";
 
 const isDev = import.meta.env.DEV;
 
+/**
+ * Deepest object nesting {@link safeStringify} keeps. An event handler's
+ * argument or a React node reaches thousands of objects through internal
+ * references, and formatting must never stall the caller — so the walk is cut
+ * at a depth no ordinary log payload needs.
+ */
+const MAX_DEPTH = 8;
+
+/** Longest string {@link safeStringify} returns; the backend log is one line per record. */
+const MAX_LENGTH = 8000;
+
 /** Signature of a `@tauri-apps/plugin-log` level writer. */
 type Writer = (message: string) => Promise<void>;
 
@@ -23,12 +34,20 @@ function getCircularReplacer() {
         if (value instanceof Error) return `${value.name}: ${value.message}`;
         if (typeof value !== "object" || value === null) return value;
 
+        // DOM nodes carry React's fibers as enumerable own properties, so
+        // stringifying one walks the whole rendered tree. Reporting the tag is
+        // enough to identify it in a log line.
+        if (typeof Node !== "undefined" && value instanceof Node) {
+            return `[${value.nodeName}]`;
+        }
+
         // `this` is the object holding `value`; unwind the ancestor path back
         // to it, so only the current branch is kept for the cycle test.
         while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) {
             ancestors.pop();
         }
         if (ancestors.includes(value)) return "[Circular]";
+        if (ancestors.length >= MAX_DEPTH) return "[Truncated]";
 
         ancestors.push(value);
         return value;
@@ -66,7 +85,8 @@ function describeError(e: Error): string {
  * {@link getCircularReplacer}, falling back to `toString`.
  *
  * Lossy by design: `Map` / `Set` serialize as `{}`, and `undefined` (or a
- * `symbol`) becomes its string form.
+ * `symbol`) becomes its string form. The walk is bounded by {@link MAX_DEPTH}
+ * and {@link MAX_LENGTH} so logging a large graph cannot stall the caller.
  */
 function safeStringify(value: unknown): string {
     if (typeof value === "string") return value;
@@ -77,7 +97,9 @@ function safeStringify(value: unknown): string {
     try {
         if (value instanceof Error) return describeError(value);
 
-        return JSON.stringify(value, getCircularReplacer()) ?? String(value);
+        const text = JSON.stringify(value, getCircularReplacer()) ?? String(value);
+
+        return text.length > MAX_LENGTH ? `${text.slice(0, MAX_LENGTH)}…[truncated]` : text;
     } catch {
         try {
             return Object.prototype.toString.call(value);

@@ -20,7 +20,11 @@ function AveSettings({ close }: AveSettingsProps) {
                     className={"ave-settings__close"}
                     icon={<AveIcon name={"close"} />}
                     clickAnimate={"off"}
-                    onClick={close}
+                    // Call through, do not hand `close` to the button itself:
+                    // the handler would receive the click event, which becomes
+                    // the dialog result and is then stringified by the debug
+                    // logger while it resolves the caller's promise.
+                    onClick={() => close()}
                 />
             </header>
         </div>
