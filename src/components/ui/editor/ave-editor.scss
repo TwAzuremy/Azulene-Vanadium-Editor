@@ -41,10 +41,6 @@
             caret-color: var(--color-text-primary);
         }
 
-        .cm-line {
-            padding: 0 var(--space-4);
-        }
-
         .cm-gutters {
             background: transparent;
             // No rule here: the gutter is the same surface as the text, and the
@@ -108,7 +104,7 @@
         }
 
         .cm-selectionMatch {
-            background: var(--color-warning-subtle);
+            background: var(--color-selection-match-background);
         }
     }
 }

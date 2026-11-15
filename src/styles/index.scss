@@ -101,13 +101,14 @@
     --palette-green-600: 0 161 61; // #00A13D — 3:1 icon on light surfaces
     --palette-green-900: 59 81 77; // #3B514D — matching-bracket wash on dark
 
-    // Azure and yellow — tree accents; the azure 100/900 pair is also the
-    // editor selection wash.
-    --palette-azure-100: 200 220 245; // #C8DCF5 — selection wash on light
+    // Azure and yellow — tree accents; azure-200/800 are the editor's
+    // selection-match highlight, azure-900 the dark selection wash.
+    --palette-azure-200: 146 186 253; // #92BAFD — selection match on light
     --palette-azure-400: 57 164 255; // #39A4FF — AA text on dark tints
     --palette-azure-500: 33 150 243; // #2196F3 — identity color
     --palette-azure-600: 0 106 180; // #006AB4 — AA text on light tints
-    --palette-azure-900: 36 58 86; // #243A56 — selection wash on dark
+    --palette-azure-800: 41 83 154; // #29539A — selection match on dark
+    --palette-azure-900: 62 68 81; // #3E4451 — selection wash on dark
     --palette-yellow-300: 255 197 61; // #FFC53D — identity color, folder wash
     --palette-yellow-700: 138 90 0; // #8A5A00 — AA text; shifted a touch toward amber
 
@@ -149,14 +150,19 @@
     --color-brand-strong: rgb(var(--palette-brand-700));
     --color-brand-subtle: rgb(var(--palette-brand-500) / var(--opacity-subtle));
 
-    // Selection — a washed azure; the glyph stays the primary text colour,
-    // which clears the wash by ~10:1 in both themes.
-    --color-selection-background: rgb(var(--palette-azure-100)); // #C8DCF5
+    // Selection — a quiet grey; the glyph stays the primary text colour,
+    // which clears the wash by ~11:1.
+    --color-selection-background: rgb(var(--palette-neutral-225)); // #E5E5E6
     --color-selection-foreground: rgb(var(--palette-neutral-900));
 
     // Matching pair (CodeMirror `matchingBracket`) — a quiet grey on light, a
     // deep teal on dark; the bracket glyphs keep their own colour on top.
     --color-matching-bracket-background: rgb(var(--palette-neutral-225)); // #E5E5E6
+
+    // Selection match (CodeMirror `selectionMatch`) — every other occurrence of
+    // the selected text; a stronger blue so it reads as a highlight, not a
+    // selection.
+    --color-selection-match-background: rgb(var(--palette-azure-200)); // #92BAFD
 
     // Active line (CodeMirror `activeLine`) — one neutral step above the canvas.
     --color-active-line-background: rgb(var(--palette-neutral-150)); // #F2F2F2
@@ -299,9 +305,10 @@ html[data-theme="dark"] {
     --color-brand-strong: rgb(var(--palette-brand-400));
 
     // Selection
-    --color-selection-background: rgb(var(--palette-azure-900)); // #243A56
+    --color-selection-background: rgb(var(--palette-azure-900)); // #3E4451
     --color-selection-foreground: rgb(var(--palette-neutral-100));
     --color-matching-bracket-background: rgb(var(--palette-green-900)); // #3B514D
+    --color-selection-match-background: rgb(var(--palette-azure-800)); // #29539A
 
     // Active line
     --color-active-line-background: rgb(var(--palette-neutral-975)); // #1E1E1E
