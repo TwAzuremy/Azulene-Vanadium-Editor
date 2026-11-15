@@ -4,7 +4,10 @@
 
     display: grid;
     grid-template-columns: var(--layout-sidebar-width) 1fr;
-    grid-template-rows: var(--layout-topbar-height) auto var(--layout-footer-height);
+    // The content row must be sized by the viewport, not by its own content:
+    // an `auto` row would grow with a long document and push the footer off
+    // screen instead of letting the editor scroll.
+    grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr) var(--layout-footer-height);
 
     transition: grid-template-columns var(--duration-slow) var(--ease-spring-soft);
 }

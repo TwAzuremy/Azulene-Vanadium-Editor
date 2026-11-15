@@ -1,0 +1,91 @@
+.ave-editor {
+    // The pane does not scroll on its own: the surrounding scroll container
+    // owns the viewport and the scrollbar, so the editor grows with its
+    // document and only fills the pane when the document is shorter than the
+    // visible area. The column layout lets CodeMirror's own column layout
+    // stretch to the pane through flex instead of a percentage height, which
+    // would not resolve against this auto-height box.
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+
+    color: var(--color-text-primary);
+    background: transparent;
+    padding: 0 var(--space-3);
+
+    font-family: var(--font-family-mono), var(--font-family-fallback), monospace;
+    font-size: var(--font-size-md);
+    line-height: var(--line-height-base);
+
+    // Every rule is scoped through `.cm-editor` (one extra class) so it wins
+    // over CodeMirror's injected base theme, which styles the same elements
+    // with its own light/dark variants and arrives in the document after this
+    // stylesheet.
+    .cm-editor {
+        flex: 1 1 auto;
+        background: transparent;
+
+        // The pane itself is the focus target; CodeMirror's ring would draw a
+        // rounded outline around a rectangular area.
+        &.cm-focused {
+            outline: none;
+        }
+
+        .cm-scroller {
+            flex: 1 1 auto;
+            font-family: inherit;
+        }
+
+        .cm-content {
+            padding: var(--space-3) 0;
+            caret-color: var(--color-text-primary);
+        }
+
+        .cm-line {
+            padding: 0 var(--space-4);
+        }
+
+        .cm-gutters {
+            background: transparent;
+            // No rule here: the gutter is the same surface as the text, and the
+            // base theme's light border (drawn on `.cm-gutters-before`) is
+            // cleared by the shorthand.
+            border: none;
+            color: var(--color-text-disabled);
+            user-select: none;
+        }
+
+        .cm-lineNumbers .cm-gutterElement {
+            padding: 0 var(--space-3) 0 var(--space-4);
+        }
+
+        // Only the text gets the highlight: a lit gutter would draw a separate
+        // strip to the left of the line instead of one continuous band.
+        .cm-activeLine {
+            background: var(--color-surface-subtle);
+        }
+
+        .cm-activeLineGutter {
+            background: transparent;
+            color: var(--color-text-secondary);
+        }
+
+        .cm-cursor,
+        .cm-dropCursor {
+            border-left-color: var(--color-text-primary);
+        }
+
+        // `drawSelection` paints the selection on its own layer, and the focused
+        // variant of that rule is the deepest selector the base theme ships.
+        // Matching it (with `ave-editor` prepended) is what overrides it without
+        // `!important`.
+        &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+        > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+            background: var(--color-brand-subtle);
+        }
+
+        .cm-selectionMatch {
+            background: var(--color-warning-subtle);
+        }
+    }
+}
