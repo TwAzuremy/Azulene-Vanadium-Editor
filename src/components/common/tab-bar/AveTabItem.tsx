@@ -43,6 +43,11 @@ type AveTabItemProps = {
  *
  * Selecting is left to the caller (`onSelect`), because which tab is active is
  * list-wide state owned by {@link AveTabBar}.
+ *
+ * A middle click closes the tab, the way browser tabs and editor tabs do. It is
+ * `auxclick`, not `mousedown`: the press itself starts nothing, so a middle
+ * press that turns into a scroll gesture still leaves the tab alone. The press
+ * is still cancelled so the webview does not arm its autoscroll cursor.
  */
 function AveTabItem({
     tabId,
@@ -61,6 +66,18 @@ function AveTabItem({
             data-dragging={dragging ? "true" : undefined}
             onClick={onSelect}
             onPointerDown={onPointerDown}
+            onMouseDown={(event) => {
+                if (event.button === 1) event.preventDefault();
+            }}
+            onAuxClick={(event) => {
+                // `onClick` only answers the primary button, so a middle click
+                // cannot select the tab on its way to closing it.
+                if (event.button !== 1) return;
+
+                event.preventDefault();
+                event.stopPropagation();
+                onClose?.();
+            }}
         >
             <AveIcon name={"file"} size={"small"} />
             <span className={"file-name"}>{name}</span>
