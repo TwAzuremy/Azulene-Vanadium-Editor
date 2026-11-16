@@ -74,7 +74,13 @@
 
     // Save/load mark. A dot is enough for "dirty" and "conflict", a spinner for
     // "working"; the status bar spells the state out.
+    //
+    // Hidden for now: the tab strip stays quiet until there is a setting to
+    // turn the marks on. The markup and states stay in place so enabling them
+    // later is only a matter of dropping this `display: none` behind a config
+    // flag (for example `[data-show-status="true"] &`).
     &__status {
+        display: none;
         flex: none;
         width: 6px;
         height: 6px;
