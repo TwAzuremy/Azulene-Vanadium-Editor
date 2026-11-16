@@ -6,19 +6,8 @@ import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import { useCallback, useEffect, useState } from "react";
 import AveBreadcrumb from "@ui/breadcrumb/AveBreadcrumb.tsx";
-import { useCaretStore } from "@/stores/caret.ts";
-import { useDocStore } from "@/stores/doc.ts";
-import { useTabStore } from "@/stores/tab.ts";
-import type { DocMeta } from "@type/editor/doc.ts";
-
-/** Display names for the encodings `stat_file` can report. */
-const ENCODING_LABELS: Record<DocMeta["encoding"], string> = {
-    utf8: "UTF-8",
-    utf8Bom: "UTF-8 BOM",
-    utf16Le: "UTF-16 LE",
-    utf16Be: "UTF-16 BE",
-    unknown: "—",
-};
+import AveCursorPosition from "@layout/footer/AveCursorPosition.tsx";
+import AveFileEncoding from "@layout/footer/AveFileEncoding.tsx";
 
 /**
  * Reads the collapse flag already present on `<html>`, if any, so mounting this
@@ -72,21 +61,6 @@ function AveFooter() {
         setCollapse((prev) => !prev);
     }, []);
 
-    const activeTabId = useTabStore((state) => state.activeTabId);
-    const meta = useDocStore((state) =>
-        activeTabId === null ? undefined : state.docs[activeTabId],
-    );
-    const caret = useCaretStore((state) => state.caret);
-
-    // Both readouts describe the file in the editor: without an open document
-    // they are omitted together with their dividers.
-    const encoding =
-        meta !== undefined && meta.phase === "ready" ? ENCODING_LABELS[meta.encoding] : null;
-    const cursor =
-        caret !== null && activeTabId !== null && caret.path === activeTabId
-            ? `${caret.line}:${caret.column}`
-            : null;
-
     return (
         <footer className={"ave-footer"}>
             <AveTooltip
@@ -108,14 +82,8 @@ function AveFooter() {
             </AveTooltip>
             <AveDivider direction={"vertical"} />
             <AveBreadcrumb />
-            <AveDivider direction={"vertical"} />
-            {encoding !== null && (
-                <span className={"file-encoding"}>{encoding}</span>
-            )}
-            <AveDivider direction={"vertical"} />
-            {cursor !== null && (
-                <span className={"cursor-position"}>{cursor}</span>
-            )}
+            <AveFileEncoding />
+            <AveCursorPosition />
         </footer>
     );
 }

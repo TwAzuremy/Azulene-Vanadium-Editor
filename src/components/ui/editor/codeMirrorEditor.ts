@@ -27,6 +27,25 @@ type CachedSlot = {
 const TAB_SPACES = "    ";
 
 /**
+ * 1-based column of `offset` within a line, counting Unicode code points.
+ *
+ * CodeMirror positions are UTF-16 code units, so subtracting `line.from` from
+ * the head reports two columns for astral characters such as emoji. Counting
+ * code points keeps the status bar consistent with what the editor shows.
+ */
+function columnAt(text: string, offset: number): number {
+    let column = 1;
+
+    for (let index = 0; index < offset;) {
+        const code = text.codePointAt(index) ?? 0;
+        index += code > 0xffff ? 2 : 1;
+        column += 1;
+    }
+
+    return column;
+}
+
+/**
  * Inserts one indentation unit at the cursor, or indents the selected lines.
  *
  * The unit comes from the `indentUnit` facet, configured per document when it
@@ -100,7 +119,7 @@ export function mountCodeMirrorEditor(
         useCaretStore.getState().setCaret({
             path: activePath,
             line: line.number,
-            column: head - line.from + 1,
+            column: columnAt(line.text, head - line.from),
         });
     }
 
@@ -322,7 +341,7 @@ export function mountCodeMirrorEditor(
         getCursor: () => {
             const range = view.state.selection.main;
             const line = view.state.doc.lineAt(range.head);
-            return { line: line.number, column: range.head - line.from + 1 };
+            return { line: line.number, column: columnAt(line.text, range.head - line.from) };
         },
         isFocused: () => view.hasFocus,
         trimCache: (maxCount, maxBytes) => {
