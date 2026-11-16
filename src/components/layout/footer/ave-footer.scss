@@ -9,9 +9,23 @@
 
     .ave-footer__collapse-button .ave-icon {
         transform: rotate(0);
-        transition:
-            transform var(--duration-fast) var(--ease-out),
-            color var(--duration-fast) var(--ease-standard);
+        transition: transform var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-standard);
+    }
+
+    .ave-divider {
+        display: none;
+        height: 100%;
+
+        &:has(+ :not(hr)) {
+            display: flex;
+        }
+    }
+
+    .file-encoding,
+    .cursor-position {
+        font-size: var(--font-size-sm);
+        color: var(--color-text-secondary);
     }
 }
 

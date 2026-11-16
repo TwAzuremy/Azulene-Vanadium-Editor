@@ -4,6 +4,7 @@ import { indentUnit } from "@codemirror/language";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { getRuntime, peekRuntime } from "@features/editor/docRuntime.ts";
+import { useCaretStore } from "@/stores/caret.ts";
 import { useDocStore } from "@/stores/doc.ts";
 import {
     AVE_EDITOR_IMPLEMENTATIONS,
@@ -89,7 +90,24 @@ export function mountCodeMirrorEditor(
     const readOnlyCompartment = new Compartment();
     const wrapCompartment = new Compartment();
 
+    /** Publishes the active caret to the status bar. */
+    function reportCaret(state: EditorState): void {
+        if (activePath === null) return;
+
+        const head = state.selection.main.head;
+        const line = state.doc.lineAt(head);
+
+        useCaretStore.getState().setCaret({
+            path: activePath,
+            line: line.number,
+            column: head - line.from + 1,
+        });
+    }
+
     const listener = EditorView.updateListener.of((update) => {
+        if (update.selectionSet || update.docChanged || update.focusChanged)
+            reportCaret(update.state);
+
         if (!update.docChanged || activePath === null) return;
 
         if (!applying) options.onVersion(activePath);
@@ -192,6 +210,7 @@ export function mountCodeMirrorEditor(
         view.setState(cached.state);
         activePath = slot.path;
         cached.usedAt = Date.now();
+        reportCaret(view.state);
 
         // Drop and re-insert so the Map's iteration order tracks recency.
         slots.delete(slot.path);

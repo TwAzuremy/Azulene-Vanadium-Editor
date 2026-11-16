@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import i18n from "i18next";
 import { ioApi } from "@/api/io.ts";
 import { useConfigStore } from "@/stores/config.ts";
+import { useCaretStore } from "@/stores/caret.ts";
 import { useDocStore } from "@/stores/doc.ts";
 import { useTabStore } from "@/stores/tab.ts";
 import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
@@ -101,6 +102,9 @@ function isDirty(path: string): boolean {
 /** Registers the mounted editor and activates a document that was waiting for it. */
 export function attachEditorHandle(next: AveEditorHandle | null): void {
     handle = next;
+
+    // The caret readout belongs to the editor that just went away.
+    if (next === null) useCaretStore.getState().setCaret(null);
 
     // Slots are opaque handles into the implementation that created them; a
     // remount (large tab -> editor tab) destroyed the old cache, so every
