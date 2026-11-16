@@ -76,6 +76,37 @@ export function normalizeEol(text: string): string {
     return text.includes("\r") ? text.replaceAll("\r\n", "\n").replaceAll("\r", "\n") : text;
 }
 
+/**
+ * Detects whether a document predominantly indents with tabs or spaces.
+ *
+ * Only the first lines are sampled: indentation style is a property of the
+ * file as a whole, and scanning a 50 MiB document to answer this would be
+ * wasteful. Files without a clear majority are treated as space-indented,
+ * matching the project default.
+ */
+export function detectIndentStyle(text: string): "tabs" | "spaces" {
+    let tabs = 0;
+    let spaces = 0;
+    let lines = 0;
+    let start = 0;
+
+    while (start < text.length && lines < 5000) {
+        const newline = text.indexOf("\n", start);
+        const end = newline === -1 ? text.length : newline;
+
+        if (text.charCodeAt(start) === 9) {
+            tabs += 1;
+        } else if (text.startsWith("    ", start)) {
+            spaces += 1;
+        }
+
+        start = end + 1;
+        lines += 1;
+    }
+
+    return tabs > spaces ? "tabs" : "spaces";
+}
+
 /** Longest line in `text`, counted in UTF-16 code units, taking the first `limit`. */
 export function longestLine(text: string, limit = 10 * 1024 * 1024): number {
     const capped = text.length > limit ? text.slice(0, limit) : text;

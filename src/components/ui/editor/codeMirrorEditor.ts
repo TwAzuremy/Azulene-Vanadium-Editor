@@ -1,6 +1,8 @@
 import { basicSetup } from "codemirror";
-import { Compartment, EditorState } from "@codemirror/state";
-import { drawSelection, EditorView, lineNumbers } from "@codemirror/view";
+import { indentLess } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { drawSelection, EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { getRuntime, peekRuntime } from "@features/editor/docRuntime.ts";
 import { useDocStore } from "@/stores/doc.ts";
 import {
@@ -19,6 +21,49 @@ type CachedSlot = {
     bytes: number;
     usedAt: number;
 };
+
+/** Indentation unit for space-indented files: four spaces, matching the project style. */
+const TAB_SPACES = "    ";
+
+/**
+ * Inserts one indentation unit at the cursor, or indents the selected lines.
+ *
+ * The unit comes from the `indentUnit` facet, configured per document when it
+ * is loaded: four spaces for space-indented files, a tab for tab-indented
+ * ones. CodeMirror's own indentation paths (auto-indent on Enter, indent on
+ * input, `indentLess` for Shift-Tab) read the same facet, so all of them stay
+ * consistent with the file's existing style.
+ */
+function insertIndent(view: EditorView): boolean {
+    const { state } = view;
+
+    if (state.facet(EditorState.readOnly)) return false;
+
+    const unit = state.facet(indentUnit);
+
+    if (state.selection.ranges.some((range) => !range.empty)) {
+        const changes: { from: number; insert: string }[] = [];
+
+        for (const range of state.selection.ranges) {
+            const first = state.doc.lineAt(range.from).number;
+            let last = state.doc.lineAt(range.to).number;
+
+            // A selection ending at the start of a line must not indent that
+            // line: the user selected up to the newline, not past it.
+            if (last > first && state.doc.lineAt(range.to).from === range.to) last -= 1;
+
+            for (let number = first; number <= last; number++) {
+                changes.push({ from: state.doc.line(number).from, insert: unit });
+            }
+        }
+
+        view.dispatch({ changes });
+        return true;
+    }
+
+    view.dispatch(state.replaceSelection(unit));
+    return true;
+}
 
 /**
  * Mounts a CodeMirror 6 view and implements the tab-switching cache.
@@ -76,9 +121,22 @@ export function mountCodeMirrorEditor(
         const readOnly = slotOptions.readOnly === true;
         const full = slotOptions.full !== false;
         const wrap = slotOptions.wrap !== false;
+        const indent = slotOptions.indent === "tabs" ? "\t" : TAB_SPACES;
 
         const base = full
-            ? [basicSetup, EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
+            ? [
+                  basicSetup,
+                  Prec.high(
+                      keymap.of([
+                          { key: "Tab", run: insertIndent },
+                          { key: "Shift-Tab", run: indentLess },
+                      ]),
+                  ),
+                  indentUnit.of(indent),
+                  EditorState.tabSize.of(4),
+                  EditorState.readOnly.of(readOnly),
+                  EditorView.editable.of(!readOnly),
+              ]
             : [
                   lineNumbers(),
                   drawSelection(),

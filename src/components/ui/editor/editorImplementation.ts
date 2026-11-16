@@ -50,6 +50,13 @@ export type SlotOptions = {
 
     /** `false` mounts the minimal extension set used for tier C. */
     full?: boolean;
+
+    /**
+     * Indentation unit of the file, detected when it is loaded. Tab-indented
+     * files keep tabs so pressing Tab or auto-indenting never mixes styles;
+     * everything else uses four spaces.
+     */
+    indent?: "tabs" | "spaces";
 };
 
 export type AveEditorHandle = {

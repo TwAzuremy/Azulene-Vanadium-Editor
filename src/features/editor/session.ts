@@ -16,7 +16,7 @@ import {
     setRuntimeScroll,
 } from "./docRuntime.ts";
 import { decideTier, refineForLongestLine } from "./tiers.ts";
-import { decodeFile, longestLine, normalizeEol } from "./codec.ts";
+import { decodeFile, detectIndentStyle, longestLine, normalizeEol } from "./codec.ts";
 import { saveDocument, type SaveOutcome } from "@features/autosave/saveDocument.ts";
 import type { DocMeta } from "@type/editor/doc.ts";
 import type { FsChanged } from "@type/explorer/fs.ts";
@@ -399,6 +399,7 @@ async function loadDocument(path: string, name: string): Promise<void> {
             readOnly: refined.readOnly,
             wrap: refined.wrap,
             full: refined.full,
+            indent: detectIndentStyle(text),
         });
 
         patch(path, {
@@ -591,14 +592,13 @@ export async function reloadDocument(path: string): Promise<void> {
             readOnly: decision.readOnly,
             wrap: decision.wrap,
             full: decision.full,
+            indent: detectIndentStyle(text),
         });
 
-        if (activePath === path) {
-            handle?.replaceAll(text);
-        } else {
-            handle?.releaseSlot(path);
-            runtime.slot = null;
-        }
+        // The cached state was built with the old text and indentation unit;
+        // drop it so activateNow rebuilds it from the reloaded content.
+        handle?.releaseSlot(path);
+        runtime.slot = null;
 
         patch(path, {
             phase: "ready",
@@ -613,6 +613,8 @@ export async function reloadDocument(path: string): Promise<void> {
             saveState: "clean",
             error: null,
         });
+
+        if (activePath === path) activateNow(path);
     } catch (error) {
         log.error(`Failed to reload ${path}`, error);
     }
