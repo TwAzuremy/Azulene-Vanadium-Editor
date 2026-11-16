@@ -98,9 +98,9 @@ async function performSave(path: string, request: SaveRequest): Promise<SaveOutc
         let chain: Promise<unknown> = Promise.resolve();
         let failed = false;
 
-        // A rope leaf may end between the two halves of a surrogate pair; the
-        // high half is carried into the next chunk so UTF-8 encoding does not
-        // turn it into U+FFFD.
+        // A rope leaf may end between the two halves of a surrogate pair;
+        // the high half is carried into the next chunk so UTF-8 encoding
+        // does not turn it into U+FFFD.
         let carry = "";
 
         const write = (text: string) => {
@@ -139,7 +139,6 @@ async function performSave(path: string, request: SaveRequest): Promise<SaveOutc
         await chain;
 
         const commit = await ioApi.saveCommit(sessionId);
-        sessionId = null;
 
         if (commit.kind === "conflict") {
             store.patch(path, {
@@ -167,7 +166,10 @@ async function performSave(path: string, request: SaveRequest): Promise<SaveOutc
         const normalized = normalizeError(error);
         log.error(`Autosave failed for ${path}: ${normalized.message}`);
 
-        if (sessionId !== null) await ioApi.saveAbort(sessionId);
+        // `typeof` rather than `!== null`: flow analysis misreads this branch
+        // as null-only, and some IDE inspections then offer a "simplify to
+        // false" fix that would leak the session's temp file.
+        if (typeof sessionId === "string") await ioApi.saveAbort(sessionId);
 
         store.patch(path, {
             saveState: "failed",
