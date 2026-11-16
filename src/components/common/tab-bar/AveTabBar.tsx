@@ -10,7 +10,7 @@ import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import AveTabItem from "./AveTabItem.tsx";
 import { useTabStore } from "@/stores/tab.ts";
 import { useTabReorder } from "@features/tab-bar/useTabReorder.ts";
-import { closeDocument, focusActiveDocument } from "@features/editor/session.ts";
+import { closeDocument, requestEditorFocus } from "@features/editor/session.ts";
 
 /** Distance in pixels the list moves for one click on an arrow button. */
 const SCROLL_STEP = 192;
@@ -127,7 +127,7 @@ function AveTabBar() {
      */
     const selectTab = useCallback(
         (tabId: string) => {
-            if (tabId === activeTabId) focusActiveDocument();
+            if (tabId === activeTabId) requestEditorFocus();
             else activateTab(tabId);
         },
         [activeTabId, activateTab],

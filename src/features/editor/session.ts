@@ -39,6 +39,26 @@ type TimerEntry = {
 let handle: AveEditorHandle | null = null;
 let activePath: string | null = null;
 
+/**
+ * Path whose activation should take keyboard focus, if any.
+ *
+ * Set when the user opens or switches to a document; consumed by
+ * {@link focusActiveDocument} once that document is ready. Cleared on any
+ * `focusin` outside the editor so a slow load cannot steal focus from a field
+ * the user has already moved on to.
+ */
+let pendingFocusPath: string | null = null;
+
+if (typeof window !== "undefined") {
+    window.addEventListener(
+        "focusin",
+        () => {
+            pendingFocusPath = null;
+        },
+        true,
+    );
+}
+
 const slotOptions = new Map<string, SlotOptions>();
 const timers = new Map<string, TimerEntry>();
 const loading = new Map<string, Promise<void>>();
@@ -111,7 +131,7 @@ export function attachEditorHandle(next: AveEditorHandle | null): void {
     // cached state must be recreated on demand even though the text survives.
     for (const [, runtime] of runtimeEntries()) runtime.slot = null;
 
-    if (activePath !== null) activateNow(activePath, false);
+    if (activePath !== null) activateNow(activePath);
 }
 
 /** Called from the tab effect: flushes the previous document, then shows `path`. */
@@ -140,6 +160,11 @@ export function setActiveDocument(path: string | null, name?: string): void {
     }
 
     activePath = path;
+
+    // The click that chooses a tab leaves focus on the tab strip; remember that
+    // this activation owns the focus request so it can be applied once the
+    // document is ready (see `focusActiveDocument`).
+    pendingFocusPath = path;
 
     if (path !== null) void ensureDocument(path, name);
 }
@@ -432,7 +457,7 @@ async function loadDocument(path: string, name: string): Promise<void> {
     }
 }
 
-function activateNow(path: string, focus = true): void {
+function activateNow(path: string): void {
     if (handle === null) return;
 
     const meta = docs()[path];
@@ -452,15 +477,6 @@ function activateNow(path: string, focus = true): void {
     if (settings.restoreScroll !== false && runtime.scroll !== null) {
         handle.setScroll(runtime.scroll);
     }
-
-    // Opening a file or switching tabs should leave the caret ready in the
-    // editor. The click that requested the switch focused the tab strip, so
-    // restoring focus only when the editor already had it would never fire.
-    //
-    // A freshly loaded document patches `phase` to "ready" in this same tick,
-    // while React has not yet removed the pane's `inert` attribute; that path
-    // is covered by the effect in `AveContent` that runs after the commit.
-    if (focus && settings.focusOnSwitch !== false) handle.focus();
 
     handle.trimCache(settings.stateCacheCount ?? 5, settings.stateCacheBytes ?? 128 * 1024 * 1024);
 }
@@ -625,7 +641,7 @@ export async function reloadDocument(path: string): Promise<void> {
             error: null,
         });
 
-        if (activePath === path) activateNow(path, false);
+        if (activePath === path) activateNow(path);
     } catch (error) {
         log.error(`Failed to reload ${path}`, error);
     }
@@ -739,16 +755,39 @@ export function getActivePath(): string | null {
 }
 
 /**
- * Focuses the active document's editor, if one is showing.
+ * Focuses the editor when the current activation asked for it.
  *
- * Called when a click lands on the tab strip: re-selecting the active tab does
- * not change `activeTabId`, so the content effect has nothing to react to.
+ * This is the single place that applies `editor.focusOnSwitch`: the tab effect
+ * and re-clicking the active tab both go through it. It does nothing when the
+ * request is stale, the document is not ready (the effect runs again once it
+ * is), or the user has already focused something else.
  */
 export function focusActiveDocument(): void {
-    if (handle === null || activePath === null) return;
+    const path = pendingFocusPath;
+    if (path === null) return;
 
-    const meta = docs()[activePath];
+    if (config().focusOnSwitch === false) {
+        pendingFocusPath = null;
+        return;
+    }
+
+    if (path !== activePath) return;
+
+    const meta = docs()[path];
     if (meta === undefined || meta.phase !== "ready" || meta.mode !== "editor") return;
+    if (handle === null) return;
 
+    pendingFocusPath = null;
     handle.focus();
+}
+
+/**
+ * Requests editor focus for the tab that is already active.
+ *
+ * Re-selecting the active tab changes no state, so the content effect cannot
+ * run; this sets the same pending request it would have set.
+ */
+export function requestEditorFocus(): void {
+    pendingFocusPath = activePath;
+    focusActiveDocument();
 }
