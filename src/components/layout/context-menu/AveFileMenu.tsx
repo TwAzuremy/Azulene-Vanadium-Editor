@@ -12,10 +12,11 @@ import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
 import { useRenameStore } from "@/stores/rename.ts";
 import { useCreateStore } from "@/stores/create.ts";
 import { useTabStore } from "@/stores/tab.ts";
+import { forgetDocumentTree, renameDocumentTree } from "@features/editor/session.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
-import { parentFolder } from "@features/explorer/pathUtils.ts";
+import { isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import type { ClipboardFiles } from "@/types/explorer/fs.ts";
 
@@ -176,6 +177,16 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
             // that created nothing (e.g. into the same folder) leaves the
             // clipboard alone, so the user can still paste elsewhere.
             if (clipboard.cut && result.paths.length > 0) {
+                // A cut moved the entries: any open document under them has to
+                // follow, or autosave would keep writing to the old path.
+                result.paths.forEach((next, index) => {
+                    const from = clipboard.paths[index];
+
+                    if (from !== undefined && !isSamePath(from, next)) {
+                        renameDocumentTree(from, next);
+                    }
+                });
+
                 clearCut();
                 await clipboardApi.clear();
             }
@@ -265,6 +276,8 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
 
             // A deleted entry cannot stay open in a tab, and a cut mark for it
             // would describe an entry that no longer exists.
+            // The file is gone, so its buffer can only be dropped.
+            forgetDocumentTree(path);
             removeTabPath(path);
 
             // The explorer caches folders by path; it listens for this event to

@@ -1,66 +1,285 @@
-import { basicSetup, EditorView } from "codemirror";
-import type {
-    AveEditorImplementation,
-    AveEditorImplementationOptions,
+import { basicSetup } from "codemirror";
+import { Compartment, EditorState } from "@codemirror/state";
+import { drawSelection, EditorView, lineNumbers } from "@codemirror/view";
+import { getRuntime, peekRuntime } from "@features/editor/docRuntime.ts";
+import { useDocStore } from "@/stores/doc.ts";
+import {
+    AVE_EDITOR_IMPLEMENTATIONS,
+    type AveEditorImplementation,
+    type AveEditorImplementationOptions,
+    type DocumentSnapshot,
+    type EditorSlot,
+    type ScrollPosition,
+    type SlotOptions,
 } from "./editorImplementation.ts";
-import { scrollCursorIntoView } from "./scrollCursorIntoView.ts";
+
+type CachedSlot = {
+    state: EditorState;
+    scroll: ScrollPosition | null;
+    bytes: number;
+    usedAt: number;
+};
 
 /**
- * Mounts the CodeMirror 6 implementation under `host`.
+ * Mounts a CodeMirror 6 view and implements the tab-switching cache.
  *
- * One {@link EditorView} is created per mount and kept for the mount's
- * lifetime, because CodeMirror owns the DOM below the host and React never
- * re-renders it; `destroy` tears it down again. The extension set is the stock
- * `basicSetup` from the `codemirror` meta package — line numbers, history,
- * search keymap, bracket matching, autocompletion, active-line highlighting —
- * plus line wrapping, which keeps a single narrow document pane free of a
- * horizontal scrollbar.
- *
- * No language extension is configured, so the buffer is a plain text document:
- * nothing is highlighted, and the default highlight style that `basicSetup`
- * carries never matches anything. File-backed tabs can add a language later
- * through `@codemirror/language-data`, for example by appending
- * `LanguageDescription.matchFilename(languages, path)?.load()` to the
- * extensions once the tab's path is known; keeping that decision out of the
- * component is what makes the text default explicit.
+ * Only one `EditorView` exists for the whole pane. Every open document owns an
+ * `EditorState`; switching tabs is `view.setState(state)` — the cursor,
+ * selection, undo history and folds come back without rebuilding text. States
+ * are kept in an LRU map bounded by count and estimated text size.
  */
 export function mountCodeMirrorEditor(
     host: HTMLElement,
     options: AveEditorImplementationOptions,
 ): AveEditorImplementation {
-    const view = new EditorView({
-        doc: options.value,
-        parent: host,
-        extensions: [
-            basicSetup,
-            EditorView.lineWrapping,
-            EditorView.updateListener.of((update) => {
-                if (update.docChanged) options.onChange(update.state.doc.toString());
+    const slots = new Map<string, CachedSlot>();
+    let activePath: string | null = null;
 
-                // The scroll container, not the editor's own scroller, owns
-                // scrolling. CodeMirror only asks for a scroll when an update
-                // requests it; a paste or a programmatic dispatch can move the
-                // cursor out of sight without one, so reveal it explicitly
-                // after the view has measured the new layout.
-                if (!update.docChanged && !update.selectionSet) return;
-                const view = update.view;
-                window.requestAnimationFrame(() => scrollCursorIntoView(view));
-            }),
-        ],
+    // True while a programmatic replacement (reload) is being dispatched: it
+    // changes the document but must not count as a user edit.
+    let applying = false;
+
+    // Compartments live for the lifetime of the view; states created later can
+    // still reference them.
+    const readOnlyCompartment = new Compartment();
+    const wrapCompartment = new Compartment();
+
+    const listener = EditorView.updateListener.of((update) => {
+        if (!update.docChanged || activePath === null) return;
+
+        if (!applying) options.onVersion(activePath);
+
+        // Keep the cached state in step with the view, otherwise
+        // `snapshotOf(activePath)` — used to flush a tab just before switching
+        // away — would describe the text as it was when the tab was activated.
+        const cached = slots.get(activePath);
+        if (cached !== undefined) cached.state = update.state;
+
+        const runtime = peekRuntime(activePath);
+        if (runtime !== undefined) {
+            runtime.text = update.state.doc.toString();
+            runtime.bytes = runtime.text.length * (runtime.utf16 ? 2 : 1);
+        }
     });
 
+    const view = new EditorView({
+        state: EditorState.create({ doc: options.initialValue, extensions: [listener] }),
+        parent: host,
+    });
+
+    /** Outer scrolling container, when the editor is inside one. */
+    function scrollHost(): HTMLElement | null {
+        return host.closest<HTMLElement>(".ave-scroll-container__viewport");
+    }
+
+    function buildState(text: string, slotOptions: SlotOptions = {}): EditorState {
+        const readOnly = slotOptions.readOnly === true;
+        const full = slotOptions.full !== false;
+        const wrap = slotOptions.wrap !== false;
+
+        const base = full
+            ? [basicSetup, EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
+            : [
+                  lineNumbers(),
+                  drawSelection(),
+                  EditorState.readOnly.of(true),
+                  EditorView.editable.of(false),
+              ];
+
+        return EditorState.create({
+            doc: text,
+            extensions: [
+                ...base,
+                readOnlyCompartment.of(EditorState.readOnly.of(readOnly)),
+                wrapCompartment.of(wrap ? EditorView.lineWrapping : []),
+                listener,
+            ],
+        });
+    }
+
+    function slotFor(path: string): CachedSlot | undefined {
+        return slots.get(path);
+    }
+
+    function createSlot(path: string, text: string, slotOptions: SlotOptions = {}): EditorSlot {
+        const state = buildState(text, slotOptions);
+        slots.set(path, {
+            state,
+            scroll: getRuntime(path).scroll,
+            bytes: text.length * (getRuntime(path).utf16 ? 2 : 1),
+            usedAt: Date.now(),
+        });
+        return { kind: "codemirror", path };
+    }
+
+    function capture(): EditorSlot | null {
+        if (activePath === null) return null;
+
+        const slot = slotFor(activePath);
+        if (slot !== undefined) {
+            slot.state = view.state;
+            slot.scroll = getScroll();
+            slot.usedAt = Date.now();
+        }
+
+        return { kind: "codemirror", path: activePath };
+    }
+
+    function activate(slot: EditorSlot): void {
+        const cached = slotFor(slot.path);
+        if (cached === undefined) return;
+
+        // `setState` swaps text, selection, undo history and scroll metrics in
+        // one transaction; restoring scroll afterwards avoids a visible jump.
+        view.setState(cached.state);
+        activePath = slot.path;
+        cached.usedAt = Date.now();
+
+        // Drop and re-insert so the Map's iteration order tracks recency.
+        slots.delete(slot.path);
+        slots.set(slot.path, cached);
+
+        if (cached.scroll !== null) {
+            const scroll = cached.scroll;
+            // Two frames: the first lets CodeMirror measure the new document,
+            // the second sets the final scroll offset once heights settle.
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => setScroll(scroll));
+            });
+        }
+    }
+
+    function getScroll(): ScrollPosition {
+        const outer = scrollHost();
+        return {
+            top: outer?.scrollTop ?? view.scrollDOM.scrollTop,
+            left: outer?.scrollLeft ?? view.scrollDOM.scrollLeft,
+        };
+    }
+
+    function setScroll(scroll: ScrollPosition): void {
+        const outer = scrollHost();
+        if (outer !== null) {
+            outer.scrollTop = scroll.top;
+            outer.scrollLeft = scroll.left;
+        }
+        view.scrollDOM.scrollTop = scroll.top;
+    }
+
+    function buildSnapshot(doc: EditorState["doc"], path: string): DocumentSnapshot {
+        const runtime = path === "" ? undefined : peekRuntime(path);
+        const version = runtime?.version ?? 0;
+
+        return {
+            version,
+            length: doc.length,
+            forEachChunk: (chunkChars, fn) => {
+                let buffer = "";
+                let offsetBytes = 0;
+                const encoder = new TextEncoder();
+
+                const iter = doc.iter();
+
+                while (!iter.next().done) {
+                    buffer += iter.value;
+
+                    if (buffer.length >= chunkChars) {
+                        fn(buffer, offsetBytes);
+                        offsetBytes += encoder.encode(buffer).length;
+                        buffer = "";
+                    }
+                }
+
+                if (buffer !== "") fn(buffer, offsetBytes);
+            },
+        };
+    }
+
+    function snapshot(): DocumentSnapshot {
+        return buildSnapshot(view.state.doc, activePath ?? "");
+    }
+
+    function snapshotOf(path: string): DocumentSnapshot | null {
+        const cached = slotFor(path);
+        return cached === undefined ? null : buildSnapshot(cached.state.doc, path);
+    }
+
+    function getText(): string {
+        return view.state.doc.toString();
+    }
+
+    function replaceAll(text: string): void {
+        applying = true;
+        try {
+            view.dispatch({
+                changes: { from: 0, to: view.state.doc.length, insert: text },
+            });
+        } finally {
+            applying = false;
+        }
+    }
+
     return {
-        setValue(value) {
-            const doc = view.state.doc;
-            if (doc.toString() === value) return;
-
-            view.dispatch({ changes: { from: 0, to: doc.length, insert: value } });
+        getText,
+        replaceAll,
+        snapshot,
+        snapshotOf,
+        createSlot,
+        activate,
+        capture,
+        releaseSlot: (path) => {
+            slots.delete(path);
+            getRuntime(path).slot = null;
         },
+        renameSlot: (from, to) => {
+            const cached = slots.get(from);
+            if (cached !== undefined) {
+                slots.delete(from);
+                slots.set(to, cached);
+            }
+            if (activePath === from) activePath = to;
+        },
+        getScroll,
+        setScroll,
+        focus: () => view.focus(),
+        getCursor: () => {
+            const range = view.state.selection.main;
+            const line = view.state.doc.lineAt(range.head);
+            return { line: line.number, column: range.head - line.from + 1 };
+        },
+        isFocused: () => view.hasFocus,
+        trimCache: (maxCount, maxBytes) => {
+            let bytes = 0;
+            for (const slot of slots.values()) bytes += slot.bytes;
 
-        // CodeMirror appended its DOM under the host, so leaving the view alive
-        // after unmount would keep its observers, timers and listeners around.
-        destroy() {
+            while (slots.size > maxCount || (bytes > maxBytes && slots.size > 1)) {
+                const victim = [...slots.entries()].find(([path]) => {
+                    if (path === activePath) return false;
+
+                    // A dirty tab's buffer only exists in this cache; dropping
+                    // it would silently discard edits whose save failed.
+                    const runtime = peekRuntime(path);
+                    const meta = useDocStore.getState().docs[path];
+                    const dirty =
+                        runtime !== undefined &&
+                        meta !== undefined &&
+                        runtime.version > meta.savedVersion;
+
+                    return !dirty;
+                });
+                if (victim === undefined) break;
+
+                slots.delete(victim[0]);
+                bytes -= victim[1].bytes;
+                getRuntime(victim[0]).slot = null;
+            }
+        },
+        destroy: () => {
             view.destroy();
+            slots.clear();
+            activePath = null;
         },
     };
 }
+
+AVE_EDITOR_IMPLEMENTATIONS.codemirror = mountCodeMirrorEditor;

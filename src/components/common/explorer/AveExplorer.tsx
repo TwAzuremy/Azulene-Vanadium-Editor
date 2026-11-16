@@ -17,6 +17,7 @@ import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUti
 import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { useTabStore } from "@/stores/tab.ts";
+import { closeAllDocuments } from "@features/editor/session.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { useCreateStore } from "@/stores/create.ts";
 import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
@@ -44,7 +45,6 @@ const AveExplorer = () => {
     const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
     const { history, remember, clear } = useWorkspaceHistory();
     const openTab = useTabStore((state) => state.openTab);
-    const closeAllTabs = useTabStore((state) => state.closeAllTabs);
 
     // A pending creation adds a draft row to the tree before anything exists on
     // disk; the row's editor commits the name to the backend.
@@ -174,7 +174,9 @@ const AveExplorer = () => {
         // instead of leaving the bar and the breadcrumb on paths the new
         // workspace does not list. Re-opening the same folder keeps them.
         if (previous === null || !isSamePath(previous.path, path)) {
-            closeAllTabs();
+            // Closing through the session saves dirty buffers first; the tab
+            // store alone would drop them.
+            void closeAllDocuments();
         }
 
         // A new workspace starts collapsed, at the top of the list.

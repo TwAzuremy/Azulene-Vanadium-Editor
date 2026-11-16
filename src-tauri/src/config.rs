@@ -95,6 +95,77 @@ macro_rules! config_pair {
 /// `load` and `save` cannot drift apart.
 const CONFIG_REL: &str = "config.json";
 
+/// Editor, autosave and tab-cache limits.
+///
+/// Thresholds are byte counts; `state_cache_bytes` is an estimate of the text
+/// held by cached CodeMirror states, not exact memory. Times are milliseconds.
+/// The autosave bounds are deliberately conservative (debounce plus a maximum
+/// wait) so a burst of typing cannot postpone a save indefinitely.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EditorConfig {
+    /// Files up to this size load with the full editor experience.
+    pub medium_file_bytes: u32,
+
+    /// Above this size CodeMirror opens read-only by default.
+    pub large_file_bytes: u32,
+
+    /// Above this size the windowed read-only viewer is used.
+    pub huge_file_bytes: u32,
+
+    /// Files above this size are not opened at all.
+    pub max_open_bytes: u32,
+
+    /// Files above this size are read-only regardless of the tier default.
+    pub read_only_above_bytes: u32,
+
+    pub autosave_enabled: bool,
+    pub autosave_debounce_ms: u32,
+    pub autosave_max_wait_ms: u32,
+    pub autosave_on_blur: bool,
+    pub autosave_fsync: bool,
+
+    /// Number of cached CodeMirror states kept for fast tab switches.
+    pub state_cache_count: u32,
+
+    /// Estimated text bytes allowed across all cached states.
+    pub state_cache_bytes: u32,
+
+    pub restore_scroll: bool,
+    pub focus_on_switch: bool,
+    pub cold_switch_reload: bool,
+
+    /// How many documents may load at once.
+    pub open_concurrency: u32,
+
+    /// How long closing a dirty tab waits for the autosave before asking.
+    pub close_wait_ms: u32,
+}
+
+impl Default for EditorConfig {
+    fn default() -> Self {
+        Self {
+            medium_file_bytes: 1024 * 1024,
+            large_file_bytes: 10 * 1024 * 1024,
+            huge_file_bytes: 50 * 1024 * 1024,
+            max_open_bytes: 500 * 1024 * 1024,
+            read_only_above_bytes: 10 * 1024 * 1024,
+            autosave_enabled: true,
+            autosave_debounce_ms: 1000,
+            autosave_max_wait_ms: 2000,
+            autosave_on_blur: true,
+            autosave_fsync: false,
+            state_cache_count: 5,
+            state_cache_bytes: 128 * 1024 * 1024,
+            restore_scroll: true,
+            focus_on_switch: true,
+            cold_switch_reload: true,
+            open_concurrency: 2,
+            close_wait_ms: 3000,
+        }
+    }
+}
+
 // Single source of truth for the config fields; adding a setting is a one-line
 // change in the block below.
 config_pair! {
@@ -105,6 +176,7 @@ config_pair! {
     {
         is_dark: bool = false;
         is_maximized: bool = false;
+        editor: EditorConfig = EditorConfig::default();
     }
 }
 

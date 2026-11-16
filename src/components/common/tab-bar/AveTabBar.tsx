@@ -10,6 +10,7 @@ import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import AveTabItem from "./AveTabItem.tsx";
 import { useTabStore } from "@/stores/tab.ts";
 import { useTabReorder } from "@features/tab-bar/useTabReorder.ts";
+import { closeDocument } from "@features/editor/session.ts";
 
 /** Distance in pixels the list moves for one click on an arrow button. */
 const SCROLL_STEP = 192;
@@ -21,7 +22,6 @@ function AveTabBar() {
     const tabs = useTabStore((state) => state.tabs);
     const activeTabId = useTabStore((state) => state.activeTabId);
     const activateTab = useTabStore((state) => state.activateTab);
-    const closeTab = useTabStore((state) => state.closeTab);
     const moveTab = useTabStore((state) => state.moveTab);
 
     /** The scroll container forwards its ref to the scrolling viewport. */
@@ -100,9 +100,25 @@ function AveTabBar() {
         };
     }, [updateScrollBounds]);
 
+    // Opening a file from the explorer can put its tab past the visible part of
+    // the bar; the newly active tab always stays in view, without a smooth
+    // scroll that would fight the drag ghost.
+    useEffect(() => {
+        if (activeTabId === null) return;
+
+        const list = listRef.current;
+        const tab = list?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(activeTabId)}"]`);
+
+        tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [activeTabId]);
+
     const scrollList = useCallback((direction: -1 | 1) => {
         listRef.current?.scrollBy({ left: direction * SCROLL_STEP, behavior: "smooth" });
     }, []);
+
+    // Stable identities keep `memo(AveTabItem)` useful: an inline arrow here
+    // would re-render every tab on each bar render.
+    const closeTab = useCallback((tabId: string) => void closeDocument(tabId), []);
 
     return (
         <div className="ave-tab-bar">
@@ -121,8 +137,8 @@ function AveTabBar() {
                         active={tab.id === activeTabId}
                         dragging={tab.id === draggingId}
                         onPointerDown={onPointerDown}
-                        onSelect={() => activateTab(tab.id)}
-                        onClose={() => closeTab(tab.id)}
+                        onSelect={activateTab}
+                        onClose={closeTab}
                     />
                 ))}
             </AveScrollContainer>

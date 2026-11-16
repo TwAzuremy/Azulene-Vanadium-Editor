@@ -1,22 +1,99 @@
 import "./ave-content.scss";
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import AveTabBar from "@/components/common/tab-bar/AveTabBar.tsx";
 import AveEditor from "@/components/ui/editor/AveEditor.tsx";
 import AveScrollContainer from "@/components/ui/scroll/AveScrollContainer.tsx";
+import AveSaveBanner from "@ui/banner/AveSaveBanner.tsx";
+import LargeFileViewer from "@ui/editor/LargeFileViewer.tsx";
+import { useTabStore } from "@/stores/tab.ts";
+import { useDocStore } from "@/stores/doc.ts";
+import {
+    attachEditorHandle,
+    installExternalWatcher,
+    noteEdit,
+    reloadDocument,
+    setActiveDocument,
+} from "@features/editor/session.ts";
+import EditorEmptyIll from "@illustrations/editor-empty.svg?react";
+import NotOpenIll from "@illustrations/not-open.svg?react";
 
 /**
- * Main editor area: the tab bar and the editor pane. The pane is a plain-text
- * CodeMirror instance, currently a placeholder that starts empty and is not yet
- * wired to the tab's document, so switching tabs keeps its content as is. The
- * editor is mounted inside the shared scroll container: the container owns the
- * viewport and the overlay scrollbar, while the editor grows with its document.
+ * Main editor area: tab bar, save banner and the editor pane.
+ *
+ * The active tab decides which document the session shows; the session — not
+ * this component — owns text, cached editor states and saving. The pane stays
+ * mounted across tab switches so one `EditorView` is reused.
  */
 function AveContent() {
+    const { t } = useTranslation();
+    const activeTabId = useTabStore((state) => state.activeTabId);
+    const activeTab = useTabStore(
+        (state) => state.tabs.find((tab) => tab.id === state.activeTabId) ?? null,
+    );
+    const meta = useDocStore((state) =>
+        activeTabId === null ? void 0 : state.docs[activeTabId],
+    );
+
+    useEffect(() => {
+        setActiveDocument(activeTabId, activeTab?.name);
+    }, [activeTabId, activeTab?.name]);
+
+    useEffect(() => installExternalWatcher(), []);
+
+    if (activeTab === null) {
+        return (
+            <main className={"ave-content"}>
+                <AveTabBar />
+                <div className={"ave-content__empty"}>
+                    <EditorEmptyIll className={"ave-content__empty-icon"} />
+                    <p>{t("ave.content.empty")}</p>
+                </div>
+            </main>
+        );
+    }
+
+    const failed = meta?.phase === "error";
+    const large = meta?.mode === "large";
+    // The editor mounts before the file is readable, so the pane must not accept
+    // input until the real document has replaced the empty buffer.
+    const ready = meta?.phase === "ready";
+
     return (
         <main className={"ave-content"}>
             <AveTabBar />
-            <AveScrollContainer className={"ave-content__editor-scroll"} horizontal={false}>
-                <AveEditor />
-            </AveScrollContainer>
+            {meta !== void 0 && <AveSaveBanner meta={meta} />}
+            {failed ? (
+                <div className={"ave-content__empty"}>
+                    <NotOpenIll className={"ave-content__empty-icon"} />
+                    <p>{meta.error ?? t("ave.doc.error.unknown")}</p>
+                    <button
+                        type={"button"}
+                        className={"ave-content__retry"}
+                        onClick={() => void reloadDocument(activeTab.path)}
+                    >
+                        {t("ave.tab.retry")}
+                    </button>
+                </div>
+            ) : large ? (
+                <LargeFileViewer path={activeTab.path} size={meta.size} />
+            ) : (
+                <AveScrollContainer className={"ave-content__editor-scroll"} horizontal={false} fade={true}>
+                    <div className={"ave-content__editor-wrap"}>
+                        <AveEditor
+                            onChangeVersion={noteEdit}
+                            onReady={attachEditorHandle}
+                            aria-label={activeTab.name}
+                            inert={!ready}
+                        />
+                        {!ready && (
+                            <div className={"ave-content__loading"} aria-live={"polite"}>
+                                {t("ave.save.status.loading")}
+                            </div>
+                        )}
+                    </div>
+                </AveScrollContainer>
+            )}
         </main>
     );
 }

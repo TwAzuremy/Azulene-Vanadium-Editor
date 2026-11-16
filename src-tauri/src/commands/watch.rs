@@ -170,7 +170,7 @@ mod platform {
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
 
-    use tauri::{AppHandle, Emitter};
+    use tauri::{AppHandle, Emitter, Manager};
     use tauri_plugin_log::log;
 
     use crate::error::AppError;
@@ -198,12 +198,23 @@ mod platform {
     /// `FILE_NOTIFY_CHANGE_DIR_NAME`: same, for folders.
     const FILE_NOTIFY_CHANGE_DIR_NAME: u32 = 0x0000_0002;
 
-    /// Changes that can alter a listing the explorer shows.
+    /// `FILE_NOTIFY_CHANGE_SIZE`: the file's byte length changed.
+    const FILE_NOTIFY_CHANGE_SIZE: u32 = 0x0000_0008;
+
+    /// `FILE_NOTIFY_CHANGE_LAST_WRITE`: the file's mtime changed.
+    const FILE_NOTIFY_CHANGE_LAST_WRITE: u32 = 0x0000_0010;
+
+    /// Changes that can alter what an open document needs to know.
     ///
-    /// Size and last-write are deliberately left out: no column displays them,
-    /// and watching them would re-list a folder on every save of an editor,
-    /// including the autosaves that arrive while typing.
-    const NOTIFY_FILTERS: u32 = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME;
+    /// File-name and directory changes refresh listings; size and last-write
+    /// changes are what tell an open document that its file was modified from
+    /// outside the app. Our own autosaves would trigger the latter on every
+    /// keystroke, which is why [`super::io::IoState::suppresses`] drops the
+    /// burst while a save session for that folder is in flight.
+    const NOTIFY_FILTERS: u32 = FILE_NOTIFY_CHANGE_FILE_NAME
+        | FILE_NOTIFY_CHANGE_DIR_NAME
+        | FILE_NOTIFY_CHANGE_SIZE
+        | FILE_NOTIFY_CHANGE_LAST_WRITE;
 
     /// `ERROR_IO_PENDING`: the overlapped read is in flight.
     const ERROR_IO_PENDING: u32 = 997;
@@ -593,9 +604,24 @@ mod platform {
 
     /// Emits the collected batch and clears it.
     fn emit_now(app: &AppHandle, pending: &mut Vec<String>, full: &mut bool) {
+        let folders = std::mem::take(pending);
+        let is_full = std::mem::replace(full, false);
+
+        // A save session writes its temp file next to the target, so watching
+        // size and mtime would otherwise turn every autosave into a re-list and
+        // an external-change check. Echo suppression is exact: the session table
+        // knows which folders are being written right now (file-io §9.1).
+        if !folders.is_empty() {
+            let state = app.state::<crate::commands::io::IoState>();
+            if state.suppresses(&folders) {
+                log::debug!("suppressed fs-changed caused by an active save");
+                return;
+            }
+        }
+
         let payload = FsChanged {
-            folders: std::mem::take(pending),
-            full: std::mem::replace(full, false),
+            folders,
+            full: is_full,
         };
 
         if let Err(error) = app.emit(FS_CHANGED_EVENT, payload) {

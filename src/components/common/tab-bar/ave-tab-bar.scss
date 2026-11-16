@@ -72,6 +72,36 @@
         transition: color var(--duration-theme-switch) var(--ease-standard);
     }
 
+    // Save/load mark. A dot is enough for "dirty" and "conflict", a spinner for
+    // "working"; the status bar spells the state out.
+    &__status {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+
+        &[data-status="dirty"] {
+            background: var(--color-brand);
+        }
+
+        &[data-status="conflict"] {
+            background: var(--color-warning);
+        }
+
+        &[data-status="error"] {
+            background: var(--color-error);
+        }
+
+        &[data-status="loading"] {
+            width: 0.75em;
+            height: 0.75em;
+            border: 1.5px solid var(--color-border-strong);
+            border-top-color: var(--color-brand);
+            background: transparent;
+            animation: ave-tab-spin 0.7s linear infinite;
+        }
+    }
+
     .ave-divider {
         height: 100%;
     }
@@ -108,5 +138,11 @@
     // Stays mounted so a drag can place it before the first frame.
     &[data-dragging="true"] {
         display: flex;
+    }
+}
+
+@keyframes ave-tab-spin {
+    to {
+        transform: rotate(360deg);
     }
 }

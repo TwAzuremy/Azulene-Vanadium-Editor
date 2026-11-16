@@ -1,62 +1,123 @@
-import { mountCodeMirrorEditor } from "./codeMirrorEditor.ts";
-
 /**
- * Editor implementation selected by the `editor` prop of `AveEditor`.
+ * Contract between {@link AveEditor} and the editor session.
  *
- * A closed union rather than a free-form string: {@link AVE_EDITOR_IMPLEMENTATIONS}
- * is a `Record` over it, so a new kind does not compile until its implementation
- * is registered as well.
+ * The session owns documents; the mounted implementation owns one CodeMirror
+ * view. Both sides talk through this handle so tab switching never needs to
+ * know which editor library is mounted.
  */
+
 export type AveEditorKind = "codemirror";
 
-/** Initial document state handed to an implementation when it mounts. */
-export interface AveEditorImplementationOptions {
-    /** Text the editor starts with; later `value` changes arrive through `setValue`. */
-    value: string;
+/** Opaque reference to one cached editor state. */
+export type EditorSlot = { kind: "codemirror"; path: string };
 
-    /** Called with the whole document after every edit. */
-    onChange: (value: string) => void;
-}
+/** Scroll position of the editor's outer scrolling container. */
+export type ScrollPosition = { top: number; left: number };
 
-/**
- * A mounted editor, as seen by `AveEditor`. The handle is what keeps the
- * component free of any editor-specific types: everything below this interface
- * belongs to the implementation.
- */
-export interface AveEditorImplementation {
-    /**
-     * Replaces the document.
-     *
-     * Implementations must ignore a value equal to the current text: the
-     * component feeds back the echo of its own `onChange`, and replacing the
-     * identical buffer would drop the cursor, the selection and the undo history
-     * after every keystroke.
-     */
-    setValue(value: string): void;
-
-    /** Releases the editor's DOM, observers, timers and listeners. */
-    destroy(): void;
-}
+/** Cursor position, with 1-based column like an editor status bar. */
+export type CursorPosition = { line: number; column: number };
 
 /**
- * Mounts an implementation under `host`.
+ * Immutable view of the document text at save time.
  *
- * Implementations render into the host instead of returning JSX for two
- * reasons: the editor libraries own their DOM imperatively (CodeMirror's
- * `EditorView` builds and destroys it), and a handle keeps the wrapper's DOM
- * flat — the `ave-editor` pane *is* the host, so no implementation needs an
- * extra element that would have to re-learn the pane's flex sizing.
+ * Created in O(1) from the CodeMirror `Text` rope; `forEachChunk` walks it
+ * without ever materializing the whole string, which is what keeps a 50 MiB
+ * save from allocating 100 MiB of UTF-16 in one go.
  */
+export type DocumentSnapshot = {
+    /** Document version the snapshot was taken at. */
+    version: number;
+
+    /** Length in UTF-16 code units. */
+    length: number;
+
+    /**
+     * Calls `fn` for consecutive text chunks of roughly `chunkChars` UTF-16
+     * code units. `offsetBytes` is the UTF-8 byte offset of the chunk in the
+     * untransformed text; the save encoder recomputes offsets for its own
+     * encoding and EOL conversion.
+     */
+    forEachChunk: (chunkChars: number, fn: (text: string, offsetBytes: number) => void) => void;
+};
+
+/** Options for {@link AveEditorHandle.createSlot}. */
+export type SlotOptions = {
+    /** Make the state non-editable (tier C, read-only files). */
+    readOnly?: boolean;
+
+    /** `false` disables line wrapping (long lines, tier C). */
+    wrap?: boolean;
+
+    /** `false` mounts the minimal extension set used for tier C. */
+    full?: boolean;
+};
+
+export type AveEditorHandle = {
+    /** Whole text of the active document. */
+    getText: () => string;
+
+    /** Replaces the whole text; used when reloading from disk. */
+    replaceAll: (text: string) => void;
+
+    /** Captures the active document for saving. */
+    snapshot: () => DocumentSnapshot;
+
+    /** Captures a cached document by path, even when it is not active. */
+    snapshotOf: (path: string) => DocumentSnapshot | null;
+
+    /** Creates a cached state for `path` without switching to it. */
+    createSlot: (path: string, text: string, options?: SlotOptions) => EditorSlot;
+
+    /** Switches the view to a cached state and restores its scroll. */
+    activate: (slot: EditorSlot) => void;
+
+    /** Stores the active state and scroll in the cache; returns its slot. */
+    capture: () => EditorSlot | null;
+
+    /** Drops the cached state of `path` (tab closed). */
+    releaseSlot: (path: string) => void;
+
+    /** Moves a cached state to a new path (file renamed). */
+    renameSlot: (from: string, to: string) => void;
+
+    getScroll: () => ScrollPosition;
+
+    setScroll: (scroll: ScrollPosition) => void;
+
+    focus: () => void;
+
+    getCursor: () => CursorPosition | null;
+
+    isFocused: () => boolean;
+
+    /** Drops the least recently used slots beyond the cache budget. */
+    trimCache: (maxCount: number, maxBytes: number) => void;
+};
+
+/** Callbacks the mount needs; all paths are absolute. */
+export type AveEditorImplementationOptions = {
+    /** Text the first slot starts from. */
+    initialValue: string;
+
+    /**
+     * Called after every document change with the path that changed. The
+     * session bumps the runtime version there and schedules the autosave.
+     */
+    onVersion: (path: string) => void;
+};
+
+export type AveEditorImplementation = AveEditorHandle & {
+    destroy: () => void;
+};
+
+/** Mounts one implementation in `host`. */
 export type AveEditorMount = (
     host: HTMLElement,
     options: AveEditorImplementationOptions,
 ) => AveEditorImplementation;
 
-/**
- * Every mountable editor, keyed by {@link AveEditorKind}. Adding an editor
- * means adding a kind to the union above, a module exporting an
- * {@link AveEditorMount}, and one entry here.
- */
-export const AVE_EDITOR_IMPLEMENTATIONS: Record<AveEditorKind, AveEditorMount> = {
-    codemirror: mountCodeMirrorEditor,
-};
+/** Registry keyed by {@link AveEditorKind}. */
+export const AVE_EDITOR_IMPLEMENTATIONS: Record<AveEditorKind, AveEditorMount> = {} as Record<
+    AveEditorKind,
+    AveEditorMount
+>;

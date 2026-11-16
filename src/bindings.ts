@@ -242,6 +242,41 @@ export const commands = {
 	 *  for example).
 	 */
 	deleteEntry: (path: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_entry", { path })),
+	/**  Probes a file without transferring it. */
+	statFile: (path: string) => typedError<FileMeta, AppError>(__TAURI_INVOKE("stat_file", { path })),
+	/**
+	 *  Starts a save and opens the temporary file.
+	 * 
+	 *  A mismatch between `options.expected_*` and the current stat returns
+	 *  [`SaveBeginResult::Conflict`] without creating a temporary file, so a stale
+	 *  base never overwrites external changes by accident.
+	 */
+	saveBegin: (path: string, options: SaveOptions) => typedError<SaveBeginResult, AppError>(__TAURI_INVOKE("save_begin", { path, options })),
+	/**
+	 *  Flushes, re-checks the base and atomically replaces the target.
+	 * 
+	 *  A conflict here keeps the last line of defence: another process may have
+	 *  written the file while our chunks were being streamed. The temporary file is
+	 *  removed either way — the caller re-sends the snapshot if it chooses to
+	 *  overwrite — so a conflict never leaks `.azulene-tmp-*` files.
+	 */
+	saveCommit: (sessionId: string) => typedError<SaveCommitResult, AppError>(__TAURI_INVOKE("save_commit", { sessionId })),
+	/**
+	 *  Discards the temporary file of a save session.
+	 * 
+	 *  Called on conflicts, cancellations and failed chunk streams. A session that
+	 *  is already gone is not an error: abort is idempotent.
+	 */
+	saveAbort: (sessionId: string) => typedError<null, AppError>(__TAURI_INVOKE("save_abort", { sessionId })),
+	/**
+	 *  Returns a window of whole lines from a large file.
+	 * 
+	 *  The first call builds a sparse index (every [`INDEX_BLOCK_LINES`] lines);
+	 *  later calls seek straight into the block that contains `first_line`. The
+	 *  window is capped at [`WINDOW_BYTES`] and cut at a UTF-8 boundary so the
+	 *  frontend can decode a partial response without replacement characters.
+	 */
+	lineWindow: (path: string, firstLine: number, count: number) => typedError<LineWindow, AppError>(__TAURI_INVOKE("line_window", { path, firstLine, count })),
 	/**
 	 *  Returns the file list currently on the system clipboard.
 	 * 
@@ -355,6 +390,7 @@ export const commands = {
 export type AppConfig = {
 	is_dark?: boolean,
 	is_maximized?: boolean,
+	editor?: EditorConfig,
 };
 
 /**
@@ -405,12 +441,141 @@ export type ConfigPatch = ConfigPatch_Serialize | ConfigPatch_Deserialize;
 export type ConfigPatch_Deserialize = {
 	is_dark?: boolean | null,
 	is_maximized?: boolean | null,
+	editor?: EditorConfig | null,
 };
 
 /**  Partial update applied on top of an existing [`AppConfig`]. */
 export type ConfigPatch_Serialize = {
 	is_dark?: boolean | null,
 	is_maximized?: boolean | null,
+	editor?: EditorConfig | null,
+};
+
+/**
+ *  Editor, autosave and tab-cache limits.
+ * 
+ *  Thresholds are byte counts; `state_cache_bytes` is an estimate of the text
+ *  held by cached CodeMirror states, not exact memory. Times are milliseconds.
+ *  The autosave bounds are deliberately conservative (debounce plus a maximum
+ *  wait) so a burst of typing cannot postpone a save indefinitely.
+ */
+export type EditorConfig = {
+	/**  Files up to this size load with the full editor experience. */
+	mediumFileBytes?: number,
+	/**  Above this size CodeMirror opens read-only by default. */
+	largeFileBytes?: number,
+	/**  Above this size the windowed read-only viewer is used. */
+	hugeFileBytes?: number,
+	/**  Files above this size are not opened at all. */
+	maxOpenBytes?: number,
+	/**  Files above this size are read-only regardless of the tier default. */
+	readOnlyAboveBytes?: number,
+	autosaveEnabled?: boolean,
+	autosaveDebounceMs?: number,
+	autosaveMaxWaitMs?: number,
+	autosaveOnBlur?: boolean,
+	autosaveFsync?: boolean,
+	/**  Number of cached CodeMirror states kept for fast tab switches. */
+	stateCacheCount?: number,
+	/**  Estimated text bytes allowed across all cached states. */
+	stateCacheBytes?: number,
+	restoreScroll?: boolean,
+	focusOnSwitch?: boolean,
+	coldSwitchReload?: boolean,
+	/**  How many documents may load at once. */
+	openConcurrency?: number,
+	/**  How long closing a dirty tab waits for the autosave before asking. */
+	closeWaitMs?: number,
+};
+
+/**
+ *  How the text is encoded on disk. The frontend decodes with `TextDecoder`,
+ *  which accepts these labels directly.
+ */
+export type Encoding = "utf8" | "utf8Bom" | "utf16Le" | "utf16Be" | "unknown";
+
+/**
+ *  The dominant line ending. `Mixed` still loads; the frontend normalizes to
+ *  LF in the editor and warns before saving.
+ */
+export type Eol = "lf" | "crlf" | "mixed";
+
+/**  What [`stat_file`] learned without transferring the document. */
+export type FileMeta = {
+	path: string,
+	/**  Size in bytes at the moment of probing. */
+	size: number,
+	/**
+	 *  Modification time as Unix milliseconds. Windows and most Linux systems
+	 *  answer with sub-millisecond precision, so the frontend compares with a
+	 *  small tolerance.
+	 */
+	mtimeMs: number | null,
+	isBinary: boolean,
+	encoding: Encoding,
+	eol: Eol,
+	hasBom: boolean,
+	/**
+	 *  Longest line in the sampled head/tail, in bytes. Only an estimate: the
+	 *  frontend recomputes the exact value after decoding.
+	 */
+	maxLineLen: number,
+	/**
+	 *  Known only for UTF-8 files that were fully indexed (large files). The
+	 *  A/B/C path leaves this `null` and measures after decoding.
+	 */
+	lineCountHint: number | null,
+};
+
+/**  Conflicting-or-not snapshot of one file, used for change detection. */
+export type FileStat = {
+	size: number,
+	mtimeMs: number | null,
+	exists: boolean,
+};
+
+/**  A window of whole lines from a large file. */
+export type LineWindow = {
+	lines: string[],
+	firstLine: number,
+	atEof: boolean,
+	/**  Total lines in the file, known once the sparse index exists. */
+	totalLines: number,
+	/**
+	 *  `true` when the window was cut at [`WINDOW_BYTES`]; the tail of the last
+	 *  line is missing and `lines` ends one line early.
+	 */
+	truncated: boolean,
+};
+
+/**
+ *  Result of [`save_begin`]: either a session to write into, or the conflict
+ *  that stopped it. A conflict is not an error — the frontend asks the user.
+ */
+export type SaveBeginResult = { kind: "ready"; session: SaveSession } | { kind: "conflict"; base: FileStat; disk: FileStat };
+
+/**  Result of [`save_commit`]. */
+export type SaveCommitResult = { kind: "committed"; saved: FileStat } | { kind: "conflict"; base: FileStat; disk: FileStat };
+
+/**  Options of a save, all taken from the document's open-time metadata. */
+export type SaveOptions = {
+	encoding: Encoding,
+	eol: Eol,
+	bom: boolean,
+	/**
+	 *  Disk size the writer based its content on, **not** the size of the text
+	 *  about to be written. Used for the `save_begin` conflict check.
+	 */
+	expectedSize: number,
+	expectedMtimeMs: number | null,
+	/**  Skip the conflict checks and replace whatever is on disk. */
+	force: boolean,
+};
+
+/**  An open write session: where the bytes go until commit. */
+export type SaveSession = {
+	sessionId: string,
+	tmpPath: string,
 };
 
 /**

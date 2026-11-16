@@ -1,0 +1,726 @@
+import { listen } from "@tauri-apps/api/event";
+import i18n from "i18next";
+import { ioApi } from "@/api/io.ts";
+import { useConfigStore } from "@/stores/config.ts";
+import { useDocStore } from "@/stores/doc.ts";
+import { useTabStore } from "@/stores/tab.ts";
+import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
+import {
+    getRuntime,
+    bumpVersion,
+    forgetRuntime,
+    peekRuntime,
+    renameRuntime,
+    runtimeEntries,
+    setRuntimeText,
+    setRuntimeScroll,
+} from "./docRuntime.ts";
+import { decideTier, refineForLongestLine } from "./tiers.ts";
+import { decodeFile, longestLine, normalizeEol } from "./codec.ts";
+import { saveDocument, type SaveOutcome } from "@features/autosave/saveDocument.ts";
+import type { DocMeta } from "@type/editor/doc.ts";
+import type { FsChanged } from "@type/explorer/fs.ts";
+import type { EditorConfig } from "@/bindings.ts";
+import type {
+    AveEditorHandle,
+    DocumentSnapshot,
+    SlotOptions,
+} from "@ui/editor/editorImplementation.ts";
+import { log } from "@/log/log.ts";
+import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
+
+type TimerEntry = {
+    debounce: ReturnType<typeof setTimeout> | null;
+    maxWait: ReturnType<typeof setTimeout> | null;
+    retry: ReturnType<typeof setTimeout> | null;
+};
+
+let handle: AveEditorHandle | null = null;
+let activePath: string | null = null;
+
+const slotOptions = new Map<string, SlotOptions>();
+const timers = new Map<string, TimerEntry>();
+const loading = new Map<string, Promise<void>>();
+
+/**
+ * Consecutive failed writes per path.
+ *
+ * Kept outside {@link timers} because clearing a timer entry would otherwise
+ * reset the count and retry a doomed write forever.
+ */
+const saveAttempts = new Map<string, number>();
+
+/**
+ * Caps simultaneous file reads.
+ *
+ * Opening a folder's worth of tabs at once would otherwise issue one raw read
+ * per tab; the gate keeps peak memory to `editor.openConcurrency` buffers.
+ */
+let openSlots = 0;
+const openWaiters: Array<() => void> = [];
+
+function acquireOpenSlot(): Promise<void> {
+    const limit = config().openConcurrency ?? 2;
+
+    if (openSlots < limit) {
+        openSlots += 1;
+        return Promise.resolve();
+    }
+
+    return new Promise<void>((resolve) => {
+        openWaiters.push(() => {
+            openSlots += 1;
+            resolve();
+        });
+    });
+}
+
+function releaseOpenSlot(): void {
+    openSlots = Math.max(0, openSlots - 1);
+    openWaiters.shift()?.();
+}
+
+function config(): EditorConfig {
+    return useConfigStore.getState().config?.editor ?? {};
+}
+
+function docs(): Record<string, DocMeta> {
+    return useDocStore.getState().docs;
+}
+
+function patch(path: string, next: Partial<DocMeta>): void {
+    useDocStore.getState().patch(path, next);
+}
+
+function isDirty(path: string): boolean {
+    const meta = docs()[path];
+    const runtime = peekRuntime(path);
+    return meta !== undefined && runtime !== undefined && runtime.version > meta.savedVersion;
+}
+
+/** Registers the mounted editor and activates a document that was waiting for it. */
+export function attachEditorHandle(next: AveEditorHandle | null): void {
+    handle = next;
+
+    // Slots are opaque handles into the implementation that created them; a
+    // remount (large tab -> editor tab) destroyed the old cache, so every
+    // cached state must be recreated on demand even though the text survives.
+    for (const [, runtime] of runtimeEntries()) runtime.slot = null;
+
+    if (activePath !== null) activateNow(activePath);
+}
+
+/** Called from the tab effect: flushes the previous document, then shows `path`. */
+export function setActiveDocument(path: string | null, name?: string): void {
+    if (path === activePath) {
+        if (path !== null) void ensureDocument(path, name);
+        return;
+    }
+
+    if (activePath !== null && handle !== null) {
+        const previous = activePath;
+
+        // Capture before the view switches: after `activate` the snapshot would
+        // describe the new document. The scroll offset belongs to the outer
+        // scroll container, so it has to be taken from the implementation too.
+        const slot = handle.capture();
+        const previousRuntime = peekRuntime(previous);
+
+        if (slot !== null && previousRuntime !== undefined) {
+            previousRuntime.slot = slot;
+            setRuntimeScroll(previous, handle.getScroll());
+        }
+
+        const snapshot = handle.snapshotOf(previous);
+        if (snapshot !== null && isDirty(previous)) void persistSnapshot(previous, snapshot);
+    }
+
+    activePath = path;
+
+    if (path !== null) void ensureDocument(path, name);
+}
+
+/** Bumps the version and schedules an autosave after an edit. */
+export function noteEdit(path: string): void {
+    bumpVersion(path);
+
+    const meta = docs()[path];
+    if (meta === undefined) return;
+
+    if (meta.saveState !== "writing") {
+        patch(path, { saveState: "pending" });
+    }
+
+    schedule(path);
+}
+
+function schedule(path: string): void {
+    const settings = config();
+    if (settings.autosaveEnabled === false) return;
+
+    const meta = docs()[path];
+    if (meta === undefined || meta.readOnly || meta.mode !== "editor") return;
+
+    const debounceMs = settings.autosaveDebounceMs ?? 1000;
+    const maxWaitMs = settings.autosaveMaxWaitMs ?? 2000;
+
+    const entry = timers.get(path) ?? {
+        debounce: null,
+        maxWait: null,
+        retry: null,
+    };
+
+    if (entry.debounce !== null) clearTimeout(entry.debounce);
+    if (entry.retry !== null) {
+        clearTimeout(entry.retry);
+        entry.retry = null;
+    }
+
+    entry.debounce = setTimeout(() => {
+        entry.debounce = null;
+        void requestSave(path);
+    }, debounceMs);
+
+    if (entry.maxWait === null) {
+        entry.maxWait = setTimeout(
+            () => {
+                entry.maxWait = null;
+                void requestSave(path);
+            },
+            Math.max(maxWaitMs, debounceMs + 500),
+        );
+    }
+
+    timers.set(path, entry);
+}
+
+function clearTimers(path: string): void {
+    const entry = timers.get(path);
+    if (entry === undefined) return;
+
+    if (entry.debounce !== null) clearTimeout(entry.debounce);
+    if (entry.maxWait !== null) clearTimeout(entry.maxWait);
+    if (entry.retry !== null) clearTimeout(entry.retry);
+
+    timers.delete(path);
+}
+
+/** Saves `path` now, using its cached state; safe for inactive documents. */
+export async function requestSave(path: string, retrying = false): Promise<SaveOutcome> {
+    clearTimers(path);
+
+    // A manual save (Ctrl+S, banner button, close) gets a fresh budget; only
+    // the scheduler's own retries count against the three-strike limit.
+    if (!retrying) saveAttempts.delete(path);
+
+    const meta = docs()[path];
+    if (meta === undefined || meta.readOnly || meta.mode !== "editor") return "skipped";
+    if (handle === null) return "skipped";
+
+    // A write already owns this document; saving now would be skipped by the
+    // writer and never retried, so wait for it instead.
+    if (meta.saveState === "writing") {
+        for (let attempt = 0; attempt < 50; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+
+            const current = docs()[path];
+            if (current === undefined || current.saveState !== "writing") break;
+        }
+    }
+
+    const latest = docs()[path];
+    if (latest === undefined) return "skipped";
+    if (!isDirty(path) && latest.saveState === "clean") return "clean";
+
+    const snapshot = handle.snapshotOf(path);
+    if (snapshot === null) return "skipped";
+
+    return persistSnapshot(path, snapshot);
+}
+
+async function persistSnapshot(path: string, snapshot: DocumentSnapshot): Promise<SaveOutcome> {
+    const outcome = await saveDocument(path, { snapshot });
+
+    if (outcome === "saved" || outcome === "clean") {
+        saveAttempts.delete(path);
+
+        // Edits landed while the write was in flight; go around again without
+        // waiting for the debounce, so the tab does not sit dirty.
+        const meta = docs()[path];
+        const runtime = peekRuntime(path);
+        if (meta !== undefined && runtime !== undefined && runtime.version > meta.savedVersion) {
+            void requestSave(path);
+        }
+    } else if (outcome === "failed") {
+        const attempts = (saveAttempts.get(path) ?? 0) + 1;
+        saveAttempts.set(path, attempts);
+
+        if (attempts < 3) {
+            const entry = timers.get(path) ?? {
+                debounce: null,
+                maxWait: null,
+                retry: null,
+            };
+
+            entry.retry = setTimeout(
+                () => void requestSave(path, true),
+                Math.min(1000 * 2 ** (attempts - 1), 30_000),
+            );
+            timers.set(path, entry);
+        }
+    }
+
+    return outcome;
+}
+
+/**
+ * Loads a document if needed.
+ *
+ * Concurrent calls share one task, so a double effect or a fast tab bounce
+ * cannot read the same file twice.
+ */
+export async function ensureDocument(path: string, name?: string): Promise<void> {
+    const existing = docs()[path];
+
+    if (existing !== undefined && existing.phase === "ready") {
+        if (activePath === path) activateNow(path);
+        return;
+    }
+
+    const running = loading.get(path);
+    if (running !== undefined) {
+        await running;
+        if (activePath === path) activateNow(path);
+        return;
+    }
+
+    await acquireOpenSlot();
+
+    const task = loadDocument(path, name ?? existing?.name ?? baseName(path)).finally(() => {
+        loading.delete(path);
+        releaseOpenSlot();
+    });
+
+    loading.set(path, task);
+    await task;
+}
+
+/** Placeholder shown while `stat_file` is in flight. */
+function placeholder(path: string, name: string): DocMeta {
+    return {
+        path,
+        name,
+        size: 0,
+        mtimeMs: null,
+        encoding: "utf8",
+        eol: "lf",
+        hasBom: false,
+        mode: "editor",
+        readOnly: false,
+        phase: "opening",
+        saveState: "clean",
+        savedVersion: 0,
+        baseStat: { size: 0, mtimeMs: null, exists: false },
+        lastSavedAt: null,
+        error: null,
+    };
+}
+
+async function loadDocument(path: string, name: string): Promise<void> {
+    useDocStore.getState().ensure(placeholder(path, name));
+
+    try {
+        const probe = await ioApi.statFile(path);
+
+        if (!docs()[path]) return;
+
+        if (probe.isBinary || probe.encoding === "unknown") {
+            patch(path, {
+                phase: "error",
+                error: i18n.t("ave.doc.error.binary"),
+                size: probe.size,
+                mtimeMs: probe.mtimeMs,
+                encoding: probe.encoding,
+                eol: probe.eol,
+                hasBom: probe.hasBom,
+            });
+            return;
+        }
+
+        const decision = decideTier(probe, config());
+
+        if (decision.tier === "e") {
+            patch(path, {
+                phase: "error",
+                mode: "large",
+                readOnly: true,
+                error: i18n.t("ave.doc.error.too-large", { size: formatBytes(probe.size) }),
+                size: probe.size,
+                mtimeMs: probe.mtimeMs,
+                encoding: probe.encoding,
+                eol: probe.eol,
+                hasBom: probe.hasBom,
+            });
+            return;
+        }
+
+        if (decision.tier === "d") {
+            patch(path, {
+                phase: "ready",
+                mode: "large",
+                readOnly: true,
+                size: probe.size,
+                mtimeMs: probe.mtimeMs,
+                encoding: probe.encoding,
+                eol: probe.eol,
+                hasBom: probe.hasBom,
+                baseStat: { size: probe.size, mtimeMs: probe.mtimeMs, exists: true },
+            });
+
+            if (activePath === path) activateNow(path);
+            return;
+        }
+
+        const bytes = await ioApi.readFileBytes(path);
+        const decoded = await decodeFile(bytes, probe.encoding);
+
+        // Closed while the bytes were in flight: nothing should come back.
+        if (!docs()[path]) return;
+
+        // The editor always holds LF; the file's EOL is restored on save.
+        const text = normalizeEol(decoded.text);
+        const { utf16 } = decoded;
+        const refined = refineForLongestLine(decision, longestLine(text));
+
+        setRuntimeText(path, text, utf16);
+
+        const runtime = getRuntime(path);
+        slotOptions.set(path, {
+            readOnly: refined.readOnly,
+            wrap: refined.wrap,
+            full: refined.full,
+        });
+
+        patch(path, {
+            phase: "ready",
+            mode: "editor",
+            readOnly: refined.readOnly,
+            size: bytes.length,
+            mtimeMs: probe.mtimeMs,
+            encoding: probe.encoding,
+            eol: probe.eol,
+            hasBom: probe.hasBom,
+            baseStat: { size: probe.size, mtimeMs: probe.mtimeMs, exists: true },
+            savedVersion: runtime.version,
+            saveState: "clean",
+            error: null,
+        });
+
+        if (activePath === path) activateNow(path);
+    } catch (error) {
+        log.error(`Failed to open ${path}`, error);
+
+        patch(path, {
+            phase: "error",
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
+}
+
+function activateNow(path: string): void {
+    if (handle === null) return;
+
+    const meta = docs()[path];
+    if (meta === undefined || meta.phase !== "ready" || meta.mode !== "editor") return;
+
+    const runtime = getRuntime(path);
+
+    if (runtime.slot === null) {
+        const options = slotOptions.get(path) ?? {};
+        runtime.slot = handle.createSlot(path, runtime.text, options);
+    }
+
+    const hadFocus = handle.isFocused();
+    handle.activate(runtime.slot);
+    activePath = path;
+
+    const settings = config();
+    if (settings.restoreScroll !== false && runtime.scroll !== null) {
+        handle.setScroll(runtime.scroll);
+    }
+    if (settings.focusOnSwitch !== false && hadFocus) handle.focus();
+
+    handle.trimCache(settings.stateCacheCount ?? 5, settings.stateCacheBytes ?? 128 * 1024 * 1024);
+}
+
+/**
+ * Closes a tab, waiting for its pending autosave first.
+ *
+ * A document that cannot be saved stays open — losing edits silently is worse
+ * than a tab that refuses to close.
+ */
+export async function closeDocument(path: string): Promise<boolean> {
+    if (isDirty(path)) {
+        const settings = config();
+        const timeout = settings.closeWaitMs ?? 3000;
+
+        await Promise.race([
+            requestSave(path),
+            new Promise((resolve) => setTimeout(resolve, timeout)),
+        ]);
+
+        if (isDirty(path)) {
+            const name = docs()[path]?.name ?? path;
+            const discard = await confirmDialog({
+                title: i18n.t("ave.doc.close.title"),
+                content: i18n.t("ave.doc.close.content", { name }),
+                confirmText: i18n.t("ave.doc.close.discard"),
+                highlight: "cancel",
+                danger: "confirm",
+                closable: false,
+            });
+
+            if (!discard) return false;
+        }
+    }
+
+    clearTimers(path);
+    saveAttempts.delete(path);
+    handle?.releaseSlot(path);
+    forgetRuntime(path);
+    slotOptions.delete(path);
+    useDocStore.getState().forget(path);
+    useTabStore.getState().closeTab(path);
+
+    if (activePath === path) activePath = null;
+    return true;
+}
+
+/**
+ * Closes every open document, saving dirty ones first.
+ *
+ * Used when the workspace changes: dropping tabs through the tab store alone
+ * would discard buffers that autosave has not written yet.
+ */
+export async function closeAllDocuments(): Promise<void> {
+    const paths = useTabStore.getState().tabs.map((tab) => tab.path);
+
+    for (const path of paths) await closeDocument(path);
+}
+
+/**
+ * Forgets a document whose file is gone (deleted or moved away).
+ *
+ * There is nothing left to save to, so the buffer is dropped deliberately after
+ * the caller has already removed the entry from disk.
+ */
+export function forgetDocumentTree(path: string): void {
+    for (const docPath of Object.keys(docs())) {
+        if (!isSamePath(docPath, path) && !isPathInside(docPath, path)) continue;
+
+        clearTimers(docPath);
+        handle?.releaseSlot(docPath);
+        forgetRuntime(docPath);
+        saveAttempts.delete(docPath);
+        slotOptions.delete(docPath);
+        useDocStore.getState().forget(docPath);
+
+        if (activePath === docPath) activePath = null;
+    }
+}
+
+/**
+ * Moves open documents to a new path after a rename.
+ *
+ * Buffers, undo history, scroll offsets and the save base stat all describe
+ * the same file, so they follow the new path instead of being reloaded.
+ */
+export function renameDocumentTree(from: string, to: string): void {
+    if (isSamePath(from, to)) return;
+
+    const store = useDocStore.getState();
+    const moves: Array<[string, string]> = [];
+
+    for (const path of Object.keys(store.docs)) {
+        const next = rebasePath(path, from, to);
+        if (next !== path) moves.push([path, next]);
+    }
+
+    for (const [path, next] of moves) {
+        const meta = store.docs[path];
+        if (meta === undefined) continue;
+
+        clearTimers(path);
+        handle?.renameSlot(path, next);
+        renameRuntime(path, next);
+        saveAttempts.delete(path);
+
+        const options = slotOptions.get(path);
+        slotOptions.delete(path);
+        if (options !== undefined) slotOptions.set(next, options);
+
+        store.ensure({ ...meta, path: next, name: baseName(next) });
+        store.forget(path);
+
+        if (activePath === path) activePath = next;
+        if (isDirty(next)) schedule(next);
+    }
+}
+
+/** Reloads a document from disk, discarding the buffer. */
+export async function reloadDocument(path: string): Promise<void> {
+    const meta = docs()[path];
+    if (meta === undefined || meta.mode !== "editor") return;
+
+    try {
+        const probe = await ioApi.statFile(path);
+
+        if (probe.isBinary || probe.encoding === "unknown") {
+            patch(path, { phase: "error", error: i18n.t("ave.doc.error.binary") });
+            return;
+        }
+
+        const bytes = await ioApi.readFileBytes(path);
+        const decoded = await decodeFile(bytes, probe.encoding);
+        const text = normalizeEol(decoded.text);
+        const { utf16 } = decoded;
+        const decision = refineForLongestLine(decideTier(probe, config()), longestLine(text));
+
+        const runtime = setRuntimeText(path, text, utf16);
+        slotOptions.set(path, {
+            readOnly: decision.readOnly,
+            wrap: decision.wrap,
+            full: decision.full,
+        });
+
+        if (activePath === path) {
+            handle?.replaceAll(text);
+        } else {
+            handle?.releaseSlot(path);
+            runtime.slot = null;
+        }
+
+        patch(path, {
+            phase: "ready",
+            readOnly: decision.readOnly,
+            size: bytes.length,
+            mtimeMs: probe.mtimeMs,
+            encoding: probe.encoding,
+            eol: probe.eol,
+            hasBom: probe.hasBom,
+            baseStat: { size: probe.size, mtimeMs: probe.mtimeMs, exists: true },
+            savedVersion: getRuntime(path).version,
+            saveState: "clean",
+            error: null,
+        });
+    } catch (error) {
+        log.error(`Failed to reload ${path}`, error);
+    }
+}
+
+/** Replaces the disk despite a conflict, then saves the current buffer. */
+export async function overwriteDocument(path: string): Promise<void> {
+    if (handle === null) return;
+
+    const snapshot = handle.snapshotOf(path);
+    if (snapshot === null) return;
+
+    await saveDocument(path, { snapshot, force: true });
+}
+
+/** Saves every dirty document before the app closes. */
+export async function flushAll(): Promise<void> {
+    const dirty = Object.values(docs()).filter(
+        (doc) => doc.mode === "editor" && !doc.readOnly && isDirty(doc.path),
+    );
+
+    await Promise.all(dirty.map((doc) => requestSave(doc.path)));
+}
+
+/** Whether any editor buffer still holds unsaved changes. */
+export function hasDirtyDocuments(): boolean {
+    return Object.values(docs()).some(
+        (doc) => doc.mode === "editor" && !doc.readOnly && isDirty(doc.path),
+    );
+}
+
+/**
+ * Watches the backend's `fs-changed` events.
+ *
+ * Only documents that are clean reload automatically; a dirty document switches
+ * to the conflict banner instead, because silently replacing local edits would
+ * lose work.
+ */
+export function installExternalWatcher(): () => void {
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let folders: string[] = [];
+
+    const unlisten = listen<FsChanged>("fs-changed", (event) => {
+        folders = event.payload.folders;
+
+        if (timer !== null) clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            void checkExternal(folders);
+        }, 300);
+    });
+
+    return () => {
+        disposed = true;
+        if (timer !== null) clearTimeout(timer);
+        void unlisten.then((off) => {
+            if (!disposed) off();
+            else off();
+        });
+    };
+}
+
+async function checkExternal(folders: string[]): Promise<void> {
+    for (const meta of Object.values(docs())) {
+        if (meta.phase !== "ready" || meta.mode !== "editor") continue;
+        if (!folders.some((folder) => isPathInside(meta.path, folder))) continue;
+        if (meta.saveState === "writing") continue;
+
+        try {
+            const probe = await ioApi.statFile(meta.path);
+            const changed =
+                probe.size !== meta.baseStat.size ||
+                Math.abs((probe.mtimeMs ?? 0) - (meta.baseStat.mtimeMs ?? 0)) > 2;
+
+            if (!changed) continue;
+
+            if (isDirty(meta.path)) {
+                patch(meta.path, {
+                    saveState: "conflict",
+                    error: i18n.t("ave.save.conflict.title"),
+                });
+            } else {
+                await reloadDocument(meta.path);
+            }
+        } catch {
+            // The file may have been deleted between the event and the stat;
+            // `reloadDocument` surfaces that on the next attempt.
+        }
+    }
+}
+
+function baseName(path: string): string {
+    const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+    return index === -1 ? path : path.slice(index + 1);
+}
+
+function formatBytes(size: number): string {
+    const mib = size / (1024 * 1024);
+    return mib >= 1 ? `${mib.toFixed(1)} MiB` : `${size} B`;
+}
+
+/** Saves the active document now (Ctrl+S). */
+export function saveActiveDocument(): Promise<SaveOutcome> {
+    return activePath === null ? Promise.resolve("skipped") : requestSave(activePath);
+}
+
+/** Exposes the active path for the status bar and shortcuts. */
+export function getActivePath(): string | null {
+    return activePath;
+}

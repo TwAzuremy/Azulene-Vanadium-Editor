@@ -1,6 +1,8 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { memo } from "react";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
+import { useDocStore } from "@/stores/doc.ts";
 
 type AveTabItemProps = {
     /** Absolute path of the file the tab stands for; also the drag's handle. */
@@ -16,10 +18,10 @@ type AveTabItemProps = {
     dragging?: boolean;
 
     /** Selects the tab; the active state itself is owned by the caller. */
-    onSelect?: () => void;
+    onSelect?: (tabId: string) => void;
 
     /** Closes the tab; the close button never selects it. */
-    onClose?: () => void;
+    onClose?: (tabId: string) => void;
 
     /**
      * Records a press, which the bar may turn into a reordering drag.
@@ -31,6 +33,9 @@ type AveTabItemProps = {
     onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
 };
 
+/** Save/load state the tab's status mark reflects. */
+type TabStatus = "clean" | "loading" | "dirty" | "conflict" | "error";
+
 /**
  * One file tab of {@link AveTabBar}.
  *
@@ -41,13 +46,9 @@ type AveTabItemProps = {
  * will land in — but it is not painted, because a copy of it follows the
  * pointer instead.
  *
- * Selecting is left to the caller (`onSelect`), because which tab is active is
- * list-wide state owned by {@link AveTabBar}.
- *
- * A middle click closes the tab, the way browser tabs and editor tabs do. It is
- * `auxclick`, not `mousedown`: the press itself starts nothing, so a middle
- * press that turns into a scroll gesture still leaves the tab alone. The press
- * is still cancelled so the webview does not arm its autoscroll cursor.
+ * Each tab subscribes to its own document metadata, so a save state change
+ * repaints one tab rather than the whole bar. The store value is the document
+ * object itself, which stays identical between unrelated updates.
  */
 function AveTabItem({
     tabId,
@@ -58,13 +59,31 @@ function AveTabItem({
     onClose,
     onPointerDown,
 }: AveTabItemProps) {
+    const meta = useDocStore((state) => state.docs[tabId]);
+
+    const status: TabStatus | null =
+        meta === undefined
+            ? null
+            : meta.phase === "error"
+              ? "error"
+              : meta.saveState === "conflict"
+                ? "conflict"
+                : meta.saveState === "failed"
+                  ? "error"
+                  : meta.phase === "opening" || meta.phase === "loading"
+                    ? "loading"
+                    : meta.saveState === "pending" || meta.saveState === "writing"
+                      ? "dirty"
+                      : "clean";
+
     return (
         <div
             className={"ave-tab-bar__tab"}
             data-tab-id={tabId}
             data-active={String(active)}
             data-dragging={dragging ? "true" : void 0}
-            onClick={onSelect}
+            title={tabId}
+            onClick={() => onSelect?.(tabId)}
             onPointerDown={onPointerDown}
             onMouseDown={(event) => {
                 if (event.button === 1) event.preventDefault();
@@ -76,11 +95,14 @@ function AveTabItem({
 
                 event.preventDefault();
                 event.stopPropagation();
-                onClose?.();
+                onClose?.(tabId);
             }}
         >
             <AveIcon name={"file"} size={"small"} />
             <span className={"ave-tab-bar__name"}>{name}</span>
+            {status !== null && status !== "clean" && (
+                <span className={"ave-tab-bar__status"} data-status={status} aria-hidden={"true"} />
+            )}
             <AveButton
                 icon={<AveIcon name={"close"} size={"small"} />}
                 size={"small"}
@@ -88,11 +110,11 @@ function AveTabItem({
                     // The close button must not bubble into the row and select
                     // the tab it is closing.
                     event.stopPropagation();
-                    onClose?.();
+                    onClose?.(tabId);
                 }}
             />
         </div>
     );
 }
 
-export default AveTabItem;
+export default memo(AveTabItem);

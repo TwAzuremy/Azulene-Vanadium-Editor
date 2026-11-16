@@ -31,6 +31,7 @@ import { dragApi } from "@/api/drag.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { log } from "@/log/log.ts";
 import { validateEntryName } from "@features/explorer/entryName.ts";
+import { renameDocumentTree } from "@features/editor/session.ts";
 import { isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
 import { useFileDrag } from "@features/explorer/useFileDrag.ts";
 import AveFileMenu from "@layout/context-menu/AveFileMenu.tsx";
@@ -150,6 +151,10 @@ function AveFileList({
                 // Tab ids are paths: rebase before anything reads them, or the
                 // tab bar and the breadcrumb would keep pointing at the old one.
                 renameTabPath(node.path, nextPath, nextName);
+
+                // Open buffers follow the same rename so a pending autosave
+                // targets the new path instead of recreating the old file.
+                renameDocumentTree(node.path, nextPath);
 
                 // The explorer caches folders by path; it listens for this event
                 // to move that cache under the new path before refreshing.
@@ -297,6 +302,7 @@ function AveFileList({
                 // Tab ids are paths: rebase before anything reads them, or the
                 // tab bar and the breadcrumb would keep pointing at the old one.
                 renameTabPath(source, result.target, name);
+                renameDocumentTree(source, result.target);
 
                 window.dispatchEvent(
                     new CustomEvent("ave:entry-renamed", {

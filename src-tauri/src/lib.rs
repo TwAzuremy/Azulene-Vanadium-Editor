@@ -102,7 +102,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(builder.invoke_handler())
+        .invoke_handler(commands::invoke_handler(builder.invoke_handler()))
         .setup(move |app| {
             let started = std::time::Instant::now();
             let log_dir = app.path().app_log_dir().ok();
@@ -198,6 +198,9 @@ pub fn run() {
 
             app.manage(config::ConfigState(Mutex::new(cfg)));
             app.manage(layered_fs::FsState(fs));
+            // Open save sessions and the sparse large-file line index, both
+            // shared across commands.
+            app.manage(commands::io::IoState::default());
             // One watcher slot per process: opening another workspace replaces
             // the previous watch instead of accumulating handles.
             app.manage(commands::watch::WatcherState::default());

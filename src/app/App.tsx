@@ -1,6 +1,8 @@
 import "./ave-app.scss";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import i18n from "i18next";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import AveTopbar from "@layout/topbar/AveTopbar.tsx";
 import AveSidebar from "@layout/sidebar/AveSidebar.tsx";
 import AveContent from "@layout/content/AveContent.tsx";
@@ -10,6 +12,10 @@ import AveContextMenu from "@ui/context-menu/AveContextMenu.tsx";
 import AveNotification from "@ui/notification/AveNotification.tsx";
 import { notification } from "@/stores/notification.ts";
 import { useConfigStore } from "@/stores/config.ts";
+import { installShortcuts } from "@features/shortcuts/shortcuts.ts";
+import { flushAll, hasDirtyDocuments } from "@features/editor/session.ts";
+import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
+import { log } from "@/log/log.ts";
 
 function App() {
     const { t } = useTranslation();
@@ -31,6 +37,89 @@ function App() {
         notifiedError.current = configError;
         notification.error(t("ave.notification.settings.load-failed"), 8);
     }, [configError, t]);
+
+    useEffect(() => installShortcuts(), []);
+
+    // Losing focus is a strong signal that the user is done with this window;
+    // flush then, and again when the window is hidden behind another one.
+    useEffect(() => {
+        const flush = () => {
+            const onBlur = useConfigStore.getState().config?.editor?.autosaveOnBlur !== false;
+            if (!onBlur) return;
+            void flushAll().catch((error) => log.error("Failed to flush documents on blur", error));
+        };
+
+        const onVisibilityChange = () => {
+            if (document.visibilityState === "hidden") flush();
+        };
+
+        window.addEventListener("blur", flush);
+        document.addEventListener("visibilitychange", onVisibilityChange);
+
+        return () => {
+            window.removeEventListener("blur", flush);
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+        };
+    }, []);
+
+    /**
+     * Flushes pending autosaves before the window closes.
+     *
+     * The close is cancelled first and re-issued through `destroy()` once the
+     * writes settle: awaiting inside `onCloseRequested` without preventing the
+     * default would let the webview close while a save is mid-flight.
+     */
+    useEffect(() => {
+        const window = getCurrentWindow();
+        let unlisten: (() => void) | null = null;
+        let disposed = false;
+        let closing = false;
+
+        void window
+            .onCloseRequested(async (event) => {
+                if (closing) return;
+
+                event.preventDefault();
+                closing = true;
+
+                try {
+                    await flushAll();
+
+                    // A failed write would otherwise lose the buffer silently
+                    // when the webview goes away.
+                    if (hasDirtyDocuments()) {
+                        const discard = await confirmDialog({
+                            title: i18n.t("ave.exit.title"),
+                            content: i18n.t("ave.exit.content"),
+                            confirmText: i18n.t("ave.exit.discard"),
+                            highlight: "cancel",
+                            danger: "confirm",
+                            closable: false,
+                        });
+
+                        if (!discard) {
+                            closing = false;
+                            return;
+                        }
+                    }
+                } catch (error) {
+                    log.error("Failed to flush documents before exit", error);
+                    closing = false;
+                    return;
+                }
+
+                await window.destroy();
+            })
+            .then((off) => {
+                unlisten = off;
+                if (disposed) off();
+            });
+
+        return () => {
+            disposed = true;
+            unlisten?.();
+        };
+    }, []);
 
     return (
         <div className="ave-app">
