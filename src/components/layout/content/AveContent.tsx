@@ -10,6 +10,7 @@ import { useTabStore } from "@/stores/tab.ts";
 import { useDocStore } from "@/stores/doc.ts";
 import {
     attachEditorHandle,
+    focusActiveDocument,
     installExternalWatcher,
     noteEdit,
     reloadDocument,
@@ -31,15 +32,22 @@ function AveContent() {
     const activeTab = useTabStore(
         (state) => state.tabs.find((tab) => tab.id === state.activeTabId) ?? null,
     );
-    const meta = useDocStore((state) =>
-        activeTabId === null ? void 0 : state.docs[activeTabId],
-    );
+    const meta = useDocStore((state) => (activeTabId === null ? void 0 : state.docs[activeTabId]));
 
     useEffect(() => {
         setActiveDocument(activeTabId, activeTab?.name);
     }, [activeTabId, activeTab?.name]);
 
     useEffect(() => installExternalWatcher(), []);
+
+    // The editor is `inert` until the document is ready, so a focus request
+    // made while loading is dropped. Run it once more after the commit that
+    // clears `inert` — this is what focuses a newly opened file.
+    const ready = meta?.phase === "ready";
+
+    useEffect(() => {
+        if (ready) focusActiveDocument();
+    }, [ready, activeTabId]);
 
     if (activeTab === null) {
         return (
@@ -55,9 +63,6 @@ function AveContent() {
 
     const failed = meta?.phase === "error";
     const large = meta?.mode === "large";
-    // The editor mounts before the file is readable, so the pane must not accept
-    // input until the real document has replaced the empty buffer.
-    const ready = meta?.phase === "ready";
 
     return (
         <main className={"ave-content"}>
@@ -78,7 +83,11 @@ function AveContent() {
             ) : large ? (
                 <LargeFileViewer path={activeTab.path} size={meta.size} />
             ) : (
-                <AveScrollContainer className={"ave-content__editor-scroll"} horizontal={false} fade={true}>
+                <AveScrollContainer
+                    className={"ave-content__editor-scroll"}
+                    horizontal={false}
+                    fade={true}
+                >
                     <div className={"ave-content__editor-wrap"}>
                         <AveEditor
                             onChangeVersion={noteEdit}

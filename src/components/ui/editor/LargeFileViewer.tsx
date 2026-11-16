@@ -28,6 +28,15 @@ function LargeFileViewer({ path, size }: LargeFileViewerProps) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const loadingRef = useRef(false);
+    const containerRef = useRef<HTMLDivElement>(null);
+
+    /**
+     * Focus the viewer itself after opening or switching to this tab, so
+     * keyboard paging and scrolling work immediately without another click.
+     */
+    useEffect(() => {
+        containerRef.current?.focus({ preventScroll: true });
+    }, [path]);
 
     const load = useCallback(
         async (offset: number) => {
@@ -67,7 +76,7 @@ function LargeFileViewer({ path, size }: LargeFileViewerProps) {
     const mib = size / (1024 * 1024);
 
     return (
-        <div className={"ave-large-viewer"}>
+        <div className={"ave-large-viewer"} ref={containerRef} tabIndex={-1}>
             <div className={"ave-large-viewer__header"}>
                 {t("ave.large.header", {
                     size: `${mib.toFixed(1)} MiB`,

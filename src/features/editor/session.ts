@@ -111,7 +111,7 @@ export function attachEditorHandle(next: AveEditorHandle | null): void {
     // cached state must be recreated on demand even though the text survives.
     for (const [, runtime] of runtimeEntries()) runtime.slot = null;
 
-    if (activePath !== null) activateNow(activePath);
+    if (activePath !== null) activateNow(activePath, false);
 }
 
 /** Called from the tab effect: flushes the previous document, then shows `path`. */
@@ -432,7 +432,7 @@ async function loadDocument(path: string, name: string): Promise<void> {
     }
 }
 
-function activateNow(path: string): void {
+function activateNow(path: string, focus = true): void {
     if (handle === null) return;
 
     const meta = docs()[path];
@@ -445,7 +445,6 @@ function activateNow(path: string): void {
         runtime.slot = handle.createSlot(path, runtime.text, options);
     }
 
-    const hadFocus = handle.isFocused();
     handle.activate(runtime.slot);
     activePath = path;
 
@@ -453,7 +452,15 @@ function activateNow(path: string): void {
     if (settings.restoreScroll !== false && runtime.scroll !== null) {
         handle.setScroll(runtime.scroll);
     }
-    if (settings.focusOnSwitch !== false && hadFocus) handle.focus();
+
+    // Opening a file or switching tabs should leave the caret ready in the
+    // editor. The click that requested the switch focused the tab strip, so
+    // restoring focus only when the editor already had it would never fire.
+    //
+    // A freshly loaded document patches `phase` to "ready" in this same tick,
+    // while React has not yet removed the pane's `inert` attribute; that path
+    // is covered by the effect in `AveContent` that runs after the commit.
+    if (focus && settings.focusOnSwitch !== false) handle.focus();
 
     handle.trimCache(settings.stateCacheCount ?? 5, settings.stateCacheBytes ?? 128 * 1024 * 1024);
 }
@@ -618,7 +625,7 @@ export async function reloadDocument(path: string): Promise<void> {
             error: null,
         });
 
-        if (activePath === path) activateNow(path);
+        if (activePath === path) activateNow(path, false);
     } catch (error) {
         log.error(`Failed to reload ${path}`, error);
     }
@@ -729,4 +736,19 @@ export function saveActiveDocument(): Promise<SaveOutcome> {
 /** Exposes the active path for the status bar and shortcuts. */
 export function getActivePath(): string | null {
     return activePath;
+}
+
+/**
+ * Focuses the active document's editor, if one is showing.
+ *
+ * Called when a click lands on the tab strip: re-selecting the active tab does
+ * not change `activeTabId`, so the content effect has nothing to react to.
+ */
+export function focusActiveDocument(): void {
+    if (handle === null || activePath === null) return;
+
+    const meta = docs()[activePath];
+    if (meta === undefined || meta.phase !== "ready" || meta.mode !== "editor") return;
+
+    handle.focus();
 }

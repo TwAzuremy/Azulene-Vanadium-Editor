@@ -10,7 +10,7 @@ import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import AveTabItem from "./AveTabItem.tsx";
 import { useTabStore } from "@/stores/tab.ts";
 import { useTabReorder } from "@features/tab-bar/useTabReorder.ts";
-import { closeDocument } from "@features/editor/session.ts";
+import { closeDocument, focusActiveDocument } from "@features/editor/session.ts";
 
 /** Distance in pixels the list moves for one click on an arrow button. */
 const SCROLL_STEP = 192;
@@ -120,6 +120,19 @@ function AveTabBar() {
     // would re-render every tab on each bar render.
     const closeTab = useCallback((tabId: string) => void closeDocument(tabId), []);
 
+    /**
+     * Clicking a tab moves focus to the tab strip. Re-selecting the active tab
+     * changes no state, so the content effect cannot restore it — hand focus
+     * back to the editor here instead.
+     */
+    const selectTab = useCallback(
+        (tabId: string) => {
+            if (tabId === activeTabId) focusActiveDocument();
+            else activateTab(tabId);
+        },
+        [activeTabId, activateTab],
+    );
+
     return (
         <div className="ave-tab-bar">
             <AveButton
@@ -137,7 +150,7 @@ function AveTabBar() {
                         active={tab.id === activeTabId}
                         dragging={tab.id === draggingId}
                         onPointerDown={onPointerDown}
-                        onSelect={activateTab}
+                        onSelect={selectTab}
                         onClose={closeTab}
                     />
                 ))}
