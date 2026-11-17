@@ -21,8 +21,9 @@
     .ave-button {
         --button-radius: calc(var(--size-component-md) / 2);
 
-        transition: transform var(--duration-fast) var(--ease-out),
-        background var(--duration-theme-switch) var(--ease-standard);
+        transition:
+            transform var(--duration-fast) var(--ease-out),
+            background var(--duration-theme-switch) var(--ease-standard);
     }
 
     &__tab {

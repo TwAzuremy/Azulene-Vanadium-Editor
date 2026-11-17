@@ -390,6 +390,12 @@ export const commands = {
 export type AppConfig = {
 	is_dark?: boolean,
 	is_maximized?: boolean,
+	/**
+	 *  UI language pack code, matching `lang/<code>.json` and the frontend's
+	 *  `code` union (`"zh_cn" | "en_us"`). The frontend falls back to
+	 *  `"en_us"` when a hand-edited value names a pack this build lacks.
+	 */
+	language?: string,
 	editor?: EditorConfig,
 };
 
@@ -441,6 +447,12 @@ export type ConfigPatch = ConfigPatch_Serialize | ConfigPatch_Deserialize;
 export type ConfigPatch_Deserialize = {
 	is_dark?: boolean | null,
 	is_maximized?: boolean | null,
+	/**
+	 *  UI language pack code, matching `lang/<code>.json` and the frontend's
+	 *  `code` union (`"zh_cn" | "en_us"`). The frontend falls back to
+	 *  `"en_us"` when a hand-edited value names a pack this build lacks.
+	 */
+	language?: string | null,
 	editor?: EditorConfig | null,
 };
 
@@ -448,6 +460,12 @@ export type ConfigPatch_Deserialize = {
 export type ConfigPatch_Serialize = {
 	is_dark?: boolean | null,
 	is_maximized?: boolean | null,
+	/**
+	 *  UI language pack code, matching `lang/<code>.json` and the frontend's
+	 *  `code` union (`"zh_cn" | "en_us"`). The frontend falls back to
+	 *  `"en_us"` when a hand-edited value names a pack this build lacks.
+	 */
+	language?: string | null,
 	editor?: EditorConfig | null,
 };
 

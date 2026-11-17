@@ -3,23 +3,34 @@ import { code } from "@type/i18n/code.type.ts";
 import Backend from "@/i18n/backend.ts";
 import { initReactI18next } from "react-i18next";
 import { log } from "@/log/log.ts";
-import { SUPPORTED_LANGS } from "@/i18n/langs.ts";
+import { DEFAULT_LANG, isLangCode, SUPPORTED_LANGS } from "@/i18n/langs.ts";
 
 /**
- * The language the app starts in, currently hard-coded to `"en_us"`.
+ * Resolves the stored language choice to a code i18next can load.
  *
- * A function rather than a constant so a future implementation can read
- * `localStorage`, `navigator.language` or user settings without changing
- * callers. The result must be in {@link SUPPORTED_LANGS}, or i18next refuses
- * the load and falls back to `fallbackLng`.
+ * The argument is untrusted: it comes from `config.json`, which the user may
+ * hand-edit. An unknown code must fall back to {@link DEFAULT_LANG} rather than
+ * reach i18next, where `supportedLngs` would silently filter it into
+ * `fallbackLng` — the setting would look applied but the pack never load.
+ *
+ * A missing value means the configuration failed to load (startup keeps
+ * going with defaults), not "follow the OS locale": the app ships two packs and
+ * a stable default is easier to reason about than a surprise first launch.
  */
-function getInitialLang(): code {
-    return "en_us";
+function resolveInitialLang(language: string | null | undefined): code {
+    return language !== null && language !== undefined && isLangCode(language)
+        ? language
+        : DEFAULT_LANG;
 }
 
 /**
  * Initializes the i18next singleton and returns it, registering {@link Backend}
  * (IPC resource loader) and the `react-i18next` bindings.
+ *
+ * `language` is the persisted choice from the configuration; omit it before a
+ * configuration exists (the first launch writes defaults first) and the app
+ * starts in {@link DEFAULT_LANG}. See {@link resolveInitialLang} for how an
+ * unsupported value is handled.
  *
  * `react.useSuspense: false` — `useTranslation` returns empty strings while a
  * pack loads instead of suspending the tree; Suspense would require a boundary
@@ -31,13 +42,13 @@ function getInitialLang(): code {
  * IPC calls for languages absent from disk. `escapeValue: false` because React
  * already escapes rendered strings.
  */
-export async function setupI18n() {
+export async function setupI18n(language?: string | null) {
     await i18n
         .use(Backend)
         .use(initReactI18next)
         .init({
-            lng: getInitialLang(),
-            fallbackLng: "en_us",
+            lng: resolveInitialLang(language),
+            fallbackLng: DEFAULT_LANG,
             supportedLngs: [...SUPPORTED_LANGS],
             load: "currentOnly",
             interpolation: { escapeValue: false },

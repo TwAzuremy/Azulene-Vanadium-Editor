@@ -176,6 +176,12 @@ config_pair! {
     {
         is_dark: bool = false;
         is_maximized: bool = false;
+
+        /// UI language pack code, matching `lang/<code>.json` and the frontend's
+        /// `code` union (`"zh_cn" | "en_us"`). The frontend falls back to
+        /// `"en_us"` when a hand-edited value names a pack this build lacks.
+        language: String = String::from("en_us");
+
         editor: EditorConfig = EditorConfig::default();
     }
 }
@@ -225,9 +231,10 @@ impl ConfigState {
 /// config is an internal condition, not a user-facing validation error.
 pub fn save(fs: &LayeredFs, cfg: &AppConfig) -> Result<(), AppError> {
     log::debug!(
-        "saving the configuration: is_dark = {}, is_maximized = {}",
+        "saving the configuration: is_dark = {}, is_maximized = {}, language = {}",
         cfg.is_dark,
-        cfg.is_maximized
+        cfg.is_maximized,
+        cfg.language
     );
 
     match fs.write_user_json(CONFIG_REL, cfg) {
@@ -254,9 +261,10 @@ pub fn load(fs: &LayeredFs) -> AppConfig {
     match fs.read_json::<AppConfig>(CONFIG_REL) {
         Ok(cfg) => {
             log::debug!(
-                "configuration loaded: is_dark = {}, is_maximized = {}",
+                "configuration loaded: is_dark = {}, is_maximized = {}, language = {}",
                 cfg.is_dark,
-                cfg.is_maximized
+                cfg.is_maximized,
+                cfg.language
             );
             cfg
         }
