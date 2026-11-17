@@ -19,9 +19,7 @@ import { combinedClassName } from "@lib/dom/className.ts";
 const MENU_GAP = 8;
 /** The menu never touches the window edge. */
 const VIEWPORT_MARGIN = 8;
-/** A menu squeezed below this height is not worth showing. */
-const MIN_MENU_HEIGHT = 48;
-/** The stylesheet caps the menu at this share of the viewport. */
+/** Used when the stylesheet's max height cannot be read as a length. */
 const MAX_VIEWPORT_SHARE = 0.5;
 
 export type AveDropdownOption = {
@@ -110,7 +108,6 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
 
     const [open, setOpen] = useState(false);
     const [placement, setPlacement] = useState<"top" | "bottom">("bottom");
-    const [maxHeight, setMaxHeight] = useState<number | null>(null);
     const [innerValue, setInnerValue] = useState(defaultValue);
     const [query, setQuery] = useState("");
     const [searching, setSearching] = useState(false);
@@ -186,12 +183,14 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
     );
 
     /**
-     * Picks the side with room and caps the list to it.
+     * Picks the side with room for the list.
      *
-     * The list is measured through its own scroll content rather than the
-     * collapsing wrapper: while the grid row animates from `0fr` the wrapper
-     * only reports the height reached so far, which would freeze the panel at
-     * whatever size the first frame happened to have.
+     * The panel's height itself is pure CSS: the stylesheet caps the list with
+     * `--dropdown-max-height` and the menu's grid row animates from `0fr` to
+     * `1fr`, exactly like `AvePopover`. This measurement only decides whether
+     * the list opens downward or upward, so it reads the list's own scroll
+     * content instead of the collapsing wrapper — while the grid row animates
+     * the wrapper only reports the height reached so far.
      */
     const measure = useCallback(() => {
         const trigger = triggerRef.current;
@@ -199,22 +198,25 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
         if (trigger === null || content === null) return;
 
         const list = content.querySelector<HTMLElement>(".ave-scroll-container__content");
-        const rect = trigger.getBoundingClientRect();
+        const viewport = content.querySelector<HTMLElement>(".ave-scroll-container__viewport");
+        const cap =
+            viewport === null
+                ? Number.NaN
+                : Number.parseFloat(getComputedStyle(viewport).maxHeight);
         const natural = Math.min(
             list?.scrollHeight ?? content.scrollHeight,
-            Math.round(window.innerHeight * MAX_VIEWPORT_SHARE),
+            Number.isFinite(cap) ? cap : Math.round(window.innerHeight * MAX_VIEWPORT_SHARE),
         );
+        const rect = trigger.getBoundingClientRect();
         const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP - VIEWPORT_MARGIN;
         const spaceAbove = rect.top - MENU_GAP - VIEWPORT_MARGIN;
 
         // Only move the panel up when that actually helps; if both sides are
-        // too short the menu keeps its default downward placement and scrolls.
+        // too short the menu keeps its default downward placement.
         const next: "top" | "bottom" =
             natural > spaceBelow && natural <= spaceAbove ? "top" : "bottom";
-        const available = next === "bottom" ? spaceBelow : spaceAbove;
 
         setPlacement(next);
-        setMaxHeight(Math.max(MIN_MENU_HEIGHT, Math.min(natural, available)));
     }, []);
 
     useLayoutEffect(() => {
@@ -250,10 +252,39 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
     useEffect(() => {
         if (!open || activeIndex < 0) return;
 
+        const list = contentRef.current?.querySelector<HTMLElement>(".ave-dropdown__list");
+        const viewport = contentRef.current?.querySelector<HTMLElement>(
+            ".ave-scroll-container__viewport",
+        );
         const highlighted = contentRef.current?.querySelector<HTMLElement>(
             `[data-index="${activeIndex}"]`,
         );
-        highlighted?.scrollIntoView({ block: "nearest" });
+        if (
+            list === undefined ||
+            list === null ||
+            viewport === undefined ||
+            viewport === null ||
+            highlighted === undefined ||
+            highlighted === null
+        )
+            return;
+
+        // Scroll only the list's own viewport. `scrollIntoView` would also walk
+        // up to the page and, while the menu is still growing from `0fr`, drag
+        // the whole layout when the option is taller than the current height.
+        const height = Number.parseFloat(getComputedStyle(viewport).maxHeight);
+        const visible = Number.isFinite(height) ? height : viewport.clientHeight;
+        if (visible <= 0) return;
+
+        const listRect = list.getBoundingClientRect();
+        const optionRect = highlighted.getBoundingClientRect();
+        // Both rects move with the scroller, so their difference is already a
+        // content offset — adding scrollTop would compound on every keystroke.
+        const top = optionRect.top - listRect.top;
+        const bottom = top + optionRect.height;
+
+        if (top < viewport.scrollTop) viewport.scrollTop = top;
+        else if (bottom > viewport.scrollTop + visible) viewport.scrollTop = bottom - visible;
     }, [activeIndex, open]);
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -273,8 +304,11 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
         }
 
         if (event.key === "Enter") {
-            if (!open) return;
             event.preventDefault();
+            if (!open) {
+                openMenu();
+                return;
+            }
             const option = filtered[activeIndex];
             if (option !== undefined) selectOption(option);
             return;
@@ -309,17 +343,19 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
             data-placement={placement}
             data-disabled={disabled || undefined}
             data-empty={empty || undefined}
-            style={
-                maxHeight === null
-                    ? undefined
-                    : ({ "--dropdown-max-height": `${maxHeight}px` } as React.CSSProperties)
-            }
         >
             <div
                 ref={triggerRef}
                 className={"ave-dropdown__trigger"}
                 onClick={() => {
-                    if (!open) openMenu();
+                    // The trigger is the whole read-only control, so it has to
+                    // toggle like a select. In editable mode a second click lands
+                    // in the search field, so closing there would interrupt typing.
+                    if (open) {
+                        if (!editable) closeMenu();
+                        return;
+                    }
+                    openMenu();
                 }}
             >
                 <input
@@ -338,9 +374,6 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
                     name={name}
                     placeholder={placeholder}
                     onChange={handleInputChange}
-                    onFocus={() => {
-                        if (!open) openMenu();
-                    }}
                     onKeyDown={handleKeyDown}
                 />
                 <AveButton
@@ -375,12 +408,8 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
                                     aria-selected={option.value === currentValue}
                                     aria-disabled={option.disabled || undefined}
                                     data-index={index}
-                                    data-active={index === activeIndex || undefined}
                                     data-disabled={option.disabled || undefined}
                                     onClick={() => selectOption(option)}
-                                    onMouseEnter={() => {
-                                        if (!option.disabled) setActiveIndex(index);
-                                    }}
                                 >
                                     {option.label}
                                 </div>

@@ -2,6 +2,7 @@
 
 .ave-dropdown {
     --dropdown-distance: var(--space-2);
+    --dropdown-max-height: 50vh;
 
     @include mx.component-size;
 
@@ -26,11 +27,6 @@
                 color: var(--color-brand);
             }
         }
-    }
-
-    &:has(.ave-dropdown__input:focus-visible) &__trigger {
-        outline: 2px solid var(--color-brand);
-        outline-offset: 2px;
     }
 
     &__input {
@@ -93,17 +89,17 @@
 
         background: var(--color-surface);
         box-shadow: var(--shadow-overlay);
-        border-radius: var(--radius-lg);
+        border-radius: 0;
 
-        // The grid row animates from nothing to the measured content height,
-        // so opening and closing never depends on a hard-coded panel size.
+        // Same technique as `AvePopover`: the row grows from `0fr` to the
+        // content's natural height, so the panel has no hard-coded size and
+        // the whole reveal is one CSS transition.
         overflow: hidden;
         pointer-events: none;
-        opacity: 0;
 
         transition:
-            grid-template-rows var(--duration-fast) var(--ease-standard),
-            opacity var(--duration-fast) var(--ease-standard);
+            grid-template-rows var(--duration-fast) var(--ease-out),
+            border-radius var(--duration-fast) var(--ease-out);
 
         &[data-placement="bottom"] {
             top: calc(100% + var(--dropdown-distance));
@@ -115,17 +111,19 @@
     }
 
     &[data-open="true"] &__menu {
+        border-radius: var(--radius-lg);
+
         grid-template-rows: 1fr;
         pointer-events: auto;
-        opacity: 1;
     }
 
     &__content {
         min-height: 0;
+        min-width: 0;
         overflow: hidden;
 
         .ave-scroll-container__viewport {
-            max-height: var(--dropdown-max-height, 50vh);
+            max-height: var(--dropdown-max-height);
         }
     }
 
@@ -149,17 +147,18 @@
             color var(--duration-theme-switch) var(--ease-standard),
             background var(--duration-theme-switch) var(--ease-standard);
 
+        &:hover {
+            background: var(--color-brand-subtle);
+        }
+
         & + & {
             margin-top: var(--space-1);
         }
 
-        &[data-active="true"] {
-            color: var(--color-brand);
-            background: var(--color-brand-subtle);
-        }
-
         &[aria-selected="true"] {
             font-weight: 600;
+            color: var(--color-brand);
+            background: var(--color-brand-subtle);
         }
 
         &[data-disabled="true"] {
