@@ -1,0 +1,185 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-dropdown {
+    --dropdown-distance: var(--space-2);
+
+    @include mx.component-size;
+
+    position: relative;
+
+    &__trigger {
+        display: flex;
+        align-items: center;
+
+        height: 100%;
+        padding: var(--space-2);
+        padding-left: var(--space-4);
+
+        background: var(--color-surface-muted);
+        border-radius: var(--radius-md);
+
+        transition: box-shadow var(--duration-fast) var(--ease-standard);
+
+        &:hover {
+            .ave-dropdown__input,
+            .ave-dropdown__arrow .ave-icon {
+                color: var(--color-brand);
+            }
+        }
+    }
+
+    &:has(.ave-dropdown__input:focus-visible) &__trigger {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 2px;
+    }
+
+    &__input {
+        /// Remove default style
+        border: none;
+        outline: none;
+        box-shadow: none;
+        background: none;
+        appearance: none;
+        -webkit-appearance: none;
+        -moz-appearance: none;
+
+        height: 100%;
+        min-width: 0;
+        flex: 1;
+
+        font: inherit;
+        color: inherit;
+        font-size: var(--font-size-md);
+
+        transition: color var(--duration-theme-switch) var(--ease-standard);
+
+        &[readonly] {
+            caret-color: transparent;
+            cursor: pointer;
+        }
+
+        &:not([readonly]) {
+            cursor: text;
+        }
+
+        &::placeholder {
+            color: var(--color-text-placeholder);
+        }
+    }
+
+    &__arrow {
+        flex: none;
+
+        .ave-icon {
+            transition:
+                transform var(--duration-fast) var(--ease-standard),
+                color var(--duration-theme-switch) var(--ease-standard);
+        }
+    }
+
+    &[data-open="true"] &__arrow .ave-icon {
+        transform: rotate(180deg);
+    }
+
+    &__menu {
+        position: absolute;
+        left: 0;
+        z-index: var(--z-index-popover);
+
+        width: 100%;
+
+        display: grid;
+        grid-template-rows: 0fr;
+
+        background: var(--color-surface);
+        box-shadow: var(--shadow-overlay);
+        border-radius: var(--radius-lg);
+
+        // The grid row animates from nothing to the measured content height,
+        // so opening and closing never depends on a hard-coded panel size.
+        overflow: hidden;
+        pointer-events: none;
+        opacity: 0;
+
+        transition:
+            grid-template-rows var(--duration-fast) var(--ease-standard),
+            opacity var(--duration-fast) var(--ease-standard);
+
+        &[data-placement="bottom"] {
+            top: calc(100% + var(--dropdown-distance));
+        }
+
+        &[data-placement="top"] {
+            bottom: calc(100% + var(--dropdown-distance));
+        }
+    }
+
+    &[data-open="true"] &__menu {
+        grid-template-rows: 1fr;
+        pointer-events: auto;
+        opacity: 1;
+    }
+
+    &__content {
+        min-height: 0;
+        overflow: hidden;
+
+        .ave-scroll-container__viewport {
+            max-height: var(--dropdown-max-height, 50vh);
+        }
+    }
+
+    &__list {
+        display: flex;
+        flex-direction: column;
+
+        min-height: 0;
+        padding: var(--space-2);
+    }
+
+    &__option {
+        padding: var(--space-2) var(--space-3);
+
+        border-radius: var(--radius-sm);
+
+        font-size: var(--font-size-md);
+        line-height: var(--line-height-base);
+
+        transition:
+            color var(--duration-theme-switch) var(--ease-standard),
+            background var(--duration-theme-switch) var(--ease-standard);
+
+        & + & {
+            margin-top: var(--space-1);
+        }
+
+        &[data-active="true"] {
+            color: var(--color-brand);
+            background: var(--color-brand-subtle);
+        }
+
+        &[aria-selected="true"] {
+            font-weight: 600;
+        }
+
+        &[data-disabled="true"] {
+            color: var(--color-text-placeholder);
+            background: none;
+            cursor: not-allowed;
+        }
+
+        cursor: pointer;
+        user-select: none;
+    }
+
+    &[data-disabled="true"] {
+        .ave-dropdown__trigger {
+            cursor: not-allowed;
+        }
+
+        .ave-dropdown__input,
+        .ave-dropdown__arrow .ave-icon {
+            color: var(--color-text-placeholder);
+        }
+    }
+}
