@@ -1,4 +1,4 @@
-import "./ave-tab-bar.scss";
+import "./ave-file-tab-bar.scss";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import AveButton from "@ui/button/AveButton.tsx";
@@ -7,9 +7,9 @@ import AveDivider from "@ui/divider/AveDivider.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
-import AveTabItem from "./AveTabItem.tsx";
-import { useTabStore } from "@/stores/tab.ts";
-import { useTabReorder } from "@features/tab-bar/useTabReorder.ts";
+import AveFileTabItem from "./AveFileTabItem.tsx";
+import { useFileTabStore } from "@/stores/fileTab.ts";
+import { useFileTabReorder } from "@features/file-tab/useFileTabReorder.ts";
 import { closeDocument, requestEditorFocus } from "@features/editor/session.ts";
 
 /** Distance in pixels the list moves for one click on an arrow button. */
@@ -18,11 +18,11 @@ const SCROLL_STEP = 192;
 /** Sub-pixel slack, so a fractional `scrollLeft` right after a smooth scroll still counts as an edge. */
 const SCROLL_EPSILON = 1;
 
-function AveTabBar() {
-    const tabs = useTabStore((state) => state.tabs);
-    const activeTabId = useTabStore((state) => state.activeTabId);
-    const activateTab = useTabStore((state) => state.activateTab);
-    const moveTab = useTabStore((state) => state.moveTab);
+function AveFileTabBar() {
+    const tabs = useFileTabStore((state) => state.tabs);
+    const activeTabId = useFileTabStore((state) => state.activeTabId);
+    const activateFileTab = useFileTabStore((state) => state.activateFileTab);
+    const moveFileTab = useFileTabStore((state) => state.moveFileTab);
 
     /** The scroll container forwards its ref to the scrolling viewport. */
     const listRef = useRef<HTMLDivElement>(null);
@@ -32,9 +32,9 @@ function AveTabBar() {
     /** The copy of the dragged tab; the drag owns its position. */
     const ghostRef = useRef<HTMLDivElement>(null);
 
-    const { draggingId, gapIndex, onPointerDown } = useTabReorder({
+    const { draggingId, gapIndex, onPointerDown } = useFileTabReorder({
         listRef,
-        onMove: moveTab,
+        onMove: moveFileTab,
         ghostRef,
     });
 
@@ -107,7 +107,7 @@ function AveTabBar() {
         if (activeTabId === null) return;
 
         const list = listRef.current;
-        const tab = list?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(activeTabId)}"]`);
+        const tab = list?.querySelector<HTMLElement>(`[data-file-tab-id="${CSS.escape(activeTabId)}"]`);
 
         tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [activeTabId]);
@@ -116,9 +116,9 @@ function AveTabBar() {
         listRef.current?.scrollBy({ left: direction * SCROLL_STEP, behavior: "smooth" });
     }, []);
 
-    // Stable identities keep `memo(AveTabItem)` useful: an inline arrow here
+    // Stable identities keep `memo(AveFileTabItem)` useful: an inline arrow here
     // would re-render every tab on each bar render.
-    const closeTab = useCallback((tabId: string) => void closeDocument(tabId), []);
+    const closeFileTab = useCallback((tabId: string) => void closeDocument(tabId), []);
 
     /**
      * Clicking a tab moves focus to the tab strip. Re-selecting the active tab
@@ -128,22 +128,22 @@ function AveTabBar() {
     const selectTab = useCallback(
         (tabId: string) => {
             if (tabId === activeTabId) requestEditorFocus();
-            else activateTab(tabId);
+            else activateFileTab(tabId);
         },
-        [activeTabId, activateTab],
+        [activeTabId, activateFileTab],
     );
 
     return (
-        <div className="ave-tab-bar">
+        <div className="ave-file-tab-bar">
             <AveButton
-                className={"ave-tab-bar__scroll-left"}
+                className={"ave-file-tab-bar__scroll-left"}
                 icon={<AveIcon name={"left"} />}
                 disabled={!canScrollLeft}
                 onClick={() => scrollList(-1)}
             />
-            <AveScrollContainer className={"ave-tab-bar__list"} vertical={false} ref={listRef}>
+            <AveScrollContainer className={"ave-file-tab-bar__list"} vertical={false} ref={listRef}>
                 {drawnTabs.map((tab) => (
-                    <AveTabItem
+                    <AveFileTabItem
                         key={tab.id}
                         tabId={tab.id}
                         name={tab.name}
@@ -151,18 +151,18 @@ function AveTabBar() {
                         dragging={tab.id === draggingId}
                         onPointerDown={onPointerDown}
                         onSelect={selectTab}
-                        onClose={closeTab}
+                        onClose={closeFileTab}
                     />
                 ))}
             </AveScrollContainer>
             <AveButton
-                className={"ave-tab-bar__scroll-right"}
+                className={"ave-file-tab-bar__scroll-right"}
                 icon={<AveIcon name={"right"} />}
                 disabled={!canScrollRight}
                 onClick={() => scrollList(1)}
             />
             <AveDivider direction={"vertical"} />
-            <AveTooltip tip={<AveText tKey={"ave.editor.tab-bar.outline"} />} placement={"bottom"}>
+            <AveTooltip tip={<AveText tKey={"ave.editor.file-tab.outline"} />} placement={"bottom"}>
                 <AveButton icon={<AveIcon name={"outline"} size={"small"} />} size={"small"} />
             </AveTooltip>
             {/*
@@ -173,12 +173,12 @@ function AveTabBar() {
             {createPortal(
                 <div
                     ref={ghostRef}
-                    className={"ave-tab-bar__ghost"}
+                    className={"ave-file-tab-bar__ghost"}
                     data-dragging={draggedTab === null ? void 0 : "true"}
                     aria-hidden={"true"}
                 >
                     <AveIcon name={"file"} size={"small"} />
-                    <span className={"ave-tab-bar__name"}>{draggedTab?.name ?? ""}</span>
+                    <span className={"ave-file-tab-bar__name"}>{draggedTab?.name ?? ""}</span>
                 </div>,
                 document.body,
             )}
@@ -186,4 +186,4 @@ function AveTabBar() {
     );
 }
 
-export default AveTabBar;
+export default AveFileTabBar;

@@ -11,7 +11,7 @@ import { fsApi } from "@/api/fs.ts";
 import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
 import { useRenameStore } from "@/stores/rename.ts";
 import { useCreateStore } from "@/stores/create.ts";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import { forgetDocumentTree, renameDocumentTree } from "@features/editor/session.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { notification } from "@/stores/notification.ts";
@@ -69,7 +69,7 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
     const clearCut = useFileClipboardStore((state) => state.clearCut);
     const startRename = useRenameStore((state) => state.startRename);
     const startCreate = useCreateStore((state) => state.startCreate);
-    const removeTabPath = useTabStore((state) => state.removePath);
+    const removeFileTabPath = useFileTabStore((state) => state.removePath);
 
     // `null` until the first read settles; the paste row stays disabled until
     // the clipboard is known to hold files.
@@ -278,7 +278,7 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
             // would describe an entry that no longer exists.
             // The file is gone, so its buffer can only be dropped.
             forgetDocumentTree(path);
-            removeTabPath(path);
+            removeFileTabPath(path);
 
             // The explorer caches folders by path; it listens for this event to
             // drop the deleted tree before refreshing the parent.
@@ -301,7 +301,7 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
             log.error(`Failed to delete ${path}:`, error);
             notification.error(t("ave.notification.delete.failed"));
         }
-    }, [clearCut, close, isFolder, path, removeTabPath, t]);
+    }, [clearCut, close, isFolder, path, removeFileTabPath, t]);
 
     const canUseEntry = path !== null;
     const canCreate = workspacePath !== null;

@@ -1,5 +1,5 @@
 /**
- * Reordering the tabs of {@link AveTabBar} on pointer events.
+ * Reordering the tabs of {@link AveFileTabBar} on pointer events.
  *
  * The bar is a flex row, so the browser already knows how wide every tab is and
  * where it sits. The drag therefore never measures a tab to reserve space for it:
@@ -53,7 +53,7 @@ const CLICK_GRACE = 500;
 const DROP_SLACK = 32;
 
 /** Marks one tab's element; also how the drag finds the tabs it moves. */
-const ITEM_SELECTOR = "[data-tab-id]";
+const ITEM_SELECTOR = "[data-file-tab-id]";
 
 /** One place between two tabs a tab can be dropped into. */
 type Slot = {
@@ -84,7 +84,7 @@ type Press = {
     grabY: number;
 };
 
-type TabReorderOptions = {
+type FileTabReorderOptions = {
     /** The scrolling element of the tab list. */
     listRef: RefObject<HTMLDivElement | null>;
 
@@ -95,7 +95,7 @@ type TabReorderOptions = {
     ghostRef: RefObject<HTMLDivElement | null>;
 };
 
-type TabReorder = {
+type FileTabReorder = {
     /** Tab being dragged, or `null` when none is. */
     draggingId: string | null;
 
@@ -125,7 +125,11 @@ function contentLeft(viewport: HTMLDivElement, element: Element): number {
  *
  * @returns the drag state the bar renders, and the handler for its tabs.
  */
-export function useTabReorder({ listRef, onMove, ghostRef }: TabReorderOptions): TabReorder {
+export function useFileTabReorder({
+    listRef,
+    onMove,
+    ghostRef,
+}: FileTabReorderOptions): FileTabReorder {
     // The window listeners are bound once, so the current callback is read
     // through a ref instead of resubscribing them on every render.
     const onMoveRef = useRef(onMove);

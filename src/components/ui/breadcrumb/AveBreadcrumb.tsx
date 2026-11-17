@@ -13,7 +13,7 @@ import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import { combinedClassName } from "@lib/dom/className.ts";
 import { fsApi } from "@/api/fs.ts";
 import { log } from "@/log/log.ts";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { notification } from "@/stores/notification.ts";
 import { useTranslation } from "react-i18next";
@@ -43,10 +43,10 @@ export type AveBreadcrumbProps = React.HTMLAttributes<HTMLDivElement>;
 function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
     const { t } = useTranslation();
     const workspace = useWorkspaceStore((state) => state.workspace);
-    const activeTab = useTabStore(
+    const activeTab = useFileTabStore(
         (state) => state.tabs.find((tab) => tab.id === state.activeTabId) ?? null,
     );
-    const openTab = useTabStore((state) => state.openTab);
+    const openFileTab = useFileTabStore((state) => state.openFileTab);
 
     /**
      * Folder whose children are listed in the panel, or `null` while the
@@ -153,9 +153,9 @@ function AveBreadcrumb({ className, ...props }: AveBreadcrumbProps) {
             }
 
             setBrowsedPath(null);
-            openTab(entry.path, entry.name);
+            openFileTab(entry.path, entry.name);
         },
-        [openTab],
+        [openFileTab],
     );
 
     /** `AveScrollContainer` exposes the scrolling viewport, not its root. */

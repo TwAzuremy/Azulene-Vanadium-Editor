@@ -1,12 +1,12 @@
 import "./ave-content.scss";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import AveTabBar from "@/components/common/tab-bar/AveTabBar.tsx";
+import AveFileTabBar from "@/components/common/file-tab/AveFileTabBar.tsx";
 import AveEditor from "@/components/ui/editor/AveEditor.tsx";
 import AveScrollContainer from "@/components/ui/scroll/AveScrollContainer.tsx";
 import AveSaveBanner from "@ui/banner/AveSaveBanner.tsx";
 import LargeFileViewer from "@ui/editor/LargeFileViewer.tsx";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import { useDocStore } from "@/stores/doc.ts";
 import {
     attachEditorHandle,
@@ -28,8 +28,8 @@ import NotOpenIll from "@illustrations/not-open.svg?react";
  */
 function AveContent() {
     const { t } = useTranslation();
-    const activeTabId = useTabStore((state) => state.activeTabId);
-    const activeTab = useTabStore(
+    const activeTabId = useFileTabStore((state) => state.activeTabId);
+    const activeTab = useFileTabStore(
         (state) => state.tabs.find((tab) => tab.id === state.activeTabId) ?? null,
     );
     const meta = useDocStore((state) => (activeTabId === null ? void 0 : state.docs[activeTabId]));
@@ -52,7 +52,7 @@ function AveContent() {
     if (activeTab === null) {
         return (
             <main className={"ave-content"}>
-                <AveTabBar />
+                <AveFileTabBar />
                 <div className={"ave-content__empty"}>
                     <EditorEmptyIll className={"ave-content__empty-icon"} />
                     <p>{t("ave.content.empty")}</p>
@@ -66,7 +66,7 @@ function AveContent() {
 
     return (
         <main className={"ave-content"}>
-            <AveTabBar />
+            <AveFileTabBar />
             {meta !== void 0 && <AveSaveBanner meta={meta} />}
             {failed ? (
                 <div className={"ave-content__empty"}>

@@ -17,7 +17,7 @@ import {
     observeElementOffsetOnFrame,
 } from "@features/explorer/virtualizer.ts";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { useContextMenuProvider } from "@/stores/contextMenu.ts";
 import { useFileClipboardStore } from "@/stores/fileClipboard.ts";
@@ -104,9 +104,9 @@ function AveFileList({
         [rows],
     );
 
-    // Tabs are identified by absolute path (see `stores/tab.ts`), so the
+    // Tabs are identified by absolute path (see `stores/fileTab.ts`), so the
     // active tab id is exactly the row path to highlight.
-    const activeTabId = useTabStore((state) => state.activeTabId);
+    const activeTabId = useFileTabStore((state) => state.activeTabId);
 
     // Cut rows are dimmed until the pending move is pasted (or superseded).
     const cutPaths = useFileClipboardStore((state) => state.cutPaths);
@@ -115,8 +115,8 @@ function AveFileList({
     // rows while scrolling, and the editor must survive that.
     const renamingPath = useRenameStore((state) => state.renamingPath);
     const stopRename = useRenameStore((state) => state.stopRename);
-    const renameTabPath = useTabStore((state) => state.renamePath);
-    const openTab = useTabStore((state) => state.openTab);
+    const renameTabPath = useFileTabStore((state) => state.renamePath);
+    const openFileTab = useFileTabStore((state) => state.openFileTab);
 
     // A creation is the same inline editor over a row that has no file behind
     // it yet; the draft records where the entry will go and whether it is a
@@ -215,7 +215,7 @@ function AveFileList({
 
                 // A new file is what the user wants to work on next, so it opens
                 // in a tab like VS Code; a folder only shows up in the tree.
-                if (current.kind === "file") openTab(nextPath, nextName);
+                if (current.kind === "file") openFileTab(nextPath, nextName);
 
                 window.dispatchEvent(
                     new CustomEvent("ave:files-changed", {
@@ -236,7 +236,7 @@ function AveFileList({
                 return false;
             }
         },
-        [cancelCreate, openTab, t],
+        [cancelCreate, openFileTab, t],
     );
 
     /**

@@ -16,7 +16,7 @@ import { flattenTree } from "@features/explorer/flattenTree.ts";
 import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
 import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import { closeAllDocuments } from "@features/editor/session.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { useCreateStore } from "@/stores/create.ts";
@@ -44,7 +44,7 @@ const AveExplorer = () => {
     // Matches of the active file search; `null` means the tree is shown instead.
     const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
     const { history, remember, clear } = useWorkspaceHistory();
-    const openTab = useTabStore((state) => state.openTab);
+    const openFileTab = useFileTabStore((state) => state.openFileTab);
 
     // A pending creation adds a draft row to the tree before anything exists on
     // disk; the row's editor commits the name to the backend.
@@ -237,9 +237,9 @@ const AveExplorer = () => {
 
     const openFile = useCallback(
         (node: FileEntry) => {
-            openTab(node.path, node.name);
+            openFileTab(node.path, node.name);
         },
-        [openTab],
+        [openFileTab],
     );
 
     const toggleFolder = useCallback(

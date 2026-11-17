@@ -83,7 +83,7 @@ type AveTreeNodeProps = {
  * toggle callback are unchanged must not re-render just because the range
  * moved.
  *
- * The active state is a `data-active` attribute, mirroring `AveTabItem`: it is
+ * The active state is a `data-active` attribute, mirroring `AveFileTabItem`: it is
  * written for both states, so a bare `[data-active]` selector would still match
  * an inactive row and is never used.
  *

@@ -1,4 +1,4 @@
-.ave-tab-bar {
+.ave-file-tab-bar {
     display: flex;
     align-items: center;
     padding: 0 var(--space-3);
@@ -104,7 +104,7 @@
             border: 1.5px solid var(--color-border-strong);
             border-top-color: var(--color-brand);
             background: transparent;
-            animation: ave-tab-spin 0.7s linear infinite;
+            animation: ave-file-tab-spin 0.7s linear infinite;
         }
     }
 
@@ -113,9 +113,9 @@
     }
 }
 
-// Portaled to the body, so it cannot nest under `.ave-tab-bar`; it copies the
+// Portaled to the body, so it cannot nest under `.ave-file-file-tab`; it copies the
 // box of the tab it stands in for.
-.ave-tab-bar__ghost {
+.ave-file-tab-bar__ghost {
     position: fixed;
     top: 0;
     left: 0;
@@ -147,7 +147,7 @@
     }
 }
 
-@keyframes ave-tab-spin {
+@keyframes ave-file-tab-spin {
     to {
         transform: rotate(360deg);
     }

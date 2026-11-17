@@ -1,4 +1,4 @@
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import { closeDocument, saveActiveDocument } from "@features/editor/session.ts";
 
 /**
@@ -8,23 +8,23 @@ import { closeDocument, saveActiveDocument } from "@features/editor/session.ts";
  * store change and flushes the previous tab before showing the next one.
  */
 function activateRelative(delta: number): void {
-    const { tabs, activeTabId, activateTab } = useTabStore.getState();
+    const { tabs, activeTabId, activateFileTab } = useFileTabStore.getState();
 
     if (tabs.length < 2) return;
 
     const index = tabs.findIndex((tab) => tab.id === activeTabId);
     const next = (index + delta + tabs.length) % tabs.length;
 
-    activateTab(tabs[next].id);
+    activateFileTab(tabs[next].id);
 }
 
 /** Activates the tab at `index`, clamped to the last one (Ctrl+9 means last). */
 function activateIndex(index: number): void {
-    const { tabs, activateTab } = useTabStore.getState();
+    const { tabs, activateFileTab } = useFileTabStore.getState();
 
     if (tabs.length === 0) return;
 
-    activateTab(tabs[Math.min(index, tabs.length - 1)].id);
+    activateFileTab(tabs[Math.min(index, tabs.length - 1)].id);
 }
 
 /**
@@ -55,7 +55,7 @@ export function installShortcuts(): () => void {
             event.preventDefault();
             event.stopPropagation();
 
-            const active = useTabStore.getState().activeTabId;
+            const active = useFileTabStore.getState().activeTabId;
             if (active !== null) void closeDocument(active);
             return;
         }

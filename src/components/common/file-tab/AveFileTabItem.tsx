@@ -4,7 +4,7 @@ import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import { useDocStore } from "@/stores/doc.ts";
 
-type AveTabItemProps = {
+type AveFileTabItemProps = {
     /** Absolute path of the file the tab stands for; also the drag's handle. */
     tabId: string;
 
@@ -34,10 +34,10 @@ type AveTabItemProps = {
 };
 
 /** Save/load state the tab's status mark reflects. */
-type TabStatus = "clean" | "loading" | "dirty" | "conflict" | "error";
+type FileTabStatus = "clean" | "loading" | "dirty" | "conflict" | "error";
 
 /**
- * One file tab of {@link AveTabBar}.
+ * One file tab of {@link AveFileTabBar}.
  *
  * The active state is a `data-active` attribute rather than a class: `"false"`
  * is a truthy string under CSS attribute selectors, so it must be written for
@@ -50,7 +50,7 @@ type TabStatus = "clean" | "loading" | "dirty" | "conflict" | "error";
  * repaints one tab rather than the whole bar. The store value is the document
  * object itself, which stays identical between unrelated updates.
  */
-function AveTabItem({
+function AveFileTabItem({
     tabId,
     name,
     active = false,
@@ -58,10 +58,10 @@ function AveTabItem({
     onSelect,
     onClose,
     onPointerDown,
-}: AveTabItemProps) {
+}: AveFileTabItemProps) {
     const meta = useDocStore((state) => state.docs[tabId]);
 
-    const status: TabStatus | null =
+    const status: FileTabStatus | null =
         meta === undefined
             ? null
             : meta.phase === "error"
@@ -78,8 +78,8 @@ function AveTabItem({
 
     return (
         <div
-            className={"ave-tab-bar__tab"}
-            data-tab-id={tabId}
+            className={"ave-file-tab-bar__tab"}
+            data-file-tab-id={tabId}
             data-active={String(active)}
             data-dragging={dragging ? "true" : void 0}
             title={tabId}
@@ -99,9 +99,13 @@ function AveTabItem({
             }}
         >
             <AveIcon name={"file"} size={"small"} />
-            <span className={"ave-tab-bar__name"}>{name}</span>
+            <span className={"ave-file-tab-bar__name"}>{name}</span>
             {status !== null && status !== "clean" && (
-                <span className={"ave-tab-bar__status"} data-status={status} aria-hidden={"true"} />
+                <span
+                    className={"ave-file-tab-bar__status"}
+                    data-status={status}
+                    aria-hidden={"true"}
+                />
             )}
             <AveButton
                 icon={<AveIcon name={"close"} size={"small"} />}
@@ -117,4 +121,4 @@ function AveTabItem({
     );
 }
 
-export default memo(AveTabItem);
+export default memo(AveFileTabItem);

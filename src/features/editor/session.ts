@@ -4,7 +4,7 @@ import { ioApi } from "@/api/io.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { useCaretStore } from "@/stores/caret.ts";
 import { useDocStore } from "@/stores/doc.ts";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
 import {
     getRuntime,
@@ -518,7 +518,7 @@ export async function closeDocument(path: string): Promise<boolean> {
     forgetRuntime(path);
     slotOptions.delete(path);
     useDocStore.getState().forget(path);
-    useTabStore.getState().closeTab(path);
+    useFileTabStore.getState().closeFileTab(path);
 
     if (activePath === path) activePath = null;
     return true;
@@ -531,7 +531,7 @@ export async function closeDocument(path: string): Promise<boolean> {
  * would discard buffers that autosave has not written yet.
  */
 export async function closeAllDocuments(): Promise<void> {
-    const paths = useTabStore.getState().tabs.map((tab) => tab.path);
+    const paths = useFileTabStore.getState().tabs.map((tab) => tab.path);
 
     for (const path of paths) await closeDocument(path);
 }

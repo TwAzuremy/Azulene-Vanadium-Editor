@@ -3,14 +3,14 @@ import { log } from "@/log/log.ts";
 import { isPathInside, isSamePath, pathKey, rebasePath } from "@features/explorer/pathUtils.ts";
 
 /**
- * One open editor tab.
+ * One open file tab.
  *
  * Tabs are identified by the file's absolute path: opening the same file twice
  * reuses its tab, and two files that happen to share a name (a `package.json`
  * in two folders) get separate tabs. The path is also what the footer
  * breadcrumb resolves against the workspace root.
  */
-export type Tab = {
+export type FileTab = {
     /** Absolute path of the file; also the tab's stable identifier. */
     id: string;
 
@@ -22,11 +22,11 @@ export type Tab = {
 };
 
 /**
- * Store state and actions. Not exported: use {@link useTabStore}.
+ * Store state and actions. Not exported: use {@link useFileTabStore}.
  */
-type TabStore = {
+type FileTabStore = {
     /** Open tabs, in the order they were opened. */
-    tabs: Tab[];
+    tabs: FileTab[];
 
     /** Id of the active tab, or `null` while no tab is open. */
     activeTabId: string | null;
@@ -37,10 +37,10 @@ type TabStore = {
      * Existing tabs are reused rather than duplicated, and opening a file is
      * what should show it, so the active tab always follows this call.
      */
-    openTab: (path: string, name: string) => void;
+    openFileTab: (path: string, name: string) => void;
 
     /** Makes an already open tab the active one. */
-    activateTab: (id: string) => void;
+    activateFileTab: (id: string) => void;
 
     /**
      * Moves the tab `id` to `index`, counted without it.
@@ -51,7 +51,7 @@ type TabStore = {
      * tabs puts it last. The active tab is untouched — reordering does not
      * change which file is open.
      */
-    moveTab: (id: string, index: number) => void;
+    moveFileTab: (id: string, index: number) => void;
 
     /**
      * Closes the tab with `id`.
@@ -60,7 +60,7 @@ type TabStore = {
      * when the closed tab was the last, so the bar never ends up with tabs but
      * none of them active.
      */
-    closeTab: (id: string) => void;
+    closeFileTab: (id: string) => void;
 
     /**
      * Closes every tab and clears the active one.
@@ -69,7 +69,7 @@ type TabStore = {
      * the workspace that opened them, and keeping them would leave the bar and
      * the breadcrumb pointing at paths the new workspace does not list.
      */
-    closeAllTabs: () => void;
+    closeAllFileTabs: () => void;
 
     /**
      * Rebases every tab that points at `path` or sits inside it onto
@@ -85,24 +85,26 @@ type TabStore = {
     /**
      * Closes every tab that points at `path` or sits inside it, after a delete.
      *
-     * Uses {@link closeTab} one by one so the active tab still falls back to a
+     * Uses {@link closeFileTab} one by one so the active tab still falls back to a
      * neighbour instead of leaving the bar with tabs but no active one.
      */
     removePath: (path: string) => void;
 };
 
 /**
- * Zustand store for the editor tabs rendered by the tab bar.
+ * Zustand store for the file tabs rendered by the file tab bar.
  *
  * Kept outside the tree because the explorer (sidebar) opens tabs while the
- * tab bar (content) renders and activates them; both live in different
+ * file tab bar (content) renders and activates them; both live in different
  * branches of the layout.
+ *
+ * State fields keep the short `tab` wording: every tab here is a file tab.
  */
-export const useTabStore = create<TabStore>((set, get) => ({
+export const useFileTabStore = create<FileTabStore>((set, get) => ({
     tabs: [],
     activeTabId: null,
 
-    openTab: (path, name) => {
+    openFileTab: (path, name) => {
         // Paths from different surfaces can disagree about the separators (the
         // breadcrumb lists with `/`, the explorer with `\`), so the reuse check
         // compares the normalized form rather than the raw string.
@@ -121,12 +123,12 @@ export const useTabStore = create<TabStore>((set, get) => ({
         }));
     },
 
-    activateTab: (id) => {
+    activateFileTab: (id) => {
         log.debug("Activating the tab:", id);
         set({ activeTabId: id });
     },
 
-    moveTab: (id, index) => {
+    moveFileTab: (id, index) => {
         const { tabs } = get();
         const from = tabs.findIndex((tab) => tab.id === id);
 
@@ -152,7 +154,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
         set({ tabs: nextTabs });
     },
 
-    closeTab: (id) => {
+    closeFileTab: (id) => {
         const { tabs, activeTabId } = get();
         const index = tabs.findIndex((tab) => tab.id === id);
 
@@ -175,7 +177,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
         set({ tabs: nextTabs, activeTabId: nextActive?.id ?? null });
     },
 
-    closeAllTabs: () => {
+    closeAllFileTabs: () => {
         if (get().tabs.length === 0) return;
 
         log.debug("Closing every tab for a workspace change.");
@@ -188,7 +190,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
         // Renaming a folder can make a tab collide with one already open (a
         // case-only rename, or a folder renamed onto one of its own entries):
         // keep one tab per path identity, preferring the renamed entry.
-        const nextTabs: Tab[] = [];
+        const nextTabs: FileTab[] = [];
         const byPath = new Map<string, number>();
 
         for (const tab of tabs) {
@@ -228,7 +230,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
             .map((tab) => tab.id);
 
         for (const id of ids) {
-            get().closeTab(id);
+            get().closeFileTab(id);
         }
     },
 }));

@@ -1,6 +1,6 @@
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import { useDocStore } from "@/stores/doc.ts";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 import type { DocMeta } from "@type/editor/doc.ts";
 
 /** Display names for the encodings `stat_file` can report. */
@@ -20,7 +20,7 @@ const ENCODING_LABELS: Record<DocMeta["encoding"], string> = {
  * from `AveFooter` so the surrounding layout never re-renders for editor data.
  */
 function AveFileEncoding() {
-    const activeTabId = useTabStore((state) => state.activeTabId);
+    const activeTabId = useFileTabStore((state) => state.activeTabId);
     const encoding = useDocStore((state) => {
         const meta = activeTabId === null ? undefined : state.docs[activeTabId];
         return meta !== undefined && meta.phase === "ready" ? meta.encoding : null;

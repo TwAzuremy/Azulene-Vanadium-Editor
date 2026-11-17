@@ -1,6 +1,6 @@
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import { useCaretStore } from "@/stores/caret.ts";
-import { useTabStore } from "@/stores/tab.ts";
+import { useFileTabStore } from "@/stores/fileTab.ts";
 
 /**
  * Caret readout for the footer.
@@ -10,7 +10,7 @@ import { useTabStore } from "@/stores/tab.ts";
  * footer or the layout around it.
  */
 function AveCursorPosition() {
-    const activeTabId = useTabStore((state) => state.activeTabId);
+    const activeTabId = useFileTabStore((state) => state.activeTabId);
     const position = useCaretStore((state) => {
         const caret = state.caret;
         return caret !== null && caret.path === activeTabId
