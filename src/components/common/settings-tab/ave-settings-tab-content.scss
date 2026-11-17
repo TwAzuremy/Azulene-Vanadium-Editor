@@ -1,0 +1,16 @@
+.ave-settings-tab-content {
+    // Fills the dialog below the fixed-height header. Section components own
+    // their internal scrolling, so this box only establishes the available
+    // area and never grows the dialog itself.
+    flex: 1;
+    min-height: 0;
+
+    // A column so a section can stretch its own scroll container with
+    // `flex: 1; min-height: 0` instead of relying on percentage heights.
+    display: flex;
+    flex-direction: column;
+
+    padding: var(--space-4) 20px;
+
+    overflow: hidden;
+}

@@ -1,0 +1,39 @@
+.ave-settings-tab-bar {
+    position: absolute;
+
+    background: var(--color-surface);
+    padding: var(--space-2);
+
+    top: var(--space-3);
+    left: 50%;
+    transform: translateX(-50%);
+
+    display: flex;
+    gap: var(--space-3);
+
+    border-radius: calc((var(--size-component-md) + (var(--space-2) + var(--space-3)) * 2) / 2);
+    box-shadow: var(--shadow-overlay);
+
+    .ave-tooltip {
+        --tooltip-distance: var(--space-4);
+    }
+
+    .ave-button {
+        --button-radius: calc(var(--size-component-md) / 2);
+
+        transition: transform var(--duration-fast) var(--ease-out),
+        background var(--duration-theme-switch) var(--ease-standard);
+    }
+
+    &__tab {
+        // The extra `.ave-button` is load-bearing: it outranks the variant class
+        // (`background-color: transparent`) regardless of stylesheet order.
+        &[data-active="true"].ave-button {
+            background: var(--color-brand-subtle);
+        }
+
+        &[data-active="true"] .ave-icon {
+            color: var(--color-brand);
+        }
+    }
+}

@@ -84,5 +84,12 @@
     "ave.doc.close.discard": "放弃修改并关闭",
     "ave.exit.title": "仍有未保存的更改",
     "ave.exit.content": "有文件保存失败，退出将丢失这些修改。",
-    "ave.exit.discard": "仍然退出"
+    "ave.exit.discard": "仍然退出",
+    "ave.settings.tab-bar.general": "通用",
+    "ave.settings.tab-bar.general.language": "语言",
+    "ave.settings.tab-bar.general.language.interface-language": "界面语言",
+    "ave.settings.tab-bar.key-mapping": "按键映射",
+    "ave.settings.tab-bar.appearance": "外观",
+    "ave.settings.tab-bar.editor": "编辑器",
+    "ave.settings.tab-bar.about": "关于"
 }

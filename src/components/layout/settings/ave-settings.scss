@@ -4,6 +4,12 @@
     position: absolute;
     inset: var(--page-inset);
 
+    display: flex;
+    flex-direction: column;
+
+    // Clips the panel area to the rounded frame.
+    overflow: hidden;
+
     border-radius: var(--radius-md);
     background: var(--color-canvas);
     box-shadow: var(--shadow-overlay);
@@ -21,6 +27,10 @@
     }
 
     &__header {
+        position: relative;
+
+        flex: none;
+
         height: calc(var(--size-component-md) + (var(--space-2) + var(--space-3)) * 2);
 
         display: flex;

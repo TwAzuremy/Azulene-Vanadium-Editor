@@ -84,5 +84,12 @@
     "ave.doc.close.discard": "Discard and close",
     "ave.exit.title": "Unsaved changes",
     "ave.exit.content": "Some files could not be saved. Quitting now discards those edits.",
-    "ave.exit.discard": "Quit anyway"
+    "ave.exit.discard": "Quit anyway",
+    "ave.settings.tab-bar.general": "General",
+    "ave.settings.tab-bar.general.language": "Language",
+    "ave.settings.tab-bar.general.language.interface-language": "Interface language",
+    "ave.settings.tab-bar.key-mapping": "Key Mapping",
+    "ave.settings.tab-bar.appearance": "Appearance",
+    "ave.settings.tab-bar.editor": "Editor",
+    "ave.settings.tab-bar.about": "About"
 }

@@ -1,18 +1,42 @@
 import "./ave-settings.scss";
+import React, { useState } from "react";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveText from "@ui/text/AveText.tsx";
+import AveSettingsTabBar from "@/components/common/settings-tab/AveSettingsTabBar.tsx";
+import AveSettingsTabContent from "@/components/common/settings-tab/AveSettingsTabContent.tsx";
+import {
+    DEFAULT_SETTINGS_TAB,
+    SETTINGS_TABS,
+    type AveSettingsTabId,
+} from "@layout/settings/settingsTabs.ts";
 
-type AveSettingsProps = {
+/**
+ * Props of {@link AveSettings}. Native `<div>` attributes are forwarded to the
+ * root element; `className` is **merged** with `ave-settings` rather than
+ * replacing it.
+ */
+export type AveSettingsProps = {
+    /**
+     * Closes the dialog. The caller is the dialog facade, which resolves any
+     * pending `showModal` promise with whatever it receives.
+     */
     close: () => void;
 } & React.HTMLAttributes<HTMLDivElement>;
 
 /**
- * Settings dialog. Only the shell exists so far; the sections will live here.
+ * Settings dialog shell: a header with the title and the close button, the tab
+ * bar floating over that header, and the panel area below it.
+ *
+ * The active tab is local to the dialog, so each opening starts at
+ * {@link DEFAULT_SETTINGS_TAB} again. Persisting the last section would need a
+ * store read/write here instead of `useState`.
  */
 function AveSettings({ close }: AveSettingsProps) {
+    const [activeTab, setActiveTab] = useState<AveSettingsTabId>(DEFAULT_SETTINGS_TAB);
+
     return (
-        <div className="ave-settings">
+        <div className={"ave-settings"}>
             <header className={"ave-settings__header"}>
                 <h2 className={"ave-settings__title"}>
                     <AveIcon name={"settings"} />
@@ -29,7 +53,14 @@ function AveSettings({ close }: AveSettingsProps) {
                     // logger while it resolves the caller's promise.
                     onClick={() => close()}
                 />
+                {/* Inside the header: the bar is absolutely positioned against it. */}
+                <AveSettingsTabBar
+                    tabs={SETTINGS_TABS}
+                    activeId={activeTab}
+                    onSelect={setActiveTab}
+                />
             </header>
+            <AveSettingsTabContent tabs={SETTINGS_TABS} activeId={activeTab} />
         </div>
     );
 }
