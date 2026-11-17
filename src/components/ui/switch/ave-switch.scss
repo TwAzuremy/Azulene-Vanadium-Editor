@@ -1,0 +1,128 @@
+@use "@styles/abstracts/_mixins" as mx;
+@use "sass:map";
+
+/**
+ * On/off switch: a real checkbox (visually hidden but focusable) plus a track
+ * whose thumb slides between the two ends.
+ *
+ * The label is a sibling of the track, not part of it, so the text keeps its
+ * own line-height and the track can shrink to its fixed width. `row-reverse`
+ * moves the label to the start without duplicating either rule.
+ *
+ * Colors follow the same roles as the rest of the UI: the track uses the muted
+ * surface until checked, the brand color while on, and the placeholder tone
+ * when disabled.
+ */
+.ave-switch {
+    --switch-height: var(--size-component-md);
+    --switch-width: calc(var(--switch-height) * 2);
+    --switch-padding: var(--space-1);
+    --switch-thumb-size: calc(var(--switch-height) - var(--switch-padding) * 2);
+
+    $size: small, medium, large;
+    $size-mapping: (
+        small: sm,
+        medium: md,
+        large: lg,
+    );
+
+    &__size {
+        @each $s in $size {
+            &--#{$s} {
+                $sm: map.get($size-mapping, $s);
+                --switch-height: var(--size-component-#{$sm});
+            }
+        }
+    }
+
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+
+    font-size: var(--font-size-md);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    user-select: none;
+
+    /**
+     * `order` rather than `row-reverse`: reversing the row would also move the
+     * flex line's start to the right edge, so inside a stretched grid cell the
+     * whole switch would slide away from the label column.
+     */
+    &[data-label-position="start"] &__label {
+        order: -1;
+    }
+
+    /** Hidden from sight, still focusable: Space and form submission keep working. */
+    &__input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    &__track {
+        position: relative;
+        flex: none;
+
+        width: var(--switch-width);
+        height: var(--switch-height);
+
+        background: var(--color-surface-muted);
+        border-radius: calc(var(--switch-height) / 2);
+
+        transition: background var(--duration-theme-switch) var(--ease-standard);
+
+        &::after {
+            content: "";
+            position: absolute;
+
+            top: var(--switch-padding);
+            left: var(--switch-padding);
+
+            @include mx.square-size(var(--switch-thumb-size));
+
+            background: var(--color-surface);
+            border-radius: calc(var(--switch-thumb-size) / 2);
+            box-shadow: 0 1px 2px var(--color-shadow);
+
+            transition: left var(--duration-fast) var(--ease-standard);
+        }
+    }
+
+    &__input:checked + &__track {
+        background: var(--color-brand);
+
+        &::after {
+            left: calc(var(--switch-width) - var(--switch-thumb-size) - var(--switch-padding));
+        }
+    }
+
+    /**
+     * The input is hidden, so the ring has to be painted on the track; without
+     * it a keyboard user could not tell which switch has focus.
+     */
+    &__input:focus-visible + &__track {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 2px;
+    }
+
+    &:has(&__input:disabled) {
+        cursor: not-allowed;
+        color: var(--color-text-placeholder);
+
+        .ave-switch__track {
+            opacity: 0.5;
+        }
+
+        .ave-switch__track::after {
+            background: var(--color-surface-muted);
+        }
+    }
+}

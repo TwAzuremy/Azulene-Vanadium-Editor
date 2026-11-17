@@ -70,9 +70,12 @@
     --palette-neutral-200: 232 232 232; // #E8E8E8
     --palette-neutral-225: 229 229 230; // #E5E5E6 — matching-bracket wash on light
     --palette-neutral-250: 224 224 224; // #E0E0E0
+    --palette-neutral-275: 220 223 230; // #DCDFE6 — subtle surfaces (inputs, buttons)
     --palette-neutral-350: 196 196 198; // #C4C4C6
+    --palette-neutral-450: 168 171 178; // #A8ABB2 — disabled text on light
     --palette-neutral-500: 152 152 157; // #98989D
     --palette-neutral-550: 145 146 149; // #919295 — placeholder text on dark surfaces
+    --palette-neutral-575: 141 144 149; // #8D9095 — disabled text on dark
     --palette-neutral-600: 109 109 111; // #6D6D6F
     --palette-neutral-650: 99 99 102; // #636366
     --palette-neutral-800: 64 64 64; // #404040
@@ -127,6 +130,7 @@
     --color-canvas: rgb(var(--palette-neutral-50)); // app backdrop
     --color-surface: rgb(var(--palette-neutral-0)); // sidebars, popovers, dialogs
     --color-surface-subtle: rgb(var(--palette-neutral-100)); // inputs, buttons, rows
+    --color-surface-muted: rgb(var(--palette-neutral-275)); // stronger fill, one step above subtle
     --color-overlay: rgb(var(--palette-neutral-1000) / 0.5); // modal scrim
 
     // Text — every role is AA on light surfaces; placeholder shares the
@@ -134,7 +138,7 @@
     --color-text-primary: rgb(var(--palette-neutral-900));
     --color-text-secondary: rgb(var(--palette-neutral-600));
     --color-text-placeholder: rgb(var(--palette-neutral-600));
-    --color-text-disabled: rgb(var(--palette-neutral-350)); // exempt (1.4.3)
+    --color-text-disabled: rgb(var(--palette-neutral-450)); // #A8ABB2, exempt (1.4.3)
 
     // Borders
     --color-border: rgb(var(--palette-neutral-200));
@@ -285,12 +289,13 @@ html[data-theme="dark"] {
     --color-canvas: rgb(var(--palette-neutral-990));
     --color-surface: rgb(var(--palette-neutral-975));
     --color-surface-subtle: rgb(var(--palette-neutral-950));
+    --color-surface-muted: rgb(var(--palette-neutral-850)); // #3A3A3C, placeholder
 
     // Text
     --color-text-primary: rgb(var(--palette-neutral-100));
     --color-text-secondary: rgb(var(--palette-neutral-500));
     --color-text-placeholder: rgb(var(--palette-neutral-550));
-    --color-text-disabled: rgb(var(--palette-neutral-650)); // exempt (1.4.3)
+    --color-text-disabled: rgb(var(--palette-neutral-575)); // #8D9095, exempt (1.4.3)
 
     // Borders
     --color-border: rgb(var(--palette-neutral-850));
