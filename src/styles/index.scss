@@ -11,6 +11,7 @@
     src: url("../assets/font/Poppins-Regular.woff2") format("woff2");
     font-weight: 400;
     font-style: normal;
+    font-display: swap;
 }
 
 @font-face {
@@ -18,6 +19,7 @@
     src: url("../assets/font/Poppins-SemiBold.woff2") format("woff2");
     font-weight: 600;
     font-style: normal;
+    font-display: swap;
 }
 
 @font-face {
@@ -25,6 +27,7 @@
     src: url("../assets/font/Poppins-Italic.woff2") format("woff2");
     font-weight: 400;
     font-style: italic;
+    font-display: swap;
 }
 
 @font-face {
@@ -32,28 +35,31 @@
     src: url("../assets/font/Poppins-SemiBoldItalic.woff2") format("woff2");
     font-weight: 600;
     font-style: italic;
+    font-display: swap;
 }
 
-/* Jetbrains mono */
+/* JetBrains Mono */
 @font-face {
-    font-family: "Jetbrains-mono";
+    font-family: "JetBrains Mono";
     src: url("../assets/font/JetBrainsMono-VariableFont_wght.woff2") format("woff2");
     font-style: normal;
-    font-weight: 100 900;
+    font-weight: 100 800;
+    font-display: swap;
 }
 
 @font-face {
-    font-family: "Jetbrains-mono";
+    font-family: "JetBrains Mono";
     src: url("../assets/font/JetBrainsMono-Italic-VariableFont_wght.woff2") format("woff2");
     font-style: italic;
-    font-weight: 100 900;
+    font-weight: 100 800;
+    font-display: swap;
 }
 
-/* Source HanSans */
+/* Source Han Sans CN */
 @font-face {
-    font-family: "Source-HanSans";
+    font-family: "Source Han Sans CN";
     src: url("../assets/font/SourceHanSansCN-VF.ttf.woff2") format("woff2");
-    font-weight: 100 900;
+    font-weight: 250 900;
     font-style: normal;
     font-display: swap;
 }
@@ -200,10 +206,10 @@
      * 3. Typography
      * ==================================================================== */
 
-    // Poppins for UI text, JetBrains Mono for editor/code; Source HanSans
+    // Poppins for UI text, JetBrains Mono for editor/code; Source Han Sans CN
     // provides CJK glyphs in both stacks.
-    --font-family-sans: "Poppins", "Source-HanSans";
-    --font-family-mono: "Jetbrains-mono", "Source-HanSans";
+    --font-family-sans: "Poppins", "Source Han Sans CN";
+    --font-family-mono: "JetBrains Mono", "Source Han Sans CN";
     --font-family-fallback: system-ui, -apple-system;
 
     --font-weight-regular: 400;

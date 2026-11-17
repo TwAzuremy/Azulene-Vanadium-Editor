@@ -53,7 +53,7 @@
     font-size: var(--font-size-md);
 
     &::placeholder {
-        font-family: var(--font-family-sans), var(--font-family-fallback), serif;
+        font-family: var(--font-family-sans), var(--font-family-fallback), sans-serif;
         color: var(--color-text-placeholder);
     }
 

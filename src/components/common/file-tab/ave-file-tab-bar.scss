@@ -58,7 +58,7 @@
         &[data-active="true"] {
             background: var(--color-surface);
             color: var(--color-brand);
-            font-weight: bold;
+            font-weight: var(--font-weight-semibold);
             box-shadow: var(--shadow-raised);
         }
 
