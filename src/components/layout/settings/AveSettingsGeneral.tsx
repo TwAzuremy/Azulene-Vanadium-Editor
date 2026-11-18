@@ -8,6 +8,7 @@ import { switchLang } from "@/i18n/index.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
+import AveNumberInput from "@/components/ui/input/AveNumberInput";
 
 /**
  * The "General" settings tab, currently holding the interface language.
@@ -77,6 +78,14 @@ function AveSettingsGeneral() {
                             onChange={changeLanguage}
                             readOnly={true}
                         />
+                    }
+                />
+            </AveSettingsPanel>
+            <AveSettingsPanel heading={<AveText tKey={"Control Test"} noTranslate={true} />}>
+                <AveSettingsOption
+                    heading={<AveText tKey={"Control"} noTranslate={true} />}
+                    control={
+                        <AveNumberInput min={0} max={10} step={-1} />
                     }
                 />
             </AveSettingsPanel>

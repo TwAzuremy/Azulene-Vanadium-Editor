@@ -60,4 +60,8 @@
             color: var(--color-error);
         }
     }
+
+    .ave-settings-panel + .ave-settings-panel {
+        margin-top: var(--space-3);
+    }
 }

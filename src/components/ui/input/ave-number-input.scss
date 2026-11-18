@@ -1,0 +1,41 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-number-input {
+    flex: 1;
+
+    /// Remove default style
+    border: none;
+    outline: none;
+    box-shadow: none;
+    background: none;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    @include mx.component-size();
+
+    min-width: 0;
+    height: 100%;
+
+    font-family: var(--font-family-sans), var(--font-family-fallback), sans-serif;
+    font-size: var(--font-size-md);
+    text-align: center;
+    color: var(--color-text-primary);
+}
+
+.ave-number-input__container {
+    display: flex;
+
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-md);
+
+    .ave-button {
+        justify-content: center;
+    }
+}
