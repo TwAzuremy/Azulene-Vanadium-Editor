@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveText from "@ui/text/AveText.tsx";
@@ -8,7 +9,7 @@ import { switchLang } from "@/i18n/index.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
-import AveNumberInput from "@/components/ui/input/AveNumberInput";
+import AveSegmented from "@ui/segmented/AveSegmented.tsx";
 
 /**
  * The "General" settings tab, currently holding the interface language.
@@ -30,6 +31,9 @@ function AveSettingsGeneral() {
     const { t } = useTranslation();
     const storedLanguage = useConfigStore((state) => state.config?.language);
     const update = useConfigStore((state) => state.update);
+
+    // Test state for the segmented control below.
+    const [view, setView] = useState("grid");
 
     // Show what i18n actually uses, not the raw stored value: a hand-edited
     // `config.json` may name a pack this build lacks, and the dropdown would
@@ -83,9 +87,28 @@ function AveSettingsGeneral() {
             </AveSettingsPanel>
             <AveSettingsPanel heading={<AveText tKey={"Control Test"} noTranslate={true} />}>
                 <AveSettingsOption
-                    heading={<AveText tKey={"Control"} noTranslate={true} />}
+                    heading={
+                        <AveText tKey={`Segmented (horizontal): ${view}`} noTranslate={true} />
+                    }
                     control={
-                        <AveNumberInput min={0} max={10} step={-1} />
+                        <AveSegmented value={view} onChange={setView}>
+                            <AveSegmented.item value={"grid"}>{"Grid"}</AveSegmented.item>
+                            <AveSegmented.item value={"list"}>{"List view"}</AveSegmented.item>
+                            <AveSegmented.item value={"compact"}>{"Compact"}</AveSegmented.item>
+                        </AveSegmented>
+                    }
+                />
+                <AveSettingsOption
+                    heading={<AveText tKey={"Segmented (vertical)"} noTranslate={true} />}
+                    control={
+                        <AveSegmented direction={"vertical"} defaultValue={"center"}>
+                            <AveSegmented.item value={"left"}>{"Left"}</AveSegmented.item>
+                            <AveSegmented.item value={"center"}>{"Center"}</AveSegmented.item>
+                            <AveSegmented.item value={"right"}>{"Right"}</AveSegmented.item>
+                            <AveSegmented.item value={"disabled"} disabled={true}>
+                                {"Disabled"}
+                            </AveSegmented.item>
+                        </AveSegmented>
                     }
                 />
             </AveSettingsPanel>

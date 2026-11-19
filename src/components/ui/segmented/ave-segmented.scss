@@ -1,0 +1,116 @@
+@use "@styles/abstracts/_mixins" as mx;
+@use "sass:map";
+
+.ave-segmented {
+    --segmented-padding: var(--space-1);
+    --segmented-height: var(--size-component-md);
+    --segmented-font-size: var(--font-size-md);
+
+    $size: small, medium, large;
+    $size-mapping: (
+        small: sm,
+        medium: md,
+        large: lg,
+    );
+
+    &__size {
+        @each $s in $size {
+            &--#{$s} {
+                $sm: map.get($size-mapping, $s);
+                --segmented-height: var(--size-component-#{$sm});
+                --segmented-font-size: var(--font-size-#{$sm});
+            }
+        }
+    }
+
+    position: relative;
+
+    display: inline-flex;
+
+    padding: var(--segmented-padding);
+
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-md);
+
+    &__item {
+        position: relative;
+        z-index: 1;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+
+        border-radius: var(--radius-sm);
+        padding: 0 var(--space-3);
+
+        font-family: var(--font-family-sans), var(--font-family-fallback), sans-serif;
+        font-size: var(--segmented-font-size);
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--color-text-secondary);
+
+        cursor: pointer;
+        user-select: none;
+
+        /// No font-weight change on selection: it would resize the label and
+        /// make the slider animate towards a stale width.
+        transition: color var(--duration-theme-switch) var(--ease-standard);
+
+        /// Hover is scoped to unselected segments on purpose: as
+        /// `:not([data-disabled]):hover` it scored (0,3,0) and outranked the
+        /// selected colour below (0,2,0), so a hovered selection fell back to
+        /// the primary text colour.
+        &:not([data-disabled]):not([aria-selected="true"]):hover {
+            color: var(--color-text-primary);
+        }
+
+        &[aria-selected="true"] {
+            color: var(--color-brand);
+        }
+
+        &[data-disabled] {
+            cursor: not-allowed;
+            color: var(--color-text-disabled);
+        }
+    }
+
+    &__slider {
+        position: absolute;
+        top: 0;
+        left: 0;
+
+        z-index: 0;
+        opacity: 0;
+        pointer-events: none;
+
+        background: var(--color-surface);
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-raised);
+
+        transition:
+            transform var(--duration-fast) var(--ease-out),
+            width var(--duration-fast) var(--ease-out),
+            height var(--duration-fast) var(--ease-out),
+            opacity var(--duration-fast) var(--ease-out);
+    }
+
+    &[data-direction="horizontal"] {
+        flex-direction: row;
+
+        .ave-segmented__item {
+            height: calc(var(--segmented-height) - var(--segmented-padding) * 2);
+        }
+    }
+
+    &[data-direction="vertical"] {
+        flex-direction: column;
+        align-items: stretch;
+
+        .ave-segmented__item {
+            justify-content: flex-start;
+
+            padding: var(--space-2) var(--space-3);
+        }
+    }
+}
