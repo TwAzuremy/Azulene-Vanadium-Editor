@@ -1,0 +1,67 @@
+.ave-keybind {
+    position: relative;
+    display: inline-block;
+
+    min-width: var(--size-component-md);
+    height: var(--size-component-md);
+    padding: var(--space-1) var(--space-2);
+    padding-right: var(--space-4);
+
+    border-radius: var(--radius-sm);
+    background: linear-gradient(
+        180deg,
+        var(--color-keycap-face-start),
+        var(--color-keycap-face-end)
+    );
+    box-shadow:
+        inset -4px 0 8px var(--color-keycap-inset-shadow-soft),
+        inset 0 -4px 4px var(--color-keycap-inset-shadow);
+
+    overflow: hidden;
+
+    cursor: pointer;
+
+    &[data-recording="true"] {
+        i {
+            color: var(--color-warning);
+        }
+    }
+
+    &[data-disabled="true"] {
+        cursor: not-allowed;
+    }
+
+    &::before {
+        content: "";
+
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        bottom: 6px;
+        right: 6px;
+
+        background: linear-gradient(
+            90deg,
+            var(--color-keycap-cap-start),
+            var(--color-keycap-cap-end)
+        );
+        border-radius: 5px;
+        box-shadow:
+            -5px -5px 5px var(--color-keycap-cap-highlight),
+            5px 2px 5px var(--color-keycap-cap-shadow);
+        border-top: 1px solid var(--color-keycap-border-strong);
+        border-bottom: 1px solid var(--color-keycap-border);
+        border-left: 1px solid var(--color-keycap-border);
+    }
+
+    i {
+        position: relative;
+        color: var(--color-keycap-text);
+        font-family: var(--font-family-mono), var(--font-family-fallback), monospace;
+        font-style: normal;
+        font-size: var(--font-size-sm);
+        text-transform: uppercase;
+
+        user-select: none;
+    }
+}

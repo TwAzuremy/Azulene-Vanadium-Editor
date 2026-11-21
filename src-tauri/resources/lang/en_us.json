@@ -90,6 +90,8 @@
     "ave.settings.tab-bar.general.language.interface-language": "Interface language",
     "ave.language.en_us": "English",
     "ave.language.zh_cn": "简体中文",
+    "ave.keybind.unspecified": "Unspecified",
+    "ave.keybind.numpad": "Numpad",
     "ave.settings.tab-bar.key-mapping": "Key Mapping",
     "ave.settings.tab-bar.appearance": "Appearance",
     "ave.settings.tab-bar.editor": "Editor",

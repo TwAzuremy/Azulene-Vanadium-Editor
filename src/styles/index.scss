@@ -122,6 +122,13 @@
     --palette-yellow-300: 255 197 61; // #FFC53D — identity color, folder wash
     --palette-yellow-700: 138 90 0; // #8A5A00 — AA text; shifted a touch toward amber
 
+    // Graphite — the drawn keycap in `AveKeybind`; a single dark ramp used in
+    // both themes so a shortcut hint reads the same everywhere.
+    --palette-graphite-100: 74 74 74; // #4A4A4A — cap highlight edge
+    --palette-graphite-800: 40 40 40; // #282828 — key face, top
+    --palette-graphite-850: 35 35 35; // #232323 — cap face, left
+    --palette-graphite-900: 32 32 32; // #202020 — key face, bottom
+
     /* ======================================================================
      * 2. Semantic colours — light theme
      *
@@ -201,6 +208,21 @@
     // Scrollbar
     --color-scrollbar-thumb: rgb(var(--palette-brand-500) / 0.25);
     --color-scrollbar-thumb-active: rgb(var(--palette-brand-500) / 0.5);
+
+    // Keycap — the shortcut hint in `AveKeybind` is drawn as a physical key,
+    // so its face stays dark in both themes; only the glyph follows the text
+    // ramp. The alphas are the face's own shading, not `--color-shadow`.
+    --color-keycap-face-start: rgb(var(--palette-graphite-800)); // #282828
+    --color-keycap-face-end: rgb(var(--palette-graphite-900)); // #202020
+    --color-keycap-cap-start: rgb(var(--palette-graphite-850)); // #232323
+    --color-keycap-cap-end: rgb(var(--palette-graphite-100)); // #4A4A4A
+    --color-keycap-text: rgb(var(--palette-neutral-100)); // #F5F5F5
+    --color-keycap-inset-shadow: rgb(0 0 0 / 0.25); // face bottom
+    --color-keycap-inset-shadow-soft: rgb(0 0 0 / 0.14); // face right edge
+    --color-keycap-cap-shadow: rgb(0 0 0 / 0.15); // cap lower right
+    --color-keycap-cap-highlight: rgb(255 255 255 / 0.25); // cap upper left
+    --color-keycap-border: rgb(0 0 0 / 0.27); // former #0004
+    --color-keycap-border-strong: rgb(0 0 0 / 0.6); // former #0009
 
     /* ======================================================================
      * 3. Typography
