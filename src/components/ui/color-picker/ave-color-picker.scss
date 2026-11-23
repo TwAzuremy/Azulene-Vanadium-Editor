@@ -1,0 +1,170 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-color-picker {
+    --color-picker-block-padding: var(--space-2);
+    --color-picker-selector-size: 256px;
+    --color-picker-slider-size: 16px;
+
+    @include mx.component-size;
+
+    display: flex;
+
+    border-radius: var(--radius-md);
+    background: var(--color-surface-muted);
+
+    &__block {
+        position: relative;
+
+        height: 100%;
+        aspect-ratio: 1 / 1;
+        padding: var(--color-picker-block-padding);
+
+        // The chequerboard sits behind the swatch, so a translucent colour reads as
+        // translucent instead of blending into the surface colour.
+        background-image: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%);
+        background-size: 12px 12px;
+        background-clip: content-box;
+    }
+
+    &__swatch {
+        display: block;
+
+        width: 100%;
+        height: 100%;
+
+        border: 1px solid var(--color-text-secondary);
+        border-radius: calc(var(--radius-md) - var(--color-picker-block-padding));
+    }
+
+    .ave-popover {
+        --popover-radius: var(--radius-lg) 0 var(--radius-lg) var(--radius-lg);
+    }
+
+    &__selector {
+        --hue: 0;
+
+        @include mx.square-size(var(--color-picker-selector-size));
+
+        padding: var(--space-2);
+        display: grid;
+        grid-template-rows: 1fr auto;
+        grid-template-columns: var(--size-component-md) auto;
+        gap: var(--space-2);
+
+        &__panel {
+            grid-area: 1 / 1 / 2 / 3;
+
+            position: relative;
+            background:
+                linear-gradient(to top, #000, transparent),
+                linear-gradient(to right, #fff, rgba(255, 255, 255, 0)), hsl(var(--hue), 100%, 50%);
+
+            border-radius: var(--radius-md);
+
+            cursor: crosshair;
+            touch-action: none;
+        }
+
+        // Inert for now: screen sampling is not implemented, so the button only
+        // takes its place in the grid.
+        &__picker {
+            grid-area: 2 / 1 / 3 / 2;
+        }
+
+        &__bar {
+            --bar-height: calc((var(--size-component-md) - var(--space-2)) / 2);
+
+            grid-area: 2 / 2 / 3 / 3;
+
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: var(--space-2);
+        }
+
+        &__hue,
+        &__alpha {
+            position: relative;
+            height: var(--bar-height);
+
+            border-radius: calc(var(--bar-height) / 2);
+
+            cursor: ew-resize;
+            touch-action: none;
+        }
+
+        &__hue {
+            background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+        }
+
+        &__alpha {
+            background:
+                linear-gradient(to right, transparent, hsl(var(--hue), 100%, 50%)),
+                repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 / 12px 12px;
+        }
+
+        &__slider {
+            position: absolute;
+            top: 0;
+            left: 0;
+
+            @include mx.square-size(var(--color-picker-slider-size));
+
+            // Centres the handle on the point it reports; the drag itself is read
+            // from the track underneath, so the handle must not swallow the press.
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+
+            border: 4px solid #fff;
+            border-radius: calc(var(--color-picker-slider-size) / 2);
+            box-shadow: 0 0 4px 0 var(--color-shadow);
+        }
+    }
+
+    .ave-color-picker__input {
+        padding-left: 0;
+        margin: 0;
+        background: transparent;
+    }
+}
+
+/// Live readout while a screen pick is running. Portalled to `body`, so it sits
+/// outside `.ave-color-picker` and outside the popover that owns the session.
+.ave-color-picker__hud {
+    position: fixed;
+    bottom: var(--space-4);
+    left: 50%;
+    z-index: var(--z-index-notification);
+
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: 0 0 12px 0 var(--color-shadow);
+
+    // The hint must never intercept the very click it is asking the user to make.
+    pointer-events: none;
+
+    transform: translateX(-50%);
+
+    &__swatch {
+        @include mx.square-size(16px);
+
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+    }
+
+    &__value {
+        font-family: var(--font-family-mono), sans-serif;
+        font-size: var(--font-size-sm);
+    }
+
+    &__hint {
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-md);
+    }
+}

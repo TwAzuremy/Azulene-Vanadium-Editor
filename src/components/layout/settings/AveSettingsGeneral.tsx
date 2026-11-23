@@ -8,7 +8,7 @@ import { switchLang } from "@/i18n/index.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
-import AveKeybind from "@ui/keybind/AveKeybind.tsx";
+import AveColorPicker from "@ui/color-picker/AveColorPicker.tsx";
 
 /**
  * The "General" settings tab, currently holding the interface language.
@@ -87,7 +87,7 @@ function AveSettingsGeneral() {
                         <AveText tKey={`Test Control`} noTranslate={true} />
                     }
                     control={
-                        <AveKeybind />
+                        <AveColorPicker />
                     }
                 />
             </AveSettingsPanel>

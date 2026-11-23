@@ -319,6 +319,33 @@ export const commands = {
 	 */
 	clearClipboard: () => typedError<null, AppError>(__TAURI_INVOKE("clear_clipboard")),
 	/**
+	 *  Starts a pick session.
+	 * 
+	 *  Emits [`COLOR_PICK_PREVIEW_EVENT`] while the cursor moves and exactly one
+	 *  verdict event at the end. Calling this while a session is already running is
+	 *  a no-op, which keeps a doubled effect from tearing down the first session.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Fails with [`AppError::Internal`] when the platform cannot install its
+	 *  sampler — no desktop session, no display connection, or a hook the system
+	 *  refuses.
+	 */
+	startColorPick: () => typedError<null, AppError>(__TAURI_INVOKE("start_color_pick")),
+	/**
+	 *  Stops the running pick session, if any.
+	 * 
+	 *  The frontend calls this on unmount and after a verdict; the session also ends
+	 *  by itself when the user picks or cancels. A session that had not reached a
+	 *  verdict yet ends as a cancel and emits [`COLOR_PICK_CANCELLED_EVENT`], so a
+	 *  listener that is still waiting is never left hanging.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Fails with [`AppError::Internal`] only when the state lock is poisoned.
+	 */
+	stopColorPick: () => typedError<null, AppError>(__TAURI_INVOKE("stop_color_pick")),
+	/**
 	 *  Starts a native drag carrying `paths` and resolves when the user lets go.
 	 * 
 	 *  The drag is offered as a **copy** only: the entries belong to the workspace,

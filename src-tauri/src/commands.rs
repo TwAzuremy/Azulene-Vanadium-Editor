@@ -8,6 +8,7 @@ use tauri::Wry;
 use tauri_specta::{Builder, collect_commands};
 
 mod clipboard;
+pub(crate) mod color_picker;
 mod config;
 mod drag;
 mod fs;
@@ -44,6 +45,8 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         clipboard::write_clipboard_files,
         clipboard::write_clipboard_text,
         clipboard::clear_clipboard,
+        color_picker::start_color_pick,
+        color_picker::stop_color_pick,
         drag::drag_out,
         watch::watch_workspace,
         watch::unwatch_workspace,

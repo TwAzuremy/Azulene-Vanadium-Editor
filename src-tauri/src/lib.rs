@@ -207,6 +207,9 @@ pub fn run() {
             // Resolves (but does not load) the Everything SDK here, so a search
             // after startup does not need to resolve paths on the hot path.
             app.manage(everything::EverythingState::new(app.handle()));
+            // The pick session owns the global mouse hook, so it must be torn
+            // down with the application rather than leaked into the exit path.
+            app.manage(commands::color_picker::ColorPickerState::default());
 
             builder.mount_events(app);
 

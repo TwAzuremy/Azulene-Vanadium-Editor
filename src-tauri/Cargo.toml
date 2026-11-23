@@ -47,6 +47,29 @@ tauri-plugin-dialog = "2"
 libloading = "0.9.0"
 regex = "1"
 
+# Screen sampling reads the desktop pixel directly, so it needs the GDI and
+# cursor declarations rather than a capture plugin.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# macOS samples through `NSColorSampler`, which AppKit only exposes to the main
+# thread; `block2` provides the Objective-C block the selection handler needs.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["block2"] }
+block2 = "0.6"
+
+# Linux reads the pixel back over X11 (`XQueryPointer` plus `GetImage`), which
+# needs no extra system library at build time.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13"
+
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
