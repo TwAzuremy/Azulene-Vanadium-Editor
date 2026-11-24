@@ -1,0 +1,107 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+.ave-slider {
+    --slider-track-height: 8px;
+    --slider-thumb-size: 20px;
+
+    --slider-progress: 25%;
+
+    position: relative;
+
+    min-width: 232px;
+    height: var(--size-component-md);
+
+    cursor: pointer;
+    // Every pointer move belongs to the thumb; without this a touch drag would
+    // scroll the page instead of moving the value.
+    touch-action: none;
+    // A drag must not select the surrounding text.
+    user-select: none;
+    outline: none;
+
+    &[data-disabled="true"] {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    &__track,
+    &__track--active {
+        position: absolute;
+
+        top: 50%;
+        left: 0;
+        transform: translateY(-50%);
+
+        height: var(--slider-track-height);
+        border-radius: calc(var(--slider-track-height) / 2);
+    }
+
+    &__track {
+        width: 100%;
+
+        background: var(--color-surface-muted);
+    }
+
+    &__track--active {
+        width: var(--slider-progress);
+
+        background: var(--color-brand);
+
+        // Clicking the track slides the fill and the thumb together; a drag
+        // must not lag behind the pointer, so `[data-dragging]` below drops it.
+        transition: width var(--duration-fast) var(--ease-out);
+    }
+
+    &__thumb {
+        --tooltip-distance: var(--space-3);
+
+        position: absolute;
+
+        // `.ave-tooltip` sets `position: relative`; the doubled class keeps the
+        // thumb absolute no matter which stylesheet the bundler emits last.
+        &.ave-tooltip {
+            position: absolute;
+        }
+
+        top: 50%;
+        left: var(--slider-progress);
+        transform: translate(-50%, -50%);
+
+        height: var(--slider-thumb-size);
+        aspect-ratio: 1 / 1;
+
+        border: 2px solid var(--color-brand);
+        border-radius: 50%;
+        background: var(--color-surface);
+        box-shadow: var(--shadow-raised);
+
+        // The thumb is a drag handle, not a hover target with its own layout.
+        display: block;
+
+        transition: left var(--duration-fast) var(--ease-out);
+    }
+
+    // While dragging, the thumb is pinned to the pointer: any easing would make
+    // it trail behind. Keyboard steps keep the transition — they are jumps too.
+    &[data-dragging="true"] &__track--active,
+    &[data-dragging="true"] &__thumb {
+        transition: none;
+    }
+
+    &__tooltip--trigger {
+        height: 100%;
+        width: 100%;
+    }
+
+    // The whole slider is one hit area: hovering anywhere on it — track, fill or
+    // thumb — reveals the value bubble. The base tooltip only reacts to `:hover`
+    // on the thumb's own child, which is a much smaller target than the control.
+    // Dragging keeps it open as well: pointer capture retargets hover to this
+    // root, so `:hover` still matches, and `[data-dragging]` covers a pointer
+    // that has left the window.
+    &:hover &__thumb .ave-tooltip__text,
+    &[data-dragging="true"] &__thumb .ave-tooltip__text {
+        opacity: 1;
+        margin: 0;
+    }
+}
