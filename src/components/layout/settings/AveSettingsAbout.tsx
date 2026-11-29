@@ -73,7 +73,11 @@ function AveSettingsAbout() {
                             tip={<AveText tKey={"ave.settings.about.project-url"} />}
                             placement={"left"}
                         >
-                            <AveButton icon={<AveIcon name={"github"} />} data-url={""} />
+                            <AveButton
+                                icon={<AveIcon name={"github"} />}
+                                data-url={"https://github.com/TwAzuremy/Azulene-Vanadium-Editor"}
+                                onClick={openSourceUrl}
+                            />
                         </AveTooltip>
                     </div>
                 </div>
