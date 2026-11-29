@@ -250,8 +250,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     commit: (cfg) => {
         // Claim a sequence like a real write: a `load()` that started earlier
         // but resolves later must not overwrite the persisted result.
-        const seq = ++writeSeq;
-        lastAppliedSeq = seq;
+        lastAppliedSeq = ++writeSeq;
 
         const current = get().config;
 

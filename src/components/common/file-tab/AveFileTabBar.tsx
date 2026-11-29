@@ -107,7 +107,9 @@ function AveFileTabBar() {
         if (activeTabId === null) return;
 
         const list = listRef.current;
-        const tab = list?.querySelector<HTMLElement>(`[data-file-tab-id="${CSS.escape(activeTabId)}"]`);
+        const tab = list?.querySelector<HTMLElement>(
+            `[data-file-tab-id="${CSS.escape(activeTabId)}"]`,
+        );
 
         tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [activeTabId]);
