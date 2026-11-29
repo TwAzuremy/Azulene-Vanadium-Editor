@@ -79,6 +79,24 @@ type NotificationState = {
 let seq = 0;
 
 /**
+ * Supplies the configured countdown for notifications that omit one.
+ *
+ * Registered by `main.tsx` after the configuration loads. A resolver rather
+ * than a direct config read keeps this store independent of the settings layer
+ * (and free of an import cycle) while still following a value that changes at
+ * runtime.
+ */
+let defaultDurationResolver: (() => number | undefined) | null = null;
+
+/**
+ * Installs the resolver used for notifications created without a `duration`;
+ * pass `null` to fall back to the stylesheet default again.
+ */
+export function setDefaultDurationResolver(resolver: (() => number | undefined) | null): void {
+    defaultDurationResolver = resolver;
+}
+
+/**
  * Zustand hook for the notification queue. Mount exactly **one** renderer
  * reading from it; prefer the {@link notification} facade outside React.
  */
@@ -86,7 +104,8 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     items: [],
 
     push: (level, message, duration, closable = true) => {
-        const persistent = duration !== void 0 && duration < 0;
+        const resolved = duration ?? defaultDurationResolver?.();
+        const persistent = resolved !== void 0 && resolved < 0;
         let manualClose = closable;
 
         if (persistent && !closable) {
@@ -107,7 +126,7 @@ export const useNotificationStore = create<NotificationState>((set) => ({
             "notification:",
             message,
             "| duration:",
-            duration ?? "stylesheet default",
+            resolved ?? "stylesheet default",
             "| closable:",
             manualClose,
         );
@@ -115,7 +134,7 @@ export const useNotificationStore = create<NotificationState>((set) => ({
         set((state) => ({
             items: [
                 ...state.items,
-                { id, level, message, duration, closable: manualClose, leaving: false },
+                { id, level, message, duration: resolved, closable: manualClose, leaving: false },
             ],
         }));
 

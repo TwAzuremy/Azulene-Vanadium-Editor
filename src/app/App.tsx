@@ -13,6 +13,7 @@ import AveNotification from "@ui/notification/AveNotification.tsx";
 import { notification } from "@/stores/notification.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { installShortcuts } from "@features/shortcuts/shortcuts.ts";
+import { applyTheme, resolveTheme, watchSystemTheme } from "@features/theme/theme.ts";
 import { flushAll, hasDirtyDocuments } from "@features/editor/session.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { log } from "@/log/log.ts";
@@ -39,6 +40,28 @@ function App() {
     }, [configError, t]);
 
     useEffect(() => installShortcuts(), []);
+
+    /**
+     * Mirrors the configuration's theme onto `<html>`. Runs after the settings
+     * panel or the sidebar toggle writes, so the document follows without a
+     * reload; the startup path in `main.tsx` covers the first paint.
+     */
+    const config = useConfigStore((state) => state.config);
+
+    useEffect(() => {
+        applyTheme(resolveTheme(config));
+    }, [config]);
+
+    // "Follow the system" mode: re-apply when the OS switches, but only while
+    // that mode is on — an explicit light/dark choice must not be overridden.
+    useEffect(
+        () =>
+            watchSystemTheme((dark) => {
+                if (useConfigStore.getState().config?.follow_system_theme === true)
+                    applyTheme(dark);
+            }),
+        [],
+    );
 
     // Losing focus is a strong signal that the user is done with this window;
     // flush then, and again when the window is hidden behind another one.

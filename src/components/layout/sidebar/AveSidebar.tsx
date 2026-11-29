@@ -10,7 +10,7 @@ import { log } from "@/log/log.ts";
 import { getCssVar } from "@lib/dom/css.ts";
 import { stringToMilliseconds } from "@lib/convert/time.ts";
 import { getElementCenter } from "@lib/dom/element.ts";
-import { applyTheme } from "@features/theme/theme.ts";
+import { applyTheme, resolveTheme } from "@features/theme/theme.ts";
 import AveText from "@ui/text/AveText.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import { dialog } from "@/stores/dialog.ts";
@@ -86,13 +86,14 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
 
 function AveSidebar() {
     const { t } = useTranslation();
-    const cfg = useConfigStore((s) => s.config?.is_dark);
+    const cfg = useConfigStore((s) => s.config);
     const [version, setVersion] = React.useState<string>("");
     // Animation origin: the toggle button. `ref` on `AveIconToggleButton`
     // points at its outer `<label>`, not the hidden checkbox.
     const themeButtonRef = useRef<HTMLLabelElement>(null);
     // `false` (light) until the config loads — a defined state instead of a flicker.
-    const isDark = cfg ?? false;
+    // Follows the system while that mode is on.
+    const isDark = resolveTheme(cfg);
 
     /**
      * Persists the theme, then plays the reveal — the animation only runs after
@@ -106,7 +107,7 @@ function AveSidebar() {
         log.debug("Persisting the theme:", dark ? "dark" : "light");
 
         store
-            .update({ is_dark: dark })
+            .update({ is_dark: dark, follow_system_theme: false })
             .then(() => {
                 log.debug("Theme persisted:", dark ? "dark" : "light");
 

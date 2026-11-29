@@ -138,3 +138,36 @@ pub fn update_config(
 
     Ok(next)
 }
+
+/// Restores every configuration field to its default and returns the result.
+///
+/// Persists before committing, mirroring [`set_config`]: a failed save leaves the
+/// previous configuration on disk and in memory. The frontend is responsible for
+/// re-applying the settings that have side effects outside this store (theme,
+/// interface language) once the command resolves.
+///
+/// # Errors
+/// Propagates any [`AppError`] from [`crate::config::save`].
+#[tauri::command]
+#[specta::specta]
+pub fn reset_config(
+    fs: State<'_, FsState>,
+    state: State<'_, ConfigState>,
+) -> Result<AppConfig, AppError> {
+    log::debug!("reset_config: restoring the default configuration");
+
+    // Same critical section as the other writers: no update may interleave
+    // between the save and the commit.
+    let mut guard = state.lock();
+    let next = AppConfig::default();
+
+    if let Err(error) = crate::config::save(&fs.0, &next) {
+        log::error!("reset_config: failed to persist the default configuration: {error}");
+        return Err(error);
+    }
+
+    guard.clone_from(&next);
+    log::info!("configuration reset to defaults");
+
+    Ok(next)
+}

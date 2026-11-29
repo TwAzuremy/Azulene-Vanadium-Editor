@@ -1,35 +1,63 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { open } from "@tauri-apps/plugin-dialog";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveDropdown, { type AveDropdownOption } from "@ui/dropdown/AveDropdown.tsx";
+import AveSegmented from "@ui/segmented/AveSegmented.tsx";
+import AveNumberInput from "@ui/input/AveNumberInput.tsx";
+import AveInput from "@ui/input/AveInput.tsx";
+import AveButton from "@ui/button/AveButton.tsx";
+import AveIcon from "@ui/icon/AveIcon.tsx";
+import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { DEFAULT_LANG, isLangCode, SUPPORTED_LANGS } from "@/i18n/langs.ts";
 import { switchLang } from "@/i18n/index.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { notification } from "@/stores/notification.ts";
+import { configApi } from "@api/config.ts";
+import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
+import { saveConfig } from "@/features/settings/configSettings.ts";
 import { log } from "@/log/log.ts";
-import AveSlider from "@ui/slider/AveSlider.tsx";
+
+/** Startup modes accepted by `AppConfig.startup_workspace`. */
+type StartupWorkspace = "empty" | "last" | "path";
+
+/** Fall back to the backend defaults while the configuration is missing. */
+const DEFAULT_STARTUP_WORKSPACE: StartupWorkspace = "empty";
+const DEFAULT_NOTIFICATION_SECONDS = 3;
+const DEFAULT_HISTORY_LIMIT = 5;
+
+function isStartupWorkspace(value: string | undefined): value is StartupWorkspace {
+    return value === "empty" || value === "last" || value === "path";
+}
 
 /**
- * The "General" settings tab, currently holding the interface language.
+ * The "General" settings tab: interface language, startup workspace,
+ * notification duration, workspace history and the reset action.
  *
- * The dropdown is read-only (a plain list, no search box): it is a picker, and a
- * two-entry list has nothing to filter.
+ * Every control is controlled by the configuration store, so a failed write
+ * (reported by {@link saveConfig}) leaves the displayed value untouched instead
+ * of showing a choice the backend rejected.
  *
- * A change is persisted before i18n is switched, following the store's
- * persist-then-commit contract (`src/stores/config.ts`): a failed write leaves
- * both the stored value and the UI language untouched, the only combination the
- * next launch agrees with. Switching first would leave this session in a
- * language the saved configuration does not match.
- *
- * Labels come from the language packs (`ave.language.<code>`) instead of being
- * hard-coded here, so adding a language is a pack entry plus a
- * {@link SUPPORTED_LANGS} entry, not a component edit.
+ * Language keeps its own ordering rule: the choice is persisted before i18n is
+ * switched, following the store's persist-then-commit contract. Switching first
+ * would leave the session in a language the saved configuration does not match.
  */
 function AveSettingsGeneral() {
     const { t } = useTranslation();
-    const storedLanguage = useConfigStore((state) => state.config?.language);
+    const config = useConfigStore((state) => state.config);
+    const storedLanguage = config?.language;
     const update = useConfigStore((state) => state.update);
+
+    const [pathDraft, setPathDraft] = useState(config?.startup_workspace_path ?? "");
+    const storedPath = config?.startup_workspace_path ?? "";
+
+    // Imported configurations (reset, manual edit) must replace an unfinished
+    // draft, otherwise the field would keep advertising a discarded path.
+    useEffect(() => {
+        setPathDraft(storedPath);
+    }, [storedPath]);
 
     // Show what i18n actually uses, not the raw stored value: a hand-edited
     // `config.json` may name a pack this build lacks, and the dropdown would
@@ -41,6 +69,10 @@ function AveSettingsGeneral() {
         value: code,
         label: t(`ave.language.${code}`),
     }));
+
+    const startupWorkspace = isStartupWorkspace(config?.startup_workspace)
+        ? config.startup_workspace
+        : DEFAULT_STARTUP_WORKSPACE;
 
     async function changeLanguage(value: string): Promise<void> {
         if (!isLangCode(value) || value === language) return;
@@ -62,6 +94,79 @@ function AveSettingsGeneral() {
         }
     }
 
+    function changeStartupWorkspace(value: string): void {
+        if (!isStartupWorkspace(value)) return;
+        void saveConfig({ startup_workspace: value });
+    }
+
+    /**
+     * Persists the path draft, reverting the field when the write fails so the
+     * UI never claims a path the backend does not have.
+     */
+    async function commitStartupPath(): Promise<void> {
+        const next = pathDraft.trim();
+        if (next === storedPath) return;
+
+        if (!(await saveConfig({ startup_workspace_path: next }))) {
+            setPathDraft(storedPath);
+        }
+    }
+
+    async function browseStartupPath(): Promise<void> {
+        try {
+            const selected = await open({ directory: true, multiple: false });
+            if (typeof selected !== "string") return;
+
+            setPathDraft(selected);
+            await saveConfig({ startup_workspace_path: selected });
+        } catch (error) {
+            log.error("Failed to choose the startup workspace:", error);
+            notification.error(t("ave.notification.settings.save-failed"));
+        }
+    }
+
+    /**
+     * Restores every backend default. Resetting replaces the whole
+     * configuration, so the store commits the already-persisted value (a
+     * `set()` would write it a second time) and the theme/language are applied
+     * to the running session.
+     */
+    async function resetAll(): Promise<void> {
+        const confirmed = await confirmDialog({
+            title: t("ave.settings.general.reset.confirm-title"),
+            content: t("ave.settings.general.reset.confirm-content"),
+            confirmText: t("ave.settings.general.reset.action"),
+            highlight: "cancel",
+            danger: "confirm",
+            closable: false,
+        });
+        if (!confirmed) return;
+
+        let reset: Awaited<ReturnType<typeof configApi.reset>>;
+        try {
+            reset = await configApi.reset();
+        } catch (error) {
+            log.error("Failed to reset the configuration:", error);
+            notification.error(t("ave.notification.settings.save-failed"));
+            return;
+        }
+
+        useConfigStore.getState().commit(reset);
+        applyTheme(resolveTheme(reset));
+
+        const resetLanguage = reset.language;
+        const nextLanguage =
+            resetLanguage !== undefined && isLangCode(resetLanguage) ? resetLanguage : DEFAULT_LANG;
+
+        try {
+            await switchLang(nextLanguage);
+        } catch (error) {
+            log.error("Failed to switch the interface language after reset:", error);
+        }
+
+        notification.success(t("ave.settings.general.reset.done"));
+    }
+
     return (
         <div className={"ave-settings__general"}>
             <AveSettingsPanel heading={<AveText tKey={"ave.settings.tab-bar.general.language"} />}>
@@ -81,10 +186,108 @@ function AveSettingsGeneral() {
                     }
                 />
             </AveSettingsPanel>
-            <AveSettingsPanel heading={<AveText tKey={"Control Test"} noTranslate={true} />}>
+            <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.startup"} />}>
                 <AveSettingsOption
-                    heading={<AveText tKey={`Test Control`} noTranslate={true} />}
-                    control={<AveSlider min={0} max={100} />}
+                    heading={<AveText tKey={"ave.settings.general.startup.workspace"} />}
+                    subheading={
+                        <AveText tKey={"ave.settings.general.startup.workspace.description"} />
+                    }
+                    control={
+                        <AveSegmented value={startupWorkspace} onChange={changeStartupWorkspace}>
+                            <AveSegmented.item value={"empty"}>
+                                <AveText tKey={"ave.settings.general.startup.workspace.empty"} />
+                            </AveSegmented.item>
+                            <AveSegmented.item value={"last"}>
+                                <AveText tKey={"ave.settings.general.startup.workspace.last"} />
+                            </AveSegmented.item>
+                            <AveSegmented.item value={"path"}>
+                                <AveText tKey={"ave.settings.general.startup.workspace.path"} />
+                            </AveSegmented.item>
+                        </AveSegmented>
+                    }
+                />
+                {startupWorkspace === "path" ? (
+                    <AveSettingsOption
+                        heading={<AveText tKey={"ave.settings.general.startup.workspace.path"} />}
+                        control={
+                            <>
+                                <AveInput
+                                    value={pathDraft}
+                                    placeholder={t(
+                                        "ave.settings.general.startup.workspace.path-placeholder",
+                                    )}
+                                    onChange={(event) => setPathDraft(event.currentTarget.value)}
+                                    onBlur={() => void commitStartupPath()}
+                                    onEnter={() => void commitStartupPath()}
+                                />
+                                <AveButton
+                                    icon={<AveIcon name={"folder-open"} size={"small"} />}
+                                    text={
+                                        <AveText
+                                            tKey={"ave.settings.general.startup.workspace.browse"}
+                                        />
+                                    }
+                                    onClick={() => void browseStartupPath()}
+                                />
+                            </>
+                        }
+                    />
+                ) : null}
+            </AveSettingsPanel>
+            <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.notifications"} />}>
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.general.notifications.duration"} />}
+                    subheading={
+                        <AveText tKey={"ave.settings.general.notifications.duration.description"} />
+                    }
+                    control={
+                        <AveNumberInput
+                            value={
+                                config?.notification_duration_seconds ??
+                                DEFAULT_NOTIFICATION_SECONDS
+                            }
+                            min={1}
+                            max={10}
+                            onChange={(value) =>
+                                void saveConfig({ notification_duration_seconds: value })
+                            }
+                        />
+                    }
+                />
+            </AveSettingsPanel>
+            <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.workspace"} />}>
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.general.workspace.history-limit"} />}
+                    subheading={
+                        <AveText
+                            tKey={"ave.settings.general.workspace.history-limit.description"}
+                        />
+                    }
+                    control={
+                        <AveNumberInput
+                            value={config?.workspace_history_limit ?? DEFAULT_HISTORY_LIMIT}
+                            min={0}
+                            max={10}
+                            onChange={(value) =>
+                                void saveConfig({ workspace_history_limit: value })
+                            }
+                        />
+                    }
+                />
+            </AveSettingsPanel>
+            <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.reset"} />}>
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.general.reset.all"} />}
+                    subheading={<AveText tKey={"ave.settings.general.reset.all.description"} />}
+                    control={
+                        <AveButton
+                            className={"reset-button"}
+                            icon={<AveIcon name={"reset"} size={"small"} />}
+                            text={<AveText tKey={"ave.settings.general.reset.action"} />}
+                            variant={"primary"}
+                            onClick={() => void resetAll()}
+                        />
+                    }
                 />
             </AveSettingsPanel>
         </div>

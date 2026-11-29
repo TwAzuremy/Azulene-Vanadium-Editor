@@ -13,4 +13,7 @@ export const configApi = {
 
     /** Merges `patch` on the backend and resolves with the persisted result. */
     update: (cfg: ConfigPatch) => call(() => commands.updateConfig(cfg)),
+
+    /** Restores every field to its default and resolves with the new config. */
+    reset: () => call(() => commands.resetConfig()),
 };

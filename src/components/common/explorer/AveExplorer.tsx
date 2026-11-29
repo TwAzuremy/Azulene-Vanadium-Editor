@@ -15,6 +15,8 @@ import AveFileList from "./AveFileList.tsx";
 import { flattenTree } from "@features/explorer/flattenTree.ts";
 import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
 import { useWorkspaceHistory } from "@/hooks/useWorkspaceHistory.ts";
+import { readWorkspaceHistory } from "@features/explorer/workspaceHistory.ts";
+import { useConfigStore } from "@/stores/config.ts";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { useFileTabStore } from "@/stores/fileTab.ts";
 import { closeAllDocuments } from "@features/editor/session.ts";
@@ -219,6 +221,44 @@ const AveExplorer = () => {
             notification.error(t("ave.notification.workspace.open-failed"));
         }
     }
+
+    // Set once the configured startup workspace has been requested: StrictMode
+    // mounts the component twice in development, and a second listing would
+    // drop the first one's tabs (same path, but a redundant full load).
+    const startupAttempted = useRef(false);
+
+    /**
+     * Opens the workspace selected in the settings on launch.
+     *
+     * `"empty"` keeps the picker-only behaviour; `"last"` restores the newest
+     * history entry; `"path"` uses the fixed path. A missing or unreadable
+     * history/path is not an error worth a card — the user simply starts empty.
+     */
+    useEffect(() => {
+        if (startupAttempted.current) return;
+        startupAttempted.current = true;
+
+        const config = useConfigStore.getState().config;
+        const mode = config?.startup_workspace ?? "empty";
+
+        if (mode === "empty") return;
+
+        const path =
+            mode === "path"
+                ? (config?.startup_workspace_path ?? "")
+                : (readWorkspaceHistory(config?.workspace_history_limit)[0]?.path ?? "");
+
+        if (path === "") {
+            log.debug("No startup workspace to open for mode:", mode);
+            return;
+        }
+
+        log.debug("Opening the startup workspace:", path);
+        void getWorkspaceFileList(path);
+        // One-shot on purpose: later configuration changes must not yank the
+        // current workspace away.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     async function openFolderInSysDrive() {
         const path = workspace?.path;

@@ -1,15 +1,12 @@
 import "./ave-settings.scss";
-import React, { useState } from "react";
+import React from "react";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveSettingsTabBar from "@/components/common/settings-tab/AveSettingsTabBar.tsx";
 import AveSettingsTabContent from "@/components/common/settings-tab/AveSettingsTabContent.tsx";
-import {
-    DEFAULT_SETTINGS_TAB,
-    SETTINGS_TABS,
-    type AveSettingsTabId,
-} from "@layout/settings/settingsTabs.ts";
+import { SETTINGS_TABS } from "@layout/settings/settingsTabs.ts";
+import { useSettingsStore } from "@/stores/settings.ts";
 
 /**
  * Props of {@link AveSettings}. Native `<div>` attributes are forwarded to the
@@ -28,12 +25,14 @@ export type AveSettingsProps = {
  * Settings dialog shell: a header with the title and the close button, the tab
  * bar floating over that header, and the panel area below it.
  *
- * The active tab is local to the dialog, so each opening starts at
- * {@link DEFAULT_SETTINGS_TAB} again. Persisting the last section would need a
- * store read/write here instead of `useState`.
+ * The active tab lives in {@link useSettingsStore} rather than in local state:
+ * the dialog is unmounted between openings and the store outlives it, so
+ * reopening returns to the last viewed section instead of resetting to the
+ * default one.
  */
 function AveSettings({ close }: AveSettingsProps) {
-    const [activeTab, setActiveTab] = useState<AveSettingsTabId>(DEFAULT_SETTINGS_TAB);
+    const activeTab = useSettingsStore((state) => state.activeTab);
+    const setActiveTab = useSettingsStore((state) => state.setActiveTab);
 
     return (
         <div className={"ave-settings"}>

@@ -1,6 +1,7 @@
 import "./ave-editor.scss";
 import { useEffect, useRef } from "react";
 import { combinedClassName } from "@lib/dom/className.ts";
+import { useConfigStore } from "@/stores/config.ts";
 import {
     AVE_EDITOR_IMPLEMENTATIONS,
     type AveEditorHandle,
@@ -49,12 +50,17 @@ function AveEditor({
     onChangeVersion,
     onReady,
     className,
+    style,
     ...props
 }: AveEditorProps) {
     const hostRef = useRef<HTMLDivElement>(null);
     const implementationRef = useRef<AveEditorImplementation | null>(null);
     const onChangeVersionRef = useRef(onChangeVersion);
     const onReadyRef = useRef(onReady);
+
+    // Display settings are CSS-level (font, gutter) so they follow the
+    // configuration live, without touching the mounted CodeMirror view.
+    const display = useConfigStore((state) => state.config?.editor);
 
     useEffect(() => {
         onChangeVersionRef.current = onChangeVersion;
@@ -86,7 +92,24 @@ function AveEditor({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editor]);
 
-    return <div {...props} ref={hostRef} className={combinedClassName("ave-editor", className)} />;
+    return (
+        <div
+            {...props}
+            ref={hostRef}
+            className={combinedClassName("ave-editor", className)}
+            data-line-numbers={String(display?.lineNumbers !== false)}
+            style={
+                {
+                    // Undefined values are dropped by React, so the stylesheet
+                    // fallbacks apply until the configuration is available.
+                    "--editor-font-family": display?.fontFamily,
+                    "--editor-font-size":
+                        display?.fontSize === void 0 ? undefined : `${display.fontSize}px`,
+                    ...style,
+                } as React.CSSProperties
+            }
+        />
+    );
 }
 
 export default AveEditor;

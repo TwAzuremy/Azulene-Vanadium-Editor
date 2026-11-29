@@ -5,6 +5,7 @@ import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { getRuntime, peekRuntime } from "@features/editor/docRuntime.ts";
 import { useCaretStore } from "@/stores/caret.ts";
+import { useConfigStore } from "@/stores/config.ts";
 import { useDocStore } from "@/stores/doc.ts";
 import {
     AVE_EDITOR_IMPLEMENTATIONS,
@@ -21,6 +22,8 @@ type CachedSlot = {
     scroll: ScrollPosition | null;
     bytes: number;
     usedAt: number;
+    /** Slot options the state was built from, kept to re-resolve display settings. */
+    options: SlotOptions;
 };
 
 /** Indentation unit for space-indented files: four spaces, matching the project style. */
@@ -108,6 +111,8 @@ export function mountCodeMirrorEditor(
     // still reference them.
     const readOnlyCompartment = new Compartment();
     const wrapCompartment = new Compartment();
+    const indentCompartment = new Compartment();
+    const tabSizeCompartment = new Compartment();
 
     /** Publishes the active caret to the status bar. */
     function reportCaret(state: EditorState): void {
@@ -149,16 +154,55 @@ export function mountCodeMirrorEditor(
         parent: host,
     });
 
+    // The pane outlives settings changes: re-apply the display facets instead of
+    // rebuilding every cached state (which would drop their undo history).
+    const unsubscribeConfig = useConfigStore.subscribe(() => {
+        if (activePath === null) return;
+
+        const slot = slots.get(activePath);
+        if (slot !== undefined) applyDisplay(slot);
+    });
+
     /** Outer scrolling container, when the editor is inside one. */
     function scrollHost(): HTMLElement | null {
         return host.closest<HTMLElement>(".ave-scroll-container__viewport");
     }
 
+    /** Wrap, indentation unit and tab width resolved for one document. */
+    type ResolvedDisplay = { wrap: boolean; indent: string; tabSize: number };
+
+    /**
+     * Resolves the document's display settings from the configuration.
+     *
+     * `"auto"` wrap/indent fall back to `slotOptions` — the tier's wrap decision
+     * and the indentation detected in the file — so the defaults reproduce the
+     * previous behaviour exactly. Sizes are clamped to the ranges the settings
+     * panel offers, which keeps a hand-edited `config.json` from producing an
+     * unusable editor.
+     */
+    function resolveDisplay(slotOptions: SlotOptions = {}): ResolvedDisplay {
+        const display = useConfigStore.getState().config?.editor;
+
+        const wrapMode = display?.wrapMode ?? "auto";
+        const wrap =
+            wrapMode === "on" ? true : wrapMode === "off" ? false : slotOptions.wrap !== false;
+
+        const style = display?.indentStyle ?? "auto";
+        const kind =
+            style === "space" || style === "tab" ? style : (slotOptions.indent ?? "spaces");
+        const width = Math.min(Math.max(display?.indentSize ?? TAB_SPACES.length, 1), 16);
+
+        return {
+            wrap,
+            indent: kind === "tabs" ? "\t" : " ".repeat(width),
+            tabSize: Math.min(Math.max(display?.tabSize ?? 4, 1), 16),
+        };
+    }
+
     function buildState(text: string, slotOptions: SlotOptions = {}): EditorState {
         const readOnly = slotOptions.readOnly === true;
         const full = slotOptions.full !== false;
-        const wrap = slotOptions.wrap !== false;
-        const indent = slotOptions.indent === "tabs" ? "\t" : TAB_SPACES;
+        const display = resolveDisplay(slotOptions);
 
         const base = full
             ? [
@@ -169,8 +213,8 @@ export function mountCodeMirrorEditor(
                           { key: "Shift-Tab", run: indentLess },
                       ]),
                   ),
-                  indentUnit.of(indent),
-                  EditorState.tabSize.of(4),
+                  indentCompartment.of(indentUnit.of(display.indent)),
+                  tabSizeCompartment.of(EditorState.tabSize.of(display.tabSize)),
                   EditorState.readOnly.of(readOnly),
                   EditorView.editable.of(!readOnly),
               ]
@@ -186,8 +230,28 @@ export function mountCodeMirrorEditor(
             extensions: [
                 ...base,
                 readOnlyCompartment.of(EditorState.readOnly.of(readOnly)),
-                wrapCompartment.of(wrap ? EditorView.lineWrapping : []),
+                wrapCompartment.of(display.wrap ? EditorView.lineWrapping : []),
                 listener,
+            ],
+        });
+    }
+
+    /**
+     * Re-applies wrap/indent/tab width to the view from the current
+     * configuration, using the given slot's document decisions for `"auto"`.
+     *
+     * Called on activation (a state created under older settings must not keep
+     * them) and whenever the configuration store changes, so the settings panel
+     * updates the open document immediately.
+     */
+    function applyDisplay(slot: CachedSlot): void {
+        const display = resolveDisplay(slot.options);
+
+        view.dispatch({
+            effects: [
+                wrapCompartment.reconfigure(display.wrap ? EditorView.lineWrapping : []),
+                indentCompartment.reconfigure(indentUnit.of(display.indent)),
+                tabSizeCompartment.reconfigure(EditorState.tabSize.of(display.tabSize)),
             ],
         });
     }
@@ -203,6 +267,7 @@ export function mountCodeMirrorEditor(
             scroll: getRuntime(path).scroll,
             bytes: text.length * (getRuntime(path).utf16 ? 2 : 1),
             usedAt: Date.now(),
+            options: slotOptions,
         });
         return { kind: "codemirror", path };
     }
@@ -230,6 +295,9 @@ export function mountCodeMirrorEditor(
         activePath = slot.path;
         cached.usedAt = Date.now();
         reportCaret(view.state);
+
+        // A state built under older settings must follow the current ones.
+        applyDisplay(cached);
 
         // Drop and re-insert so the Map's iteration order tracks recency.
         slots.delete(slot.path);
@@ -371,6 +439,7 @@ export function mountCodeMirrorEditor(
             }
         },
         destroy: () => {
+            unsubscribeConfig();
             view.destroy();
             slots.clear();
             activePath = null;

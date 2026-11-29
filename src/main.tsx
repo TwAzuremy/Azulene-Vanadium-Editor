@@ -5,7 +5,8 @@ import App from "./app/App";
 import "@styles/index.scss";
 import { setupI18n } from "@/i18n";
 import { useConfigStore } from "@/stores/config.ts";
-import { applyTheme } from "@features/theme/theme.ts";
+import { setDefaultDurationResolver } from "@/stores/notification.ts";
+import { applyTheme, resolveTheme } from "@features/theme/theme.ts";
 import { log } from "@/log/log.ts";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -28,7 +29,13 @@ const config = await useConfigStore
     .load()
     .catch(() => null);
 
-if (config !== null) applyTheme(config.is_dark ?? false);
+if (config !== null) applyTheme(resolveTheme(config));
+
+// Notifications raised without an explicit countdown follow the configured
+// duration. A resolver (instead of importing the config into the notification
+// store) keeps the store free of a dependency on the configuration and lets
+// the value change at runtime.
+setDefaultDurationResolver(() => useConfigStore.getState().config?.notification_duration_seconds);
 
 try {
     const instance = await setupI18n(config?.language);

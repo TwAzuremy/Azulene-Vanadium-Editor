@@ -12,5 +12,8 @@
 
     padding: var(--space-4) 20px;
 
-    overflow: hidden;
+    // Sections are content-sized stacks of panels, so this box owns the
+    // vertical scrollbar rather than every panel growing its own.
+    overflow-x: hidden;
+    overflow-y: auto;
 }

@@ -4,7 +4,13 @@ import { log } from "@/log/log.ts";
 /** `localStorage` key holding the workspace history. */
 const WORKSPACE_HISTORY_KEY = "workspace-history";
 
-/** Newest-first cap, so the panel and the stored string stay small. */
+/**
+ * Default newest-first cap, so the panel and the stored string stay small.
+ *
+ * The effective cap comes from the configuration
+ * (`workspace_history_limit`); this constant is the fallback for a missing or
+ * unparsable configuration and the default of the config helpers below.
+ */
 export const WORKSPACE_HISTORY_LIMIT = 10;
 
 /** True for a persisted history entry; anything else is dropped on read. */
@@ -22,8 +28,12 @@ function isWorkspaceHistoryEntry(value: unknown): value is WorkspaceHistoryEntry
  * The stored value outlives this build (older schemas, hand edits), so it is
  * validated instead of trusted: anything that does not parse into entries is
  * treated as an empty history rather than breaking the explorer.
+ *
+ * `limit` trims the list to the configured cap; `0` keeps nothing.
  */
-export function readWorkspaceHistory(): WorkspaceHistoryEntry[] {
+export function readWorkspaceHistory(
+    limit: number = WORKSPACE_HISTORY_LIMIT,
+): WorkspaceHistoryEntry[] {
     try {
         const raw = localStorage.getItem(WORKSPACE_HISTORY_KEY);
 
@@ -39,7 +49,7 @@ export function readWorkspaceHistory(): WorkspaceHistoryEntry[] {
             return [];
         }
 
-        const entries = parsed.filter(isWorkspaceHistoryEntry).slice(0, WORKSPACE_HISTORY_LIMIT);
+        const entries = parsed.filter(isWorkspaceHistoryEntry).slice(0, Math.max(limit, 0));
 
         log.debug("Read the workspace history:", entries.length, "entries.");
 
@@ -63,7 +73,7 @@ export function saveWorkspaceHistory(history: WorkspaceHistoryEntry[]) {
 
 /**
  * Moves `entry` to the front of `history`, dropping any older copy and trimming
- * the list to {@link WORKSPACE_HISTORY_LIMIT}.
+ * the list to `limit` (the configured cap; `0` records nothing).
  *
  * Newest first keeps the panel ordered by use, and de-duplicating by path means
  * re-opening a workspace never leaves two rows behind.
@@ -71,8 +81,11 @@ export function saveWorkspaceHistory(history: WorkspaceHistoryEntry[]) {
 export function addWorkspaceToHistory(
     history: WorkspaceHistoryEntry[],
     entry: WorkspaceHistoryEntry,
+    limit: number = WORKSPACE_HISTORY_LIMIT,
 ): WorkspaceHistoryEntry[] {
+    if (limit <= 0) return [];
+
     const rest = history.filter((item) => item.path !== entry.path);
 
-    return [entry, ...rest].slice(0, WORKSPACE_HISTORY_LIMIT);
+    return [entry, ...rest].slice(0, limit);
 }

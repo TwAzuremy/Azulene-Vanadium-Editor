@@ -75,6 +75,17 @@ interface ConfigStore {
      * no-op short-circuit above).
      */
     update: (patch: ConfigPatch) => Promise<AppConfig>;
+
+    /**
+     * Stores a configuration that a backend command has already persisted,
+     * without issuing another write.
+     *
+     * Used for commands whose own result is the new configuration (for example
+     * `reset_config`): calling `set()` there would write the same document a
+     * second time. Claims a sequence so a slower `load()` snapshot cannot
+     * clobber the committed value.
+     */
+    commit: (cfg: AppConfig) => void;
 }
 
 /**
@@ -233,6 +244,23 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         }
 
         log.debug("Configuration replaced:", cfg);
+        set({ config: cfg, error: null });
+    },
+
+    commit: (cfg) => {
+        // Claim a sequence like a real write: a `load()` that started earlier
+        // but resolves later must not overwrite the persisted result.
+        const seq = ++writeSeq;
+        lastAppliedSeq = seq;
+
+        const current = get().config;
+
+        if (current && shallow(current, cfg)) {
+            log.debug("Configuration commit left the store unchanged.");
+            return;
+        }
+
+        log.debug("Configuration committed from a backend result:", cfg);
         set({ config: cfg, error: null });
     },
 }));

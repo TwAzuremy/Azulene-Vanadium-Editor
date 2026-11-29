@@ -8,9 +8,9 @@
 
     $size: small, medium, large;
     $size-mapping: (
-        small: sm,
-        medium: md,
-        large: lg,
+            small: sm,
+            medium: md,
+            large: lg,
     );
 
     &__size {
@@ -50,6 +50,12 @@
         white-space: nowrap;
         color: var(--color-text-secondary);
 
+        .ave-text {
+            color: var(--color-text-secondary);
+
+            transition: color var(--duration-theme-switch) var(--ease-standard);
+        }
+
         cursor: pointer;
         user-select: none;
 
@@ -61,15 +67,18 @@
         /// `:not([data-disabled]):hover` it scored (0,3,0) and outranked the
         /// selected colour below (0,2,0), so a hovered selection fell back to
         /// the primary text colour.
-        &:not([data-disabled]):not([aria-selected="true"]):hover {
+        &:not([data-disabled]):not([aria-selected="true"]):hover,
+        &:not([data-disabled]):not([aria-selected="true"]):hover .ave-text {
             color: var(--color-text-primary);
         }
 
-        &[aria-selected="true"] {
+        &[aria-selected="true"],
+        &[aria-selected="true"] .ave-text {
             color: var(--color-brand);
         }
 
-        &[data-disabled] {
+        &[data-disabled],
+        &[data-disabled] .ave-text {
             cursor: not-allowed;
             color: var(--color-text-disabled);
         }
@@ -88,11 +97,10 @@
         border-radius: var(--radius-sm);
         box-shadow: var(--shadow-raised);
 
-        transition:
-            transform var(--duration-fast) var(--ease-out),
-            width var(--duration-fast) var(--ease-out),
-            height var(--duration-fast) var(--ease-out),
-            opacity var(--duration-fast) var(--ease-out);
+        transition: transform var(--duration-fast) var(--ease-out),
+        width var(--duration-fast) var(--ease-out),
+        height var(--duration-fast) var(--ease-out),
+        opacity var(--duration-fast) var(--ease-out);
     }
 
     &[data-direction="horizontal"] {

@@ -61,6 +61,18 @@ export const commands = {
 	 */
 	updateConfig: (patch: ConfigPatch_Deserialize) => typedError<AppConfig, AppError>(__TAURI_INVOKE("update_config", { patch })),
 	/**
+	 *  Restores every configuration field to its default and returns the result.
+	 * 
+	 *  Persists before committing, mirroring [`set_config`]: a failed save leaves the
+	 *  previous configuration on disk and in memory. The frontend is responsible for
+	 *  re-applying the settings that have side effects outside this store (theme,
+	 *  interface language) once the command resolves.
+	 * 
+	 *  # Errors
+	 *  Propagates any [`AppError`] from [`crate::config::save`].
+	 */
+	resetConfig: () => typedError<AppConfig, AppError>(__TAURI_INVOKE("reset_config")),
+	/**
 	 *  Reads the language pack for `code`; the user layer takes precedence over a
 	 *  bundled resource with the same relative path.
 	 * 
@@ -423,6 +435,25 @@ export type AppConfig = {
 	 *  `"en_us"` when a hand-edited value names a pack this build lacks.
 	 */
 	language?: string,
+	/**
+	 *  Workspace to open on launch: `"empty"`, `"last"` (most recent
+	 *  entry of the workspace history) or `"path"` (the fixed
+	 *  `startup_workspace_path`). Unknown values fall back to `"empty"`.
+	 */
+	startup_workspace?: string,
+	/**  Workspace directory loaded when `startup_workspace` is `"path"`. */
+	startup_workspace_path?: string,
+	/**  Seconds a notification stays visible when the caller passes none. */
+	notification_duration_seconds?: number,
+	/**
+	 *  How many entries the recent-workspaces list keeps; `0` stops
+	 *  recording new workspaces.
+	 */
+	workspace_history_limit?: number,
+	/**  Whether the light/dark theme follows the operating system. */
+	follow_system_theme?: boolean,
+	/**  Window-level keyboard shortcuts. */
+	keymap?: KeymapConfig,
 	editor?: EditorConfig,
 };
 
@@ -480,6 +511,25 @@ export type ConfigPatch_Deserialize = {
 	 *  `"en_us"` when a hand-edited value names a pack this build lacks.
 	 */
 	language?: string | null,
+	/**
+	 *  Workspace to open on launch: `"empty"`, `"last"` (most recent
+	 *  entry of the workspace history) or `"path"` (the fixed
+	 *  `startup_workspace_path`). Unknown values fall back to `"empty"`.
+	 */
+	startup_workspace?: string | null,
+	/**  Workspace directory loaded when `startup_workspace` is `"path"`. */
+	startup_workspace_path?: string | null,
+	/**  Seconds a notification stays visible when the caller passes none. */
+	notification_duration_seconds?: number | null,
+	/**
+	 *  How many entries the recent-workspaces list keeps; `0` stops
+	 *  recording new workspaces.
+	 */
+	workspace_history_limit?: number | null,
+	/**  Whether the light/dark theme follows the operating system. */
+	follow_system_theme?: boolean | null,
+	/**  Window-level keyboard shortcuts. */
+	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,
 };
 
@@ -493,6 +543,25 @@ export type ConfigPatch_Serialize = {
 	 *  `"en_us"` when a hand-edited value names a pack this build lacks.
 	 */
 	language?: string | null,
+	/**
+	 *  Workspace to open on launch: `"empty"`, `"last"` (most recent
+	 *  entry of the workspace history) or `"path"` (the fixed
+	 *  `startup_workspace_path`). Unknown values fall back to `"empty"`.
+	 */
+	startup_workspace?: string | null,
+	/**  Workspace directory loaded when `startup_workspace` is `"path"`. */
+	startup_workspace_path?: string | null,
+	/**  Seconds a notification stays visible when the caller passes none. */
+	notification_duration_seconds?: number | null,
+	/**
+	 *  How many entries the recent-workspaces list keeps; `0` stops
+	 *  recording new workspaces.
+	 */
+	workspace_history_limit?: number | null,
+	/**  Whether the light/dark theme follows the operating system. */
+	follow_system_theme?: boolean | null,
+	/**  Window-level keyboard shortcuts. */
+	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,
 };
 
@@ -531,6 +600,26 @@ export type EditorConfig = {
 	openConcurrency?: number,
 	/**  How long closing a dirty tab waits for the autosave before asking. */
 	closeWaitMs?: number,
+	/**
+	 *  Word-wrap policy: `"auto"` follows the tier decision (a very long line
+	 *  turns wrapping off), `"on"` always wraps and `"off"` never does.
+	 */
+	wrapMode?: string,
+	/**  Whether line numbers are drawn in the gutter. */
+	lineNumbers?: boolean,
+	/**
+	 *  Indentation inserted by Tab and auto-indent: `"auto"` follows the file
+	 *  being opened, `"space"` / `"tab"` force one style.
+	 */
+	indentStyle?: string,
+	/**  Width of one indentation unit when `indent_style` resolves to spaces. */
+	indentSize?: number,
+	/**  Column width of a literal tab character. */
+	tabSize?: number,
+	/**  CSS font-family list for the editor pane. */
+	fontFamily?: string,
+	/**  Editor font size in CSS pixels. */
+	fontSize?: number,
 };
 
 /**
@@ -577,6 +666,27 @@ export type FileStat = {
 	size: number,
 	mtimeMs: number | null,
 	exists: boolean,
+};
+
+/**
+ *  Window-level keyboard shortcuts.
+ * 
+ *  Each field is a list of DOM `KeyboardEvent.code` values, so a layout-specific
+ *  character (`KeyS` on QWERTY) is stored instead of the produced letter: the
+ *  binding keeps working when the user switches to another layout, and the
+ *  frontend can match it against `event.code` directly.
+ * 
+ *  An empty list disables that shortcut.
+ */
+export type KeymapConfig = {
+	/**  Save the active document. */
+	save?: string[],
+	/**  Close the active tab. */
+	closeTab?: string[],
+	/**  Activate the next tab. */
+	nextTab?: string[],
+	/**  Activate the previous tab. */
+	previousTab?: string[],
 };
 
 /**  A window of whole lines from a large file. */

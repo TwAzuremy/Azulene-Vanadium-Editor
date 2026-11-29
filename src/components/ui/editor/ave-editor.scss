@@ -13,8 +13,11 @@
     background: transparent;
     padding: 0 var(--space-3);
 
-    font-family: var(--font-family-mono), var(--font-family-fallback), monospace;
-    font-size: var(--font-size-md);
+    // Configured through CSS custom properties on the same element: the font
+    // follows the settings panel live, without rebuilding the CodeMirror state.
+    font-family:
+        var(--editor-font-family, var(--font-family-mono)), var(--font-family-fallback), monospace;
+    font-size: var(--editor-font-size, var(--font-size-md));
     line-height: var(--line-height-base);
 
     // Every rule is scoped through `.cm-editor` (one extra class) so it wins
@@ -106,5 +109,12 @@
         .cm-selectionMatch {
             background: var(--color-selection-match-background);
         }
+    }
+
+    // The line numbers live in the same gutter as the fold markers, and
+    // `basicSetup` cannot drop just the numbers, so hiding the row is the
+    // supported way to turn them off.
+    &[data-line-numbers="false"] .cm-editor .cm-gutters {
+        display: none;
     }
 }

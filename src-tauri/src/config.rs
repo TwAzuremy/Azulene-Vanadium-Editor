@@ -95,6 +95,41 @@ macro_rules! config_pair {
 /// `load` and `save` cannot drift apart.
 const CONFIG_REL: &str = "config.json";
 
+/// Window-level keyboard shortcuts.
+///
+/// Each field is a list of DOM `KeyboardEvent.code` values, so a layout-specific
+/// character (`KeyS` on QWERTY) is stored instead of the produced letter: the
+/// binding keeps working when the user switches to another layout, and the
+/// frontend can match it against `event.code` directly.
+///
+/// An empty list disables that shortcut.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeymapConfig {
+    /// Save the active document.
+    pub save: Vec<String>,
+
+    /// Close the active tab.
+    pub close_tab: Vec<String>,
+
+    /// Activate the next tab.
+    pub next_tab: Vec<String>,
+
+    /// Activate the previous tab.
+    pub previous_tab: Vec<String>,
+}
+
+impl Default for KeymapConfig {
+    fn default() -> Self {
+        Self {
+            save: vec!["ControlLeft".into(), "KeyS".into()],
+            close_tab: vec!["ControlLeft".into(), "KeyW".into()],
+            next_tab: vec!["ControlLeft".into(), "Tab".into()],
+            previous_tab: vec!["ControlLeft".into(), "ShiftLeft".into(), "Tab".into()],
+        }
+    }
+}
+
 /// Editor, autosave and tab-cache limits.
 ///
 /// Thresholds are byte counts; `state_cache_bytes` is an estimate of the text
@@ -140,6 +175,29 @@ pub struct EditorConfig {
 
     /// How long closing a dirty tab waits for the autosave before asking.
     pub close_wait_ms: u32,
+
+    /// Word-wrap policy: `"auto"` follows the tier decision (a very long line
+    /// turns wrapping off), `"on"` always wraps and `"off"` never does.
+    pub wrap_mode: String,
+
+    /// Whether line numbers are drawn in the gutter.
+    pub line_numbers: bool,
+
+    /// Indentation inserted by Tab and auto-indent: `"auto"` follows the file
+    /// being opened, `"space"` / `"tab"` force one style.
+    pub indent_style: String,
+
+    /// Width of one indentation unit when `indent_style` resolves to spaces.
+    pub indent_size: u32,
+
+    /// Column width of a literal tab character.
+    pub tab_size: u32,
+
+    /// CSS font-family list for the editor pane.
+    pub font_family: String,
+
+    /// Editor font size in CSS pixels.
+    pub font_size: u32,
 }
 
 impl Default for EditorConfig {
@@ -162,6 +220,13 @@ impl Default for EditorConfig {
             cold_switch_reload: true,
             open_concurrency: 2,
             close_wait_ms: 3000,
+            wrap_mode: String::from("auto"),
+            line_numbers: true,
+            indent_style: String::from("auto"),
+            indent_size: 4,
+            tab_size: 4,
+            font_family: String::from("JetBrains Mono, Source Han Sans CN"),
+            font_size: 14,
         }
     }
 }
@@ -181,6 +246,27 @@ config_pair! {
         /// `code` union (`"zh_cn" | "en_us"`). The frontend falls back to
         /// `"en_us"` when a hand-edited value names a pack this build lacks.
         language: String = String::from("en_us");
+
+        /// Workspace to open on launch: `"empty"`, `"last"` (most recent
+        /// entry of the workspace history) or `"path"` (the fixed
+        /// `startup_workspace_path`). Unknown values fall back to `"empty"`.
+        startup_workspace: String = String::from("empty");
+
+        /// Workspace directory loaded when `startup_workspace` is `"path"`.
+        startup_workspace_path: String = String::new();
+
+        /// Seconds a notification stays visible when the caller passes none.
+        notification_duration_seconds: u32 = 3;
+
+        /// How many entries the recent-workspaces list keeps; `0` stops
+        /// recording new workspaces.
+        workspace_history_limit: u32 = 5;
+
+        /// Whether the light/dark theme follows the operating system.
+        follow_system_theme: bool = false;
+
+        /// Window-level keyboard shortcuts.
+        keymap: KeymapConfig = KeymapConfig::default();
 
         editor: EditorConfig = EditorConfig::default();
     }
