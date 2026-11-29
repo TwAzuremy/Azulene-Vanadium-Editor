@@ -243,6 +243,8 @@ Tauri 会在 `src-tauri/target/release/bundle/` 下生成对应平台的安装�
 
 ## 许可证
 
+Copyright © 2026 Azuremy。
+
 Azulene Vanadium 是自由软件：你可以依据自由软件基金会发布的 **GNU 通用公共许可证第 3 版（仅此版本）**（GPL-3.0-only）重新分发和/或修改它。
 
 本程序分发时希望它有用，但**不提供任何担保**；甚至不包含适销性或特定用途适用性的默示担保。完整条款见 [LICENSE](../LICENSE)。

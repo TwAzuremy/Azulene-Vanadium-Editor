@@ -1,7 +1,7 @@
 [package]
 name = "azulene-vanadium"
 version = "0.0.1"
-description = "A Tauri App"
+description = "A fast, cross-platform desktop text editor for large files and big folders"
 authors = ["Azuremy"]
 license = "GPL-3.0-only"
 edition = "2024"
