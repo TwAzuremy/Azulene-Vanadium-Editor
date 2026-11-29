@@ -103,13 +103,30 @@ function AveSettingsAbout() {
                     <AveText tKey={"ave.settings.about.privacy"} />
                 </h4>
                 <div className={"ave-settings__about__panel__content"} data-layout={"flex"}>
-                    <p className={"ave-settings__about--privacy"}>
+                    <p className={"ave-settings__about--notice"}>
                         {t("ave.settings.about.privacy.body")}
                     </p>
                     <AveButton
                         icon={<AveIcon name={"issues"} />}
                         text={<AveText tKey={"ave.settings.about.issue-feedback"} />}
                         variant={"primary"}
+                    />
+                </div>
+            </div>
+            <div className={"ave-settings__about__panel"}>
+                <h4 className={"ave-settings__about__panel__heading"}>
+                    <AveText tKey={"ave.settings.about.license"} />
+                </h4>
+                <div className={"ave-settings__about__panel__content"} data-layout={"notice"}>
+                    <p className={"ave-settings__about--notice"}>
+                        {t("ave.settings.about.license.body")}
+                    </p>
+                    <AveButton
+                        icon={<AveIcon name={"external-link"} />}
+                        text={<AveText tKey={"ave.settings.about.license.link"} />}
+                        variant={"primary"}
+                        data-url={"https://www.gnu.org/licenses/gpl-3.0.html"}
+                        onClick={openSourceUrl}
                     />
                 </div>
             </div>
