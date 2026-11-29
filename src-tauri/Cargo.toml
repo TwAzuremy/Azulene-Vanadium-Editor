@@ -3,6 +3,7 @@ name = "azulene-vanadium"
 version = "0.0.1"
 description = "A Tauri App"
 authors = ["Azuremy"]
+license = "GPL-3.0-only"
 edition = "2024"
 default-run = "app"
 
