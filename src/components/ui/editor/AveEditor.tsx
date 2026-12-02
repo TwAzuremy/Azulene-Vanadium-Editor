@@ -2,12 +2,14 @@ import "./ave-editor.scss";
 import { useEffect, useRef } from "react";
 import { combinedClassName } from "@lib/dom/className.ts";
 import { useConfigStore } from "@/stores/config.ts";
+import { useContextMenuProvider } from "@/stores/contextMenu.ts";
 import {
     AVE_EDITOR_IMPLEMENTATIONS,
     type AveEditorHandle,
     type AveEditorImplementation,
     type AveEditorKind,
 } from "./editorImplementation.ts";
+import AveEditorMenu from "./AveEditorMenu.tsx";
 import "./codeMirrorEditor.ts";
 
 export type { AveEditorKind, AveEditorHandle } from "./editorImplementation.ts";
@@ -62,6 +64,17 @@ function AveEditor({
     // configuration live, without touching the mounted CodeMirror view.
     const display = useConfigStore((state) => state.config?.editor);
 
+    // The pane opts into the global menu. The menu itself talks only to the
+    // generic handle, so a future editor implementation inherits it by
+    // implementing the same selection primitives.
+    useContextMenuProvider(
+        (context) => context.target.closest(".ave-editor") !== null,
+        () => (api) => {
+            const handle = implementationRef.current;
+            return handle === null ? null : <AveEditorMenu handle={handle} close={api.close} />;
+        },
+    );
+
     useEffect(() => {
         onChangeVersionRef.current = onChangeVersion;
         onReadyRef.current = onReady;
@@ -97,6 +110,7 @@ function AveEditor({
             {...props}
             ref={hostRef}
             className={combinedClassName("ave-editor", className)}
+            data-context-menu={"enable"}
             data-line-numbers={String(display?.lineNumbers !== false)}
             style={
                 {

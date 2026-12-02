@@ -383,9 +383,36 @@ export function mountCodeMirrorEditor(
         }
     }
 
+    function getSelectionText(): string {
+        const { state } = view;
+
+        // Every range is copied, like CodeMirror's own copy handler; the join
+        // keeps the parts a single clipboard string.
+        return state.selection.ranges
+            .filter((range) => !range.empty)
+            .map((range) => state.sliceDoc(range.from, range.to))
+            .join("\n");
+    }
+
+    function replaceSelection(text: string): boolean {
+        const { state } = view;
+
+        if (state.facet(EditorState.readOnly)) return false;
+
+        view.dispatch(state.replaceSelection(text));
+        return true;
+    }
+
+    function isEditable(): boolean {
+        return !view.state.facet(EditorState.readOnly);
+    }
+
     return {
         getText,
         replaceAll,
+        getSelectionText,
+        replaceSelection,
+        isEditable,
         snapshot,
         snapshotOf,
         createSlot,

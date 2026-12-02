@@ -43,6 +43,7 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         io::save_abort,
         io::line_window,
         clipboard::read_clipboard_files,
+        clipboard::read_clipboard_text,
         clipboard::write_clipboard_files,
         clipboard::write_clipboard_text,
         clipboard::clear_clipboard,

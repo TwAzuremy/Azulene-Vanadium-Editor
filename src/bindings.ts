@@ -313,6 +313,14 @@ export const commands = {
 	cut: boolean,
 }, AppError>(__TAURI_INVOKE("read_clipboard_files")),
 	/**
+	 *  Returns the text currently on the system clipboard.
+	 * 
+	 *  Used by the editor's context-menu paste. A clipboard holding files, an image
+	 *  or nothing at all yields an empty string: there is simply nothing to insert,
+	 *  which is a normal state rather than a failure.
+	 */
+	readClipboardText: () => typedError<string, AppError>(__TAURI_INVOKE("read_clipboard_text")),
+	/**
 	 *  Replaces the system clipboard with `paths`.
 	 * 
 	 *  `cut` selects the drop effect Explorer reads on paste: `true` writes

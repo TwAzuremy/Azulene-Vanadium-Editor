@@ -63,6 +63,21 @@ export type AveEditorHandle = {
     /** Whole text of the active document. */
     getText: () => string;
 
+    /**
+     * Text covered by the current selection, with multiple ranges joined by
+     * newlines. Empty when nothing is selected.
+     */
+    getSelectionText: () => string;
+
+    /**
+     * Replaces every selection range with `text`; `""` deletes them.
+     * Returns `false` for a read-only document, where nothing is changed.
+     */
+    replaceSelection: (text: string) => boolean;
+
+    /** `false` for read-only documents (tier C), where editing must not start. */
+    isEditable: () => boolean;
+
     /** Replaces the whole text; used when reloading from disk. */
     replaceAll: (text: string) => void;
 

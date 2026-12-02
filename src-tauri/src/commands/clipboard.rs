@@ -53,6 +53,19 @@ pub async fn read_clipboard_files() -> Result<ClipboardFiles, AppError> {
         .map_err(|error| AppError::Internal(format!("the clipboard task failed: {error}")))?
 }
 
+/// Returns the text currently on the system clipboard.
+///
+/// Used by the editor's context-menu paste. A clipboard holding files, an image
+/// or nothing at all yields an empty string: there is simply nothing to insert,
+/// which is a normal state rather than a failure.
+#[tauri::command]
+#[specta::specta]
+pub async fn read_clipboard_text() -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(platform::read_text)
+        .await
+        .map_err(|error| AppError::Internal(format!("the clipboard task failed: {error}")))?
+}
+
 /// Replaces the system clipboard with `paths`.
 ///
 /// `cut` selects the drop effect Explorer reads on paste: `true` writes
@@ -414,6 +427,48 @@ mod platform {
         Ok(ClipboardFiles { paths, cut })
     }
 
+    /// Reads the `CF_UNICODETEXT` payload, or `""` when the clipboard holds
+    /// another format only.
+    pub(super) fn read_text() -> Result<String, AppError> {
+        let _guard = open()?;
+
+        if unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT) } != TRUE {
+            return Ok(String::new());
+        }
+
+        let handle = unsafe { GetClipboardData(CF_UNICODETEXT) };
+
+        if handle.is_null() {
+            return Ok(String::new());
+        }
+
+        let size = unsafe { GlobalSize(handle) };
+        let locked = unsafe { GlobalLock(handle) };
+
+        if locked.is_null() {
+            return Err(AppError::Internal(
+                "failed to lock the clipboard text".into(),
+            ));
+        }
+
+        // The payload is NUL-terminated UTF-16. A producer may declare a size
+        // without the terminator, so only whole units inside `size` are read
+        // and the first NUL still ends the text.
+        let units = unsafe {
+            std::slice::from_raw_parts(locked.cast::<u16>(), size / std::mem::size_of::<u16>())
+        };
+        let end = units
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(units.len());
+        let text = String::from_utf16_lossy(&units[..end]);
+
+        unsafe { GlobalUnlock(handle) };
+
+        log::debug!("read_clipboard_text: {} character(s)", text.chars().count());
+        Ok(text)
+    }
+
     pub(super) fn write_files(paths: &[String], cut: bool) -> Result<(), AppError> {
         let payload = drop_files_payload(paths);
         let effect = if cut {
@@ -503,6 +558,10 @@ mod platform {
     }
 
     pub(super) fn write_files(_paths: &[String], _cut: bool) -> Result<(), AppError> {
+        Err(AppError::Internal(MESSAGE.into()))
+    }
+
+    pub(super) fn read_text() -> Result<String, AppError> {
         Err(AppError::Internal(MESSAGE.into()))
     }
 

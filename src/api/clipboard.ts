@@ -11,6 +11,17 @@ export const clipboardApi = {
     /** Reads the file paths. Other clipboard contents yield an empty list. */
     readFiles: (): Promise<ClipboardFiles> => call(() => commands.readClipboardFiles()),
 
+    /**
+     * Reads the clipboard text.
+     *
+     * A clipboard holding files, an image or nothing at all yields an empty
+     * string: the caller has nothing to insert, which is a normal state rather
+     * than an error. Reads go through the backend because the webview's own
+     * `navigator.clipboard.readText()` prompts for a permission Tauri cannot
+     * answer.
+     */
+    readText: (): Promise<string> => call(() => commands.readClipboardText()),
+
     /** Replaces the clipboard with `paths`, as a copy or a cut. */
     writeFiles: async (paths: string[], cut: boolean): Promise<void> => {
         await call(() => commands.writeClipboardFiles(paths, cut));
