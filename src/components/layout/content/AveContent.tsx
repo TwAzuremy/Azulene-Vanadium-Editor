@@ -18,6 +18,8 @@ import {
 } from "@features/editor/session.ts";
 import EditorEmptyIll from "@illustrations/editor-empty.svg?react";
 import NotOpenIll from "@illustrations/not-open.svg?react";
+import AveButton from "@ui/button/AveButton.tsx";
+import AveText from "@ui/text/AveText.tsx";
 
 /**
  * Main editor area: tab bar, save banner and the editor pane.
@@ -72,13 +74,12 @@ function AveContent() {
                 <div className={"ave-content__empty"}>
                     <NotOpenIll className={"ave-content__empty-icon"} />
                     <p>{meta.error ?? t("ave.doc.error.unknown")}</p>
-                    <button
-                        type={"button"}
+                    <AveButton
                         className={"ave-content__retry"}
                         onClick={() => void reloadDocument(activeTab.path)}
-                    >
-                        {t("ave.tab.retry")}
-                    </button>
+                        text={<AveText tKey={"ave.tab.retry"} />}
+                        variant={"primary"}
+                    />
                 </div>
             ) : large ? (
                 <LargeFileViewer path={activeTab.path} size={meta.size} />
