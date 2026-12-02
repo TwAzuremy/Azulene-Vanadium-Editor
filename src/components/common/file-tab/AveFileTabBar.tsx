@@ -8,7 +8,9 @@ import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import AveFileTabItem from "./AveFileTabItem.tsx";
+import AveFileTabMenu from "./AveFileTabMenu.tsx";
 import { useFileTabStore } from "@/stores/fileTab.ts";
+import { useContextMenuProvider } from "@/stores/contextMenu.ts";
 import { useFileTabReorder } from "@features/file-tab/useFileTabReorder.ts";
 import { closeDocument, requestEditorFocus } from "@features/editor/session.ts";
 
@@ -133,6 +135,19 @@ function AveFileTabBar() {
             else activateFileTab(tabId);
         },
         [activeTabId, activateFileTab],
+    );
+
+    // A tab opts into the custom menu through `data-context-menu="enable"` in
+    // `AveFileTabItem`; this provider only decides *which* menu a right-click
+    // shows. The pivot tab comes from the clicked element, so one provider
+    // serves every tab.
+    useContextMenuProvider(
+        (context) => context.target.closest("[data-file-tab-id]") !== null,
+        () => (api) => {
+            const tabId = api.target.closest<HTMLElement>("[data-file-tab-id]")?.dataset.fileTabId;
+
+            return tabId === void 0 ? null : <AveFileTabMenu tabId={tabId} close={api.close} />;
+        },
     );
 
     return (

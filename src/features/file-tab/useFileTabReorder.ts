@@ -185,7 +185,7 @@ export function useFileTabReorder({
         const positions = new Map<string, number>();
 
         for (const element of viewport.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
-            const id = element.dataset.tabId;
+            const id = element.dataset.fileTabId;
 
             if (id === void 0) continue;
 
@@ -207,7 +207,7 @@ export function useFileTabReorder({
         const measured: Slot[] = [];
 
         for (const element of viewport.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
-            const id = element.dataset.tabId;
+            const id = element.dataset.fileTabId;
 
             // The dragged tab is not in the flow while it is dragged, so it is
             // not one of the places the pointer can name.
@@ -290,7 +290,7 @@ export function useFileTabReorder({
         const moved: Array<{ element: HTMLElement; delta: number }> = [];
 
         for (const element of viewport.querySelectorAll<HTMLElement>(ITEM_SELECTOR)) {
-            const id = element.dataset.tabId;
+            const id = element.dataset.fileTabId;
 
             if (id === void 0 || id === dragging.current) continue;
 
@@ -474,7 +474,7 @@ export function useFileTabReorder({
         if (target.closest(".ave-button") !== null) return;
 
         const item = target.closest<HTMLElement>(ITEM_SELECTOR);
-        const id = item?.dataset.tabId;
+        const id = item?.dataset.fileTabId;
 
         if (item === null || id === void 0) return;
 

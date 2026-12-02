@@ -525,15 +525,23 @@ export async function closeDocument(path: string): Promise<boolean> {
 }
 
 /**
+ * Closes the given documents one by one, saving dirty ones first.
+ *
+ * Sequential rather than parallel: every close may wait for a save or ask
+ * about unsaved edits, and several confirmation dialogs must not stack.
+ */
+export async function closeDocuments(paths: readonly string[]): Promise<void> {
+    for (const path of paths) await closeDocument(path);
+}
+
+/**
  * Closes every open document, saving dirty ones first.
  *
  * Used when the workspace changes: dropping tabs through the tab store alone
  * would discard buffers that autosave has not written yet.
  */
 export async function closeAllDocuments(): Promise<void> {
-    const paths = useFileTabStore.getState().tabs.map((tab) => tab.path);
-
-    for (const path of paths) await closeDocument(path);
+    await closeDocuments(useFileTabStore.getState().tabs.map((tab) => tab.path));
 }
 
 /**

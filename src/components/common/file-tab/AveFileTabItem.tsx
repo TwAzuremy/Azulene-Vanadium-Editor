@@ -80,6 +80,9 @@ function AveFileTabItem({
         <div
             className={"ave-file-tab-bar__tab"}
             data-file-tab-id={tabId}
+            // Opts the tab into the app's custom context menu; the tab bar owns
+            // the provider that decides which items a right-click shows.
+            data-context-menu={"enable"}
             data-active={String(active)}
             data-dragging={dragging ? "true" : void 0}
             title={tabId}
