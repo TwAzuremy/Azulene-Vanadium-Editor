@@ -25,12 +25,19 @@ const LOGO = `${import.meta.env.BASE_URL}azulene.svg`;
  * Switches the app theme (light ↔ dark) with a circular reveal originating at
  * `element`; no-op when `element` is `null`.
  *
+ * Callers must have applied the target theme to `<html>` already (the config
+ * store's mirror effect in `App` does this): the reveal snapshots whatever the
+ * DOM shows when `startViewTransition` is called, so the outgoing theme is
+ * restored for that snapshot and the target is repainted inside the update
+ * callback, in the same frame.
+ *
  * View Transitions API: the theme attribute is changed inside
  * `startViewTransition`, then the new snapshot's `clip-path` grows from a
  * zero-radius circle at the element center to one covering the viewport.
  * Duration: `--duration-theme-switch`, 300 ms fallback (the `||` also catches a
  * `0` duration). Requires `document.startViewTransition` and an animatable
- * `::view-transition-new(root)`.
+ * `::view-transition-new(root)`; without the API the target theme is applied
+ * directly, so the switch still happens without the reveal.
  *
  * `element` is passed in rather than read from a ref here, keeping the helper
  * free of component state.
@@ -38,6 +45,29 @@ const LOGO = `${import.meta.env.BASE_URL}azulene.svg`;
 function switchTheme(element: HTMLElement | null, checked: boolean): void {
     const el = element;
     if (!el) return;
+
+    // No API: nothing to animate and the update callback would never run, so
+    // apply the target here instead of leaving `<html>` on a restored theme.
+    if (typeof document.startViewTransition !== "function") {
+        applyTheme(checked);
+        log.info("Switch theme to:", checked ? "dark" : "light");
+
+        return;
+    }
+
+    // The store write has already landed when this runs, so `App`'s mirror
+    // effect may have painted the target theme onto `<html>` first. A
+    // `startViewTransition` snapshot taken from that state would animate
+    // between two identical images — the circle would vanish. Restore the
+    // outgoing theme for the snapshot; the target theme is repainted inside the
+    // update callback, in the same frame, so the restore never shows.
+    //
+    // Only a known binary value is rewritten: `data-theme` may grow other
+    // values later, and overwriting them here would fight the resolver.
+    const outgoing = checked ? "light" : "dark";
+    if (document.documentElement.dataset.theme === (checked ? "dark" : "light")) {
+        applyTheme(outgoing === "dark");
+    }
 
     const transition = document.startViewTransition(() => {
         const theme = checked ? "dark" : "light";
