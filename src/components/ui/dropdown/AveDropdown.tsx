@@ -186,11 +186,11 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
      * Picks the side with room for the list.
      *
      * The panel's height itself is pure CSS: the stylesheet caps the list with
-     * `--dropdown-max-height` and the menu's grid row animates from `0fr` to
-     * `1fr`, exactly like `AvePopover`. This measurement only decides whether
-     * the list opens downward or upward, so it reads the list's own scroll
-     * content instead of the collapsing wrapper — while the grid row animates
-     * the wrapper only reports the height reached so far.
+     * `--dropdown-max-height`, and the menu reveals itself with opacity and a
+     * small offset, so it is already at its final height while the transition
+     * runs. This measurement only decides whether the list opens downward or
+     * upward, so it reads the list's own scroll content — the part that has to
+     * fit on screen — rather than the panel's box.
      */
     const measure = useCallback(() => {
         const trigger = triggerRef.current;
@@ -270,8 +270,8 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
             return;
 
         // Scroll only the list's own viewport. `scrollIntoView` would also walk
-        // up to the page and, while the menu is still growing from `0fr`, drag
-        // the whole layout when the option is taller than the current height.
+        // up to the page and scroll the editor behind the menu, which is not
+        // the surface the user is moving through.
         const height = Number.parseFloat(getComputedStyle(viewport).maxHeight);
         const visible = Number.isFinite(height) ? height : viewport.clientHeight;
         if (visible <= 0) return;

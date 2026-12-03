@@ -78,48 +78,67 @@
     }
 
     &__menu {
+        // How far the panel travels on its way out of the trigger.
+        --dropdown-reveal-distance: var(--space-1);
+
         position: absolute;
         left: 0;
         z-index: var(--z-index-popover);
 
         width: 100%;
 
-        display: grid;
-        grid-template-rows: 0fr;
-
         background: var(--color-surface);
         box-shadow: var(--shadow-overlay);
-        border-radius: 0;
+        border-radius: var(--radius-lg);
 
-        // Same technique as `AvePopover`: the row grows from `0fr` to the
-        // content's natural height, so the panel has no hard-coded size and
-        // the whole reveal is one CSS transition.
+        // Same idiom as `AveTooltip`: the panel is already at its natural
+        // height on the first frame and only its opacity and offset change, so
+        // the reveal costs no layout. `visibility` is not animated but delayed
+        // by the exit's own length, which lets the fade finish and still takes
+        // the closed panel out of hit testing and the a11y tree.
+        opacity: 0;
+        visibility: hidden;
+        translate: 0 var(--dropdown-reveal-offset);
+
         overflow: hidden;
         pointer-events: none;
 
         transition:
-            grid-template-rows var(--duration-fast) var(--ease-out),
-            border-radius var(--duration-fast) var(--ease-out);
+            opacity var(--duration-fast) var(--ease-standard),
+            translate var(--duration-fast) var(--ease-standard),
+            visibility 0s linear var(--duration-fast);
 
         &[data-placement="bottom"] {
             top: calc(100% + var(--dropdown-distance));
+
+            // Starts a touch above its resting spot and drops into it.
+            --dropdown-reveal-offset: calc(var(--dropdown-reveal-distance) * -1);
         }
 
         &[data-placement="top"] {
             bottom: calc(100% + var(--dropdown-distance));
+
+            // Starts a touch below its resting spot and rises into it.
+            --dropdown-reveal-offset: var(--dropdown-reveal-distance);
         }
     }
 
     &[data-open="true"] &__menu {
-        border-radius: var(--radius-lg);
+        opacity: 1;
+        visibility: visible;
+        translate: 0 0;
 
-        grid-template-rows: 1fr;
+        // Entering decelerates and starts at once; only the exit waits out the
+        // fade before `visibility` takes the panel away.
+        transition:
+            opacity var(--duration-fast) var(--ease-out),
+            translate var(--duration-fast) var(--ease-out),
+            visibility 0s linear 0s;
+
         pointer-events: auto;
     }
 
     &__content {
-        min-height: 0;
-        min-width: 0;
         overflow: hidden;
 
         .ave-scroll-container__viewport {
