@@ -78,13 +78,6 @@
     --palette-neutral-225: 229 229 230; // #E5E5E6 — matching-bracket wash on light
     --palette-neutral-250: 224 224 224; // #E0E0E0
     --palette-neutral-275: 220 223 230; // #DCDFE6 — subtle surfaces (inputs, buttons)
-    --palette-neutral-350: 196 196 198; // #C4C4C6
-    --palette-neutral-450: 168 171 178; // #A8ABB2 — disabled text on light
-    --palette-neutral-500: 152 152 157; // #98989D
-    --palette-neutral-550: 145 146 149; // #919295 — placeholder text on dark surfaces
-    --palette-neutral-575: 141 144 149; // #8D9095 — disabled text on dark
-    --palette-neutral-600: 109 109 111; // #6D6D6F
-    --palette-neutral-650: 99 99 102; // #636366
     --palette-neutral-800: 64 64 64; // #404040
     --palette-neutral-850: 58 58 60; // #3A3A3C
     --palette-neutral-900: 44 44 46; // #2C2C2E
@@ -93,22 +86,21 @@
     --palette-neutral-990: 18 18 18; // #121212
     --palette-neutral-1000: 11 11 11; // #0B0B0B
 
-    // Brand — 400/600/700 are the accessible foreground steps (see §2).
-    --palette-brand-400: 92 160 255; // #5CA0FF — AA text on dark tints
-    --palette-brand-500: 64 145 255; // #4091FF — identity color, tints
-    --palette-brand-600: 22 108 215; // #166CD7 — AA text on light surfaces
-    --palette-brand-700: 6 100 206; // #0664CE — AA text on brand-subtle
+    // Brand — 600 is the light seed, 500 the dark seed; `-strong` and
+    // `-subtle` are derived from whichever seed is active (see §2).
+    --palette-brand-500: 64 145 255; // #4091FF — dark seed, identity color
+    --palette-brand-600: 20 100 200; // #1464C8 — light seed, AA text on light surfaces
 
-    // Feedback — each role's identity hue; darker steps are its accessible
-    // foreground variants where a role needs text contrast.
-    --palette-blue-400: 67 145 255; // #4391FF — AA text on dark surfaces
-    --palette-blue-600: 0 122 255; // #007AFF — info identity
-    --palette-blue-700: 0 107 224; // #006BE0 — AA text on light surfaces
-    --palette-orange-500: 255 193 7; // #FFC107 — warning identity (amber gold)
-    --palette-red-400: 245 108 108; // #F56C6C — error identity
-    --palette-red-550: 221 86 88; // #DD5658 — 3:1 icon on light tints
-    --palette-green-500: 52 199 89; // #34C759 — success identity
-    --palette-green-600: 0 161 61; // #00A13D — 3:1 icon on light surfaces
+    // Feedback — each role has a light and a dark seed; `-subtle` is derived
+    // from the active seed. Warning is a fill/attention colour: its dark
+    // glyph, not the fill, carries the contrast.
+    --palette-blue-400: 67 145 255; // #4391FF — dark info seed
+    --palette-blue-700: 0 98 204; // #0062CC — light info seed, AA text on light surfaces
+    --palette-orange-500: 255 193 7; // #FFC107 — warning fill/attention
+    --palette-red-400: 245 108 108; // #F56C6C — dark error seed
+    --palette-red-550: 191 48 48; // #BF3030 — light error seed, AA text on light surfaces
+    --palette-green-500: 52 199 89; // #34C759 — dark success seed
+    --palette-green-600: 0 122 46; // #007A2E — light success seed, AA text on light surfaces
     --palette-green-900: 59 81 77; // #3B514D — matching-bracket wash on dark
 
     // Azure and yellow — tree accents; azure-200/800 are the editor's
@@ -137,8 +129,9 @@
      * 3:1. Disabled text is exempt.
      * ==================================================================== */
 
-    /* Alpha shared by every `-subtle` tint (hover, selection, notice). */
-    --opacity-subtle: 0.12;
+    /* Alpha shared by every `-subtle` tint (hover, selection, notice). The
+     * percentage form works both in `rgb(r g b / …)` and in `color-mix()`. */
+    --opacity-subtle: 12%;
 
     // Surfaces
     --color-canvas: rgb(var(--palette-neutral-50)); // app backdrop
@@ -147,12 +140,13 @@
     --color-surface-muted: rgb(var(--palette-neutral-275)); // stronger fill, one step above subtle
     --color-overlay: rgb(var(--palette-neutral-1000) / 0.5); // modal scrim
 
-    // Text — every role is AA on light surfaces; placeholder shares the
-    // secondary tone, so use weight or size to convey hierarchy.
+    // Text — one seed; the quieter roles mix it toward the surface, so they
+    // follow any theme or override. Placeholder shares the secondary step on
+    // light (≈4.7:1 on #F5F5F5); hierarchy comes from size and weight.
     --color-text-primary: rgb(var(--palette-neutral-900));
-    --color-text-secondary: rgb(var(--palette-neutral-600));
-    --color-text-placeholder: rgb(var(--palette-neutral-600));
-    --color-text-disabled: rgb(var(--palette-neutral-450)); // #A8ABB2, exempt (1.4.3)
+    --color-text-secondary: color-mix(in oklab, var(--color-text-primary) 66%, var(--color-surface));
+    --color-text-placeholder: color-mix(in oklab, var(--color-text-primary) 66%, var(--color-surface));
+    --color-text-disabled: color-mix(in oklab, var(--color-text-primary) 38%, var(--color-surface)); // exempt (1.4.3)
 
     // Borders
     --color-border: rgb(var(--palette-neutral-200));
@@ -163,10 +157,12 @@
     --shadow-raised: 0 2px 4px 0 var(--color-shadow);
     --shadow-overlay: 0 4px 8px 0 var(--color-shadow);
 
-    // Brand — `-strong` is brand text on `-subtle` rows (hover, selection).
+    // Brand — `-strong` is the emphasis step for text on `-subtle` rows;
+    // `-subtle` is a 12% wash of the seed. Both follow `--color-brand`, so one
+    // override covers the whole family.
     --color-brand: rgb(var(--palette-brand-600));
-    --color-brand-strong: rgb(var(--palette-brand-700));
-    --color-brand-subtle: rgb(var(--palette-brand-500) / var(--opacity-subtle));
+    --color-brand-strong: color-mix(in oklab, var(--color-brand) 94%, black);
+    --color-brand-subtle: color-mix(in srgb, var(--color-brand) var(--opacity-subtle), transparent);
 
     // Selection — a quiet grey; the glyph stays the primary text colour,
     // which clears the wash by ~11:1.
@@ -185,16 +181,17 @@
     // Active line (CodeMirror `activeLine`) — one neutral step above the canvas.
     --color-active-line-background: rgb(var(--palette-neutral-150)); // #F2F2F2
 
-    // Feedback — text roles are AA; icons use their identity hue. Warning is a
-    // bright amber sign whose dark glyph, not the fill, carries the contrast.
+    // Feedback — the seed is AA on light surfaces and on its own tint; icons
+    // use the same hue. Warning is a bright amber fill whose dark glyph, not
+    // the fill, carries the contrast (see docs/color.zh-CN.md).
     --color-info: rgb(var(--palette-blue-700));
-    --color-info-subtle: rgb(var(--palette-blue-600) / var(--opacity-subtle));
+    --color-info-subtle: color-mix(in srgb, var(--color-info) var(--opacity-subtle), transparent);
     --color-warning: rgb(var(--palette-orange-500));
-    --color-warning-subtle: rgb(var(--palette-orange-500) / var(--opacity-subtle));
+    --color-warning-subtle: color-mix(in srgb, var(--color-warning) var(--opacity-subtle), transparent);
     --color-error: rgb(var(--palette-red-550));
-    --color-error-subtle: rgb(var(--palette-red-400) / var(--opacity-subtle));
+    --color-error-subtle: color-mix(in srgb, var(--color-error) var(--opacity-subtle), transparent);
     --color-success: rgb(var(--palette-green-600));
-    --color-success-subtle: rgb(var(--palette-green-500) / var(--opacity-subtle));
+    --color-success-subtle: color-mix(in srgb, var(--color-success) var(--opacity-subtle), transparent);
 
     // Explorer tree — folder and file accents.
     --color-tree-folder-hover-bg: rgb(var(--palette-yellow-300) / var(--opacity-subtle));
@@ -205,9 +202,9 @@
     // Readable yellow for text and icons, not for fills.
     --color-highlight: rgb(var(--palette-yellow-700));
 
-    // Scrollbar
-    --color-scrollbar-thumb: rgb(var(--palette-brand-500) / 0.25);
-    --color-scrollbar-thumb-active: rgb(var(--palette-brand-500) / 0.5);
+    // Scrollbar — a quiet brand wash, so a brand override carries through.
+    --color-scrollbar-thumb: color-mix(in srgb, var(--color-brand) 25%, transparent);
+    --color-scrollbar-thumb-active: color-mix(in srgb, var(--color-brand) 50%, transparent);
 
     // Keycap — the shortcut hint in `AveKeybind` is drawn as a physical key,
     // so its face stays dark in both themes; only the glyph follows the text
@@ -318,13 +315,15 @@ html[data-theme="dark"] {
     --color-canvas: rgb(var(--palette-neutral-990));
     --color-surface: rgb(var(--palette-neutral-975));
     --color-surface-subtle: rgb(var(--palette-neutral-950));
-    --color-surface-muted: rgb(var(--palette-neutral-850)); // #3A3A3C, placeholder
+    --color-surface-muted: rgb(var(--palette-neutral-850)); // #3A3A3C, stronger fill
 
-    // Text
+    // Text — mix toward the dark surface; the percentages are tuned so every
+    // role clears 4.5:1 on the canvas / surface / surface-subtle steps
+    // (disabled is exempt; muted fills are out of range, see docs §6.2).
     --color-text-primary: rgb(var(--palette-neutral-100));
-    --color-text-secondary: rgb(var(--palette-neutral-500));
-    --color-text-placeholder: rgb(var(--palette-neutral-550));
-    --color-text-disabled: rgb(var(--palette-neutral-575)); // #8D9095, exempt (1.4.3)
+    --color-text-secondary: color-mix(in oklab, var(--color-text-primary) 61%, var(--color-surface));
+    --color-text-placeholder: color-mix(in oklab, var(--color-text-primary) 58%, var(--color-surface));
+    --color-text-disabled: color-mix(in oklab, var(--color-text-primary) 56%, var(--color-surface));
 
     // Borders
     --color-border: rgb(var(--palette-neutral-850));
@@ -333,10 +332,10 @@ html[data-theme="dark"] {
     // Elevation
     --color-shadow: rgb(20 20 20 / 0.5);
 
-    // Brand, feedback and tree accents: the accessible step flips to the
-    // lighter end of the ramp so the same role stays readable on dark.
+    // Brand — the seed flips to the lighter end of the ramp; `-strong` mixes
+    // toward white, and the `-subtle` wash declared in `:root` follows.
     --color-brand: rgb(var(--palette-brand-500));
-    --color-brand-strong: rgb(var(--palette-brand-400));
+    --color-brand-strong: color-mix(in oklab, var(--color-brand) 94%, white);
 
     // Selection
     --color-selection-background: rgb(var(--palette-azure-900)); // #3E4451
@@ -346,6 +345,9 @@ html[data-theme="dark"] {
 
     // Active line
     --color-active-line-background: rgb(var(--palette-neutral-975)); // #1E1E1E
+
+    // Feedback — the seed flips to the dark-friendly step; the `-subtle`
+    // washes declared in `:root` follow.
     --color-info: rgb(var(--palette-blue-400));
     --color-warning: rgb(var(--palette-orange-500));
     --color-error: rgb(var(--palette-red-400));
