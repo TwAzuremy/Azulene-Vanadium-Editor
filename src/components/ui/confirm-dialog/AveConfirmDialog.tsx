@@ -1,5 +1,5 @@
 import "./ave-confirm-dialog.scss";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
@@ -38,6 +38,17 @@ export type AveConfirmDialogOptions = {
 
     /** @default "confirm" */
     danger?: AveConfirmDialogDanger;
+
+    /**
+     * Icon shown above the title, replacing the default `info-line` glyph.
+     * Rendered inside the card's icon slot, which sizes a single `.ave-icon` to
+     * 96px and paints it with the brand palette, so pass one icon element
+     * (`<AveIcon name={"warning-line"} />`) rather than a decorated block with
+     * its own padding, size or colour.
+     *
+     * @default <AveIcon name="info-line" />
+     */
+    icon?: ReactNode;
 
     /**
      * Whether the dialog can be dismissed without choosing a button (the X in
@@ -79,15 +90,16 @@ export type AveConfirmDialogProps = AveConfirmDialogOptions & {
  * reports which button was pressed, so it stays usable in any container.
  */
 function AveConfirmDialog({
-                              title,
-                              content,
-                              highlight = "cancel",
-                              danger = "confirm",
-                              closable = true,
-                              cancelText,
-                              confirmText,
-                              onResult,
-                          }: AveConfirmDialogProps) {
+    title,
+    content,
+    highlight = "cancel",
+    danger = "confirm",
+    icon,
+    closable = true,
+    cancelText,
+    confirmText,
+    onResult,
+}: AveConfirmDialogProps) {
     const { t } = useTranslation();
     const titleId = useId();
     const contentId = useId();
@@ -124,7 +136,7 @@ function AveConfirmDialog({
                 </header>
             ) : null}
             <div className={"ave-confirm-dialog__icon"}>
-                <AveIcon name={"info-line"} />
+                {icon ?? <AveIcon name={"info-line"} />}
             </div>
             <div className={"ave-confirm-dialog__title"}>
                 <h4 className={"ave-confirm-dialog__title--text"} id={titleId}>
