@@ -52,7 +52,7 @@
         align-items: center;
 
         margin-top: var(--space-4);
-        height: var(--size-component-md);
+        min-height: var(--size-component-md);
     }
 
     &__title--text {
@@ -60,6 +60,8 @@
 
         font-size: calc(var(--font-size-lg) * 1.5);
         line-height: var(--line-height-base);
+
+        text-align: center;
 
         user-select: none;
 
