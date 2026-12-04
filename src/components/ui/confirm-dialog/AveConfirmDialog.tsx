@@ -79,15 +79,15 @@ export type AveConfirmDialogProps = AveConfirmDialogOptions & {
  * reports which button was pressed, so it stays usable in any container.
  */
 function AveConfirmDialog({
-    title,
-    content,
-    highlight = "cancel",
-    danger = "confirm",
-    closable = true,
-    cancelText,
-    confirmText,
-    onResult,
-}: AveConfirmDialogProps) {
+                              title,
+                              content,
+                              highlight = "cancel",
+                              danger = "confirm",
+                              closable = true,
+                              cancelText,
+                              confirmText,
+                              onResult,
+                          }: AveConfirmDialogProps) {
     const { t } = useTranslation();
     const titleId = useId();
     const contentId = useId();
@@ -111,11 +111,8 @@ function AveConfirmDialog({
             aria-labelledby={titleId}
             aria-describedby={contentId}
         >
-            <header className={"ave-confirm-dialog__header"}>
-                <h4 className={"ave-confirm-dialog__title"} id={titleId}>
-                    {title}
-                </h4>
-                {closable ? (
+            {closable ? (
+                <header className={"ave-confirm-dialog__header"}>
                     <AveButton
                         className={"ave-confirm-dialog__close"}
                         aria-label={t("ave.confirm-dialog.close")}
@@ -124,8 +121,16 @@ function AveConfirmDialog({
                             onResult(false);
                         }}
                     />
-                ) : null}
-            </header>
+                </header>
+            ) : null}
+            <div className={"ave-confirm-dialog__icon"}>
+                <AveIcon name={"info-line"} />
+            </div>
+            <div className={"ave-confirm-dialog__title"}>
+                <h4 className={"ave-confirm-dialog__title--text"} id={titleId}>
+                    {title}
+                </h4>
+            </div>
 
             <p className={"ave-confirm-dialog__content"} id={contentId}>
                 {content}
