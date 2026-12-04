@@ -263,6 +263,7 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
                     name,
                 },
             ),
+            icon: <AveIcon name={"clear"} />,
             highlight: "cancel",
             danger: "confirm",
             closable: false,
