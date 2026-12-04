@@ -16,4 +16,10 @@ export const configApi = {
 
     /** Restores every field to its default and resolves with the new config. */
     reset: () => call(() => commands.resetConfig()),
+
+    /**
+     * Restores the fields owned by one settings page (a tab id such as
+     * `"general"`) and resolves with the merged configuration.
+     */
+    resetSection: (section: string) => call(() => commands.resetConfigSection(section)),
 };

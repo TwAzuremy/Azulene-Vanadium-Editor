@@ -4,6 +4,7 @@ import type { KeybindKeys } from "@/lib/keybind/keybind.ts";
 import AveText from "@ui/text/AveText.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
+import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveKeybind from "@ui/keybind/AveKeybind.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
@@ -90,6 +91,10 @@ function AveSettingsKeyMapping() {
                     />
                 ))}
             </AveSettingsPanel>
+            <AveSettingsResetPanel
+                section={"key-mapping"}
+                descriptionKey={"ave.settings.key-mapping.reset.current-description"}
+            />
         </div>
     );
 }

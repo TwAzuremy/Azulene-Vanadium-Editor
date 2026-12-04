@@ -28,6 +28,7 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         config::set_config,
         config::update_config,
         config::reset_config,
+        config::reset_config_section,
         lang::read_lang,
         fs::list_dir,
         fs::paste_files,

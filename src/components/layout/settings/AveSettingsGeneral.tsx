@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
+import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveDropdown, { type AveDropdownOption } from "@ui/dropdown/AveDropdown.tsx";
 import AveSegmented from "@ui/segmented/AveSegmented.tsx";
@@ -280,7 +281,10 @@ function AveSettingsGeneral() {
                     }
                 />
             </AveSettingsPanel>
-            <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.reset"} />}>
+            <AveSettingsResetPanel
+                section={"general"}
+                descriptionKey={"ave.settings.general.reset.current-description"}
+            >
                 <AveSettingsOption
                     heading={<AveText tKey={"ave.settings.general.reset.all"} />}
                     subheading={<AveText tKey={"ave.settings.general.reset.all.description"} />}
@@ -294,7 +298,7 @@ function AveSettingsGeneral() {
                         />
                     }
                 />
-            </AveSettingsPanel>
+            </AveSettingsResetPanel>
 
             {/* Global overlay (portalled to the body) while a prompt is open. */}
             {confirmLayer}

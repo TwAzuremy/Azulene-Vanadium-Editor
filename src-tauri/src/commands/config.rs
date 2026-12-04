@@ -171,3 +171,75 @@ pub fn reset_config(
 
     Ok(next)
 }
+
+/// Settings pages that can be reset on their own, keyed by the tab ids the
+/// frontend registry in `src/components/layout/settings/settingsTabs.ts` uses.
+const RESETTABLE_SECTIONS: [&str; 4] = ["general", "key-mapping", "appearance", "editor"];
+
+/// Restores only the fields owned by one settings page and returns the merged
+/// configuration.
+///
+/// "One page" means the fields the corresponding panel writes: the general page
+/// owns the language, startup workspace, notification duration and history
+/// limit; key mapping owns [`crate::config::KeymapConfig`]; appearance owns the
+/// theme fields (never `is_maximized`, which is window state, not a preference);
+/// the editor page owns [`crate::config::EditorConfig`].
+///
+/// # Errors
+/// Returns [`AppError::Validation`] for a section name outside
+/// [`RESETTABLE_SECTIONS`] — checked before taking the lock, so a bad caller
+/// never blocks other writers. Otherwise propagates any [`AppError`] from
+/// [`crate::config::save`].
+///
+/// # Concurrency
+/// Holds the guard across the save, like [`update_config`]: resetting one section
+/// is a read-modify-write over the whole configuration, and a concurrent patch
+/// interleaving between our read and our save would be lost.
+#[tauri::command]
+#[specta::specta]
+pub fn reset_config_section(
+    fs: State<'_, FsState>,
+    state: State<'_, ConfigState>,
+    section: String,
+) -> Result<AppConfig, AppError> {
+    log::debug!("reset_config_section: restoring defaults for section {section}");
+
+    if !RESETTABLE_SECTIONS.contains(&section.as_str()) {
+        return Err(AppError::Validation(format!(
+            "unknown settings section: {section}"
+        )));
+    }
+
+    let mut guard = state.lock();
+    let defaults = AppConfig::default();
+    let mut next = guard.clone();
+
+    match section.as_str() {
+        "general" => {
+            next.language = defaults.language;
+            next.startup_workspace = defaults.startup_workspace;
+            next.startup_workspace_path = defaults.startup_workspace_path;
+            next.notification_duration_seconds = defaults.notification_duration_seconds;
+            next.workspace_history_limit = defaults.workspace_history_limit;
+        }
+        "key-mapping" => next.keymap = defaults.keymap,
+        "appearance" => {
+            next.is_dark = defaults.is_dark;
+            next.follow_system_theme = defaults.follow_system_theme;
+        }
+        "editor" => next.editor = defaults.editor,
+        // Validated above; an explicit arm keeps a future section addition a
+        // compile error instead of a silent no-op.
+        _ => unreachable!("settings section was validated above"),
+    }
+
+    if let Err(error) = crate::config::save(&fs.0, &next) {
+        log::error!("reset_config_section: failed to persist the reset configuration: {error}");
+        return Err(error);
+    }
+
+    guard.clone_from(&next);
+    log::info!("configuration section reset to defaults: section = {section}");
+
+    Ok(next)
+}

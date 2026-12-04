@@ -1,6 +1,7 @@
 import AveText from "@ui/text/AveText.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
+import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveSegmented from "@ui/segmented/AveSegmented.tsx";
 import { useConfigStore } from "@/stores/config.ts";
 import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
@@ -57,6 +58,10 @@ function AveSettingsAppearance() {
                     }
                 />
             </AveSettingsPanel>
+            <AveSettingsResetPanel
+                section={"appearance"}
+                descriptionKey={"ave.settings.appearance.reset.current-description"}
+            />
         </div>
     );
 }

@@ -8,9 +8,15 @@
  */
 
 import type { ConfigPatch, EditorConfig, KeymapConfig } from "@/bindings.ts";
+import type { TFunction } from "i18next";
+import type { AveConfirmDialogOptions } from "@ui/confirm-dialog/AveConfirmDialog.tsx";
 import i18n from "i18next";
+import { configApi } from "@api/config.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { notification } from "@/stores/notification.ts";
+import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
+import { switchLang } from "@/i18n/index.ts";
+import { DEFAULT_LANG, isLangCode } from "@/i18n/langs.ts";
 import { log } from "@/log/log.ts";
 
 /**
@@ -66,4 +72,74 @@ export async function saveEditor(patch: Partial<EditorConfig>): Promise<boolean>
 export async function saveKeymap(patch: Partial<KeymapConfig>): Promise<boolean> {
     const current = useConfigStore.getState().config?.keymap;
     return saveConfig({ keymap: { ...DEFAULT_KEYMAP, ...current, ...patch } });
+}
+
+/**
+ * Settings pages whose configuration can be reset on their own.
+ *
+ * The strings are the tab ids from `settingsTabs.ts`, so a new page only needs
+ * its field group added to `reset_config_section` in
+ * `src-tauri/src/commands/config.rs` before it can use this type.
+ */
+export type SettingsSection = "general" | "key-mapping" | "appearance" | "editor";
+
+/**
+ * Restores the defaults of one settings page and re-applies the settings that
+ * live outside the store.
+ *
+ * The backend returns the whole merged configuration, so the already-persisted
+ * result is committed rather than written back with `set()`. General owns the
+ * interface language and appearance owns the theme, so those two sections also
+ * refresh the running session; without it the page would keep the old language
+ * or colours until the next launch. Resolves to `true` when the reset landed.
+ */
+export async function resetSettingsSection(section: SettingsSection): Promise<boolean> {
+    let reset: Awaited<ReturnType<typeof configApi.resetSection>>;
+
+    try {
+        reset = await configApi.resetSection(section);
+    } catch (error) {
+        log.error(`Failed to reset the ${section} settings section:`, error);
+        notification.error(i18n.t("ave.notification.settings.save-failed"));
+        return false;
+    }
+
+    useConfigStore.getState().commit(reset);
+
+    if (section === "appearance") {
+        applyTheme(resolveTheme(reset));
+    } else if (section === "general") {
+        const resetLanguage = reset.language;
+        const nextLanguage =
+            resetLanguage !== undefined && isLangCode(resetLanguage) ? resetLanguage : DEFAULT_LANG;
+
+        // Switching while the notification below still shows the old language is
+        // fine: the message is rendered through i18n after this resolves.
+        try {
+            await switchLang(nextLanguage);
+        } catch (error) {
+            log.error("Failed to switch the interface language after the reset:", error);
+        }
+    }
+
+    notification.success(i18n.t("ave.settings.reset.done"));
+    return true;
+}
+
+/**
+ * Prompt options shared by every page's "reset this page" action.
+ *
+ * Centralised so the four pages cannot drift apart: the dialog warns that only
+ * this page changes, which is the difference between this action and General's
+ * "reset all settings".
+ */
+export function currentPageResetPrompt(t: TFunction): AveConfirmDialogOptions {
+    return {
+        title: t("ave.settings.reset.confirm-title"),
+        content: t("ave.settings.reset.confirm-content"),
+        confirmText: t("ave.settings.reset.action"),
+        highlight: "cancel",
+        danger: "confirm",
+        closable: false,
+    };
 }

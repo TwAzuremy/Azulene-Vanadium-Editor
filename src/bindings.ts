@@ -73,6 +73,28 @@ export const commands = {
 	 */
 	resetConfig: () => typedError<AppConfig, AppError>(__TAURI_INVOKE("reset_config")),
 	/**
+	 *  Restores only the fields owned by one settings page and returns the merged
+	 *  configuration.
+	 * 
+	 *  "One page" means the fields the corresponding panel writes: the general page
+	 *  owns the language, startup workspace, notification duration and history
+	 *  limit; key mapping owns [`crate::config::KeymapConfig`]; appearance owns the
+	 *  theme fields (never `is_maximized`, which is window state, not a preference);
+	 *  the editor page owns [`crate::config::EditorConfig`].
+	 * 
+	 *  # Errors
+	 *  Returns [`AppError::Validation`] for a section name outside
+	 *  [`RESETTABLE_SECTIONS`] — checked before taking the lock, so a bad caller
+	 *  never blocks other writers. Otherwise propagates any [`AppError`] from
+	 *  [`crate::config::save`].
+	 * 
+	 *  # Concurrency
+	 *  Holds the guard across the save, like [`update_config`]: resetting one section
+	 *  is a read-modify-write over the whole configuration, and a concurrent patch
+	 *  interleaving between our read and our save would be lost.
+	 */
+	resetConfigSection: (section: string) => typedError<AppConfig, AppError>(__TAURI_INVOKE("reset_config_section", { section })),
+	/**
 	 *  Reads the language pack for `code`; the user layer takes precedence over a
 	 *  bundled resource with the same relative path.
 	 * 

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import AveText from "@ui/text/AveText.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
+import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveSwitch from "@ui/switch/AveSwitch.tsx";
 import AveNumberInput from "@ui/input/AveNumberInput.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
@@ -270,6 +271,10 @@ function AveSettingsEditor() {
                     }
                 />
             </AveSettingsPanel>
+            <AveSettingsResetPanel
+                section={"editor"}
+                descriptionKey={"ave.settings.editor.reset.current-description"}
+            />
         </div>
     );
 }
