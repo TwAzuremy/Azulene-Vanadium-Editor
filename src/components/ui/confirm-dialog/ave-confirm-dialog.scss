@@ -103,4 +103,29 @@
             }
         }
     }
+
+    // Overlay variant: the layer replaces the dialog host, so it brings the mask
+    // itself. The component portals it to `document.body`, where `absolute;
+    // inset: 0` resolves against the viewport — a mask over the whole window,
+    // never clipped by the page that opened it. No backdrop blur: the prompt is
+    // meant to read as a plain dimmed layer, the page underneath stays crisp.
+    &__overlay {
+        position: absolute;
+        inset: 0;
+        z-index: var(--z-index-dialog);
+
+        background: var(--color-overlay);
+
+        animation: ave-confirm-dialog-overlay-in var(--duration-fast) var(--ease-out) both;
+
+        @keyframes ave-confirm-dialog-overlay-in {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+    }
 }

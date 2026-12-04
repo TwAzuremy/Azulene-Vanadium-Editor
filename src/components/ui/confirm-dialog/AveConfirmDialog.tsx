@@ -1,5 +1,6 @@
 import "./ave-confirm-dialog.scss";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
@@ -80,14 +81,40 @@ export type AveConfirmDialogOptions = {
  * `dialog.showModal` and resolving its promise is what `confirmDialog()` does.
  */
 export type AveConfirmDialogProps = AveConfirmDialogOptions & {
+    /**
+     * Render the card in its own overlay instead of on the global dialog host
+     * ({@link AveDialog}).
+     *
+     * The overlay is portalled to `document.body` and positioned `absolute;
+     * inset: 0`, so it dims the whole window rather than being clipped to the
+     * page that rendered it — the settings page is itself a dialog card with
+     * `overflow: hidden` and a `transform`, which would otherwise become the
+     * containing block. Not being routed through the dialog store is what makes
+     * it usable from inside another dialog: `confirmDialog()` would hand its
+     * card to the single-instance store and replace the dialog that is already
+     * open (the settings page) instead of stacking over it.
+     *
+     * In this mode Escape, the mask click and the focus hand-off are handled
+     * here; body scroll locking stays with the dialog underneath.
+     *
+     * @default false
+     */
+    overlay?: boolean;
+
     onResult: (confirmed: boolean) => void;
 };
 
 /**
- * Confirmation card rendered inside {@link AveDialog}.
+ * Confirmation card, usable in two hosting modes:
  *
- * The dialog shell owns the mask and the Escape handling; this component only
- * reports which button was pressed, so it stays usable in any container.
+ * - Default — the bare card. The caller's dialog host supplies the mask, the
+ *   blur and the Escape handling; this is how `confirmDialog()` renders it.
+ * - {@link AveConfirmDialogProps.overlay} — the card brings its own absolutely
+ *   positioned mask, so it can be rendered inside a container that is not the
+ *   dialog host and still look like a modal, e.g. a page that is itself a dialog
+ *   and must stay visible underneath. `useConfirmDialog()` renders it this way.
+ *
+ * It only reports which button was pressed, so it stays usable in any container.
  */
 function AveConfirmDialog({
     title,
@@ -98,6 +125,7 @@ function AveConfirmDialog({
     closable = true,
     cancelText,
     confirmText,
+    overlay = false,
     onResult,
 }: AveConfirmDialogProps) {
     const { t } = useTranslation();
@@ -112,10 +140,29 @@ function AveConfirmDialog({
         cancelRef.current?.focus();
     }, []);
 
+    // Escape is owned by this card in overlay mode. The listener runs in the
+    // capture phase on purpose: the dialog host underneath also listens for
+    // Escape on `window` (bubble phase) and would otherwise close the page the
+    // confirmation was opened from. Capture reaches the event first, so stopping
+    // it there keeps the confirm — and the page under it — untouched.
+    useEffect(() => {
+        if (!overlay) return;
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape") return;
+
+            event.stopPropagation();
+            if (closable) onResult(false);
+        };
+
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [closable, onResult, overlay]);
+
     const cancelHighlighted = highlight === "cancel" || highlight === "both";
     const confirmHighlighted = highlight === "confirm" || highlight === "both";
 
-    return (
+    const card = (
         <div
             className={"ave-confirm-dialog"}
             role={"alertdialog"}
@@ -180,6 +227,28 @@ function AveConfirmDialog({
                 />
             </div>
         </div>
+    );
+
+    if (!overlay) return card;
+
+    // Portalled to `document.body` so the layer is laid out against the window,
+    // not against whatever ancestor rendered it: a page that is itself a dialog
+    // (the settings page) has `position`/`transform` on it, which would otherwise
+    // make `inset: 0` stop at that page's box instead of covering the window.
+    return createPortal(
+        <div
+            className={"ave-confirm-dialog__overlay"}
+            onClick={(event) => {
+                // Same rule as the dialog host: only a click on the layer itself
+                // hit the mask, not one bubbling out of the card.
+                if (!closable) return;
+                if (event.target !== event.currentTarget) return;
+                onResult(false);
+            }}
+        >
+            {card}
+        </div>,
+        document.body,
     );
 }
 

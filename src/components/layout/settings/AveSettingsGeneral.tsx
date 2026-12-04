@@ -10,7 +10,7 @@ import AveNumberInput from "@ui/input/AveNumberInput.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
-import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
+import { useConfirmDialog } from "@ui/confirm-dialog/useConfirmDialog.tsx";
 import { DEFAULT_LANG, isLangCode, SUPPORTED_LANGS } from "@/i18n/langs.ts";
 import { switchLang } from "@/i18n/index.ts";
 import { useConfigStore } from "@/stores/config.ts";
@@ -49,6 +49,11 @@ function AveSettingsGeneral() {
     const config = useConfigStore((state) => state.config);
     const storedLanguage = config?.language;
     const update = useConfigStore((state) => state.update);
+
+    // Hosted by this page, not by the global dialog: this settings card is
+    // itself a dialog in the single-instance store, so `confirmDialog()` would
+    // replace it with the prompt instead of stacking over it.
+    const { confirm, element: confirmLayer } = useConfirmDialog();
 
     const [pathDraft, setPathDraft] = useState(config?.startup_workspace_path ?? "");
     const storedPath = config?.startup_workspace_path ?? "";
@@ -132,7 +137,7 @@ function AveSettingsGeneral() {
      * to the running session.
      */
     async function resetAll(): Promise<void> {
-        const confirmed = await confirmDialog({
+        const confirmed = await confirm({
             title: t("ave.settings.general.reset.confirm-title"),
             content: t("ave.settings.general.reset.confirm-content"),
             confirmText: t("ave.settings.general.reset.action"),
@@ -290,6 +295,9 @@ function AveSettingsGeneral() {
                     }
                 />
             </AveSettingsPanel>
+
+            {/* Global overlay (portalled to the body) while a prompt is open. */}
+            {confirmLayer}
         </div>
     );
 }
