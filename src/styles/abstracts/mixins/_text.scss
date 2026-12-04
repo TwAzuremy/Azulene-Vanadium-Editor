@@ -4,10 +4,12 @@
 ///   1. Multiline relies on `-webkit-box`, which can override the element's original display.
 ///      Pay attention to layout changes if it was originally inline-block or flex.
 ///   2. Putting it in a flex item will break multi-line, you need to give the item `min-width: 0`
-///   3. When `$break-all` is on, long English words or numbers will break at any character;
-///      turn it on as needed for mixed Chinese and English text.
+///   3. Words break at spaces and only fall back to character-level breaking when a single token
+///      is wider than the line (a long file name, a URL, a hash). Pass `$break-all: true` to break
+///      every word at the line edge instead — that is what mixed Chinese and English text
+///      sometimes needs, but it also splits ordinary words (`you` → `yo` / `u`) on narrow lines.
 ///   4. The standard `line-clamp` property isn't actually working yet, it's kept for future compatibility.
-@mixin ellipsis($lines: 1) {
+@mixin ellipsis($lines: 1, $break-all: false) {
     overflow: hidden;
     text-overflow: ellipsis;
 
@@ -18,6 +20,12 @@
         -webkit-box-orient: vertical;
         -webkit-line-clamp: $lines;
         line-clamp: $lines;
-        word-break: break-all;
+
+        @if $break-all {
+            word-break: break-all;
+        } @else {
+            word-break: normal;
+            overflow-wrap: break-word;
+        }
     }
 }
