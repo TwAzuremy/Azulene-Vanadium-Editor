@@ -1,10 +1,12 @@
 import "./ave-sidebar.scss";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import AveButton from "@ui/button/AveButton.tsx";
-import AveIconToggleButton from "@ui/button/AveIconToggleButton.tsx";
+import AveAsyncActionButton, {
+    type AveAsyncActionState,
+} from "@ui/button/AveAsyncActionButton.tsx";
 import { useConfigStore } from "@/stores/config.ts";
 import { log } from "@/log/log.ts";
 import { getCssVar } from "@lib/dom/css.ts";
@@ -114,16 +116,28 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
         .catch((e) => log.error("Failed to run the theme switch animation:", e));
 }
 
+/**
+ * Icon of the theme toggle, keyed by the theme the button switches *to*.
+ *
+ * Both statuses are icon-only (no `textKey`), so `AveAsyncActionButton` renders
+ * the square glyph target the sidebar had before: a muted icon that turns brand
+ * on hover. The tooltip and `aria-label` carry the label.
+ */
+const THEME_STATES = {
+    light: { icon: "moon", iconSize: "small" },
+    dark: { icon: "sun", iconSize: "small" },
+} satisfies Record<"light" | "dark", AveAsyncActionState>;
+
 function AveSidebar() {
     const { t } = useTranslation();
     const cfg = useConfigStore((s) => s.config);
     const [version, setVersion] = React.useState<string>("");
-    // Animation origin: the toggle button. `ref` on `AveIconToggleButton`
-    // points at its outer `<label>`, not the hidden checkbox.
-    const themeButtonRef = useRef<HTMLLabelElement>(null);
     // `false` (light) until the config loads — a defined state instead of a flicker.
     // Follows the system while that mode is on.
     const isDark = resolveTheme(cfg);
+    // The toggle names the mode it switches *to*. It is also the accessible name,
+    // because the button renders icon-only.
+    const themeActionKey = isDark ? "ave.sidebar.theme.to-light" : "ave.sidebar.theme.to-dark";
 
     /**
      * Persists the theme, then plays the reveal — the animation only runs after
@@ -131,8 +145,11 @@ function AveSidebar() {
      * unchanged. Errors are logged, not surfaced. Uses `getState()` because this
      * runs in an event handler, where subscribing would re-render on every
      * unrelated config change.
+     *
+     * `origin` is the element the reveal grows from, captured at click time: the
+     * button is no longer reachable once the write resolves.
      */
-    function syncTheme(dark: boolean): void {
+    function syncTheme(dark: boolean, origin: HTMLElement): void {
         const store = useConfigStore.getState();
         log.debug("Persisting the theme:", dark ? "dark" : "light");
 
@@ -144,7 +161,7 @@ function AveSidebar() {
                 // The save is done; a missing View Transitions API must not be
                 // reported as a failed save.
                 try {
-                    switchTheme(themeButtonRef.current, dark);
+                    switchTheme(origin, dark);
                 } catch (e) {
                     log.error("Failed to start the theme switch animation:", e);
                 }
@@ -212,22 +229,13 @@ function AveSidebar() {
                 <AveIcon className={"ave-sidebar__version-icon"} name={"version"} size={"small"} />
                 <AveText className={"ave-sidebar__version"} tKey={version} noTranslate={true} />
                 <div className={"ave-flex-blank"}></div>
-                <AveTooltip
-                    tip={
-                        <AveText
-                            tKey={
-                                isDark ? "ave.sidebar.theme.to-light" : "ave.sidebar.theme.to-dark"
-                            }
-                        />
-                    }
-                >
-                    <AveIconToggleButton
+                <AveTooltip tip={<AveText tKey={themeActionKey} />}>
+                    <AveAsyncActionButton
                         size={"small"}
-                        icon={<AveIcon name={"moon"} size={"small"} />}
-                        activeIcon={<AveIcon name={"sun"} size={"small"} />}
-                        isActive={isDark}
-                        onChecked={syncTheme}
-                        ref={themeButtonRef}
+                        status={isDark ? "dark" : "light"}
+                        states={THEME_STATES}
+                        aria-label={t(themeActionKey)}
+                        onClick={(event) => syncTheme(!isDark, event.currentTarget)}
                     />
                 </AveTooltip>
                 <AveTooltip tip={<AveText tKey={"ave.sidebar.settings"} />}>

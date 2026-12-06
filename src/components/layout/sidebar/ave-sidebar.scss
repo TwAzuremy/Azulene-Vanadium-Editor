@@ -76,7 +76,9 @@
             line-height: 1rem;
         }
 
-        .ave-icon-toggle-button {
+        // The theme toggle is icon-only, so the footer keeps the same 8px gap to
+        // the settings button that the toggle used to own.
+        .ave-async-action-button {
             margin-right: var(--space-2);
         }
     }
