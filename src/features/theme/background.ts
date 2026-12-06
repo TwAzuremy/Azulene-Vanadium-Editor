@@ -196,20 +196,26 @@ export function previewCropFor(
 }
 
 /**
- * Inline style painting the image over the whole window.
+ * Inline custom properties that paint the background picture on `.ave-app`.
  *
- * `cover` implements the "fill the height for landscape pictures, the width for
- * portrait ones" rule: the shorter axis is scaled up until both are covered, and
- * the overflow is clipped by the window. `background-position` picks the visible
- * part from the stored focus point.
+ * The picture is a `::before` layer rather than the element's own
+ * `background-image`, so the configured opacity applies to the picture alone —
+ * fading the element itself would also fade the editor and the sidebar. `cover`
+ * implements the "fill the height for landscape pictures, the width for portrait
+ * ones" rule: the shorter axis is scaled up until both are covered, and the
+ * overflow is clipped by the window. `background-position` picks the visible part
+ * from the stored focus point; the opacity arrives as `0..100` percent.
  */
-export function backgroundImageStyle(url: string, point: BackgroundPoint): CSSProperties {
+export function backgroundImageStyle(
+    url: string,
+    point: BackgroundPoint,
+    opacity = 100,
+): CSSProperties {
     return {
-        backgroundImage: `url("${url}")`,
-        backgroundSize: "cover",
-        backgroundPosition: `${clampPercent(point.x)}% ${clampPercent(point.y)}%`,
-        backgroundRepeat: "no-repeat",
-    };
+        "--ave-background-image": `url("${url}")`,
+        "--ave-background-position": `${clampPercent(point.x)}% ${clampPercent(point.y)}%`,
+        "--ave-background-opacity": String(Math.min(100, Math.max(0, opacity)) / 100),
+    } as CSSProperties;
 }
 
 /**

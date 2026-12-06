@@ -163,10 +163,14 @@ function App() {
             style={
                 backgroundUrl === null
                     ? undefined
-                    : backgroundImageStyle(backgroundUrl, {
-                          x: config?.background_image_x ?? 50,
-                          y: config?.background_image_y ?? 50,
-                      })
+                    : backgroundImageStyle(
+                          backgroundUrl,
+                          {
+                              x: config?.background_image_x ?? 50,
+                              y: config?.background_image_y ?? 50,
+                          },
+                          config?.background_opacity ?? 100,
+                      )
             }
         >
             <AveTopbar />

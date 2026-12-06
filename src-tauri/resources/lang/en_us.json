@@ -158,6 +158,8 @@
     "ave.settings.appearance.background.blur.description": "Applied only while the layout background is translucent; 8 px by default.",
     "ave.settings.appearance.background.image": "Background image",
     "ave.settings.appearance.background.image.description": "PNG, JPEG, WebP, GIF or BMP, up to 32 MiB; drag the preview to reposition.",
+    "ave.settings.appearance.background.image.opacity": "Background image opacity",
+    "ave.settings.appearance.background.image.opacity.description": "Fades the background picture; 0 makes it invisible and 100 keeps it opaque.",
     "ave.settings.appearance.background.image.upload": "Upload image",
     "ave.settings.appearance.background.image.uploading": "Uploading",
     "ave.settings.appearance.background.image.uploaded": "Uploaded",

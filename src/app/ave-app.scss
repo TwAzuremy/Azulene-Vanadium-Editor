@@ -10,6 +10,30 @@
     grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr) var(--layout-footer-height);
 
     transition: grid-template-columns var(--duration-slow) var(--ease-spring-soft);
+
+    // The background picture is painted by a pseudo-element so its opacity can
+    // be lowered without fading the app's content; `isolation` keeps the
+    // negative `z-index` inside this stacking context instead of behind the
+    // window background.
+    position: relative;
+    isolation: isolate;
+
+    &::before {
+        content: "";
+
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+
+        background-image: var(--ave-background-image, none);
+        background-position: var(--ave-background-position, 50% 50%);
+        background-size: cover;
+        background-repeat: no-repeat;
+
+        opacity: var(--ave-background-opacity, 1);
+
+        pointer-events: none;
+    }
 }
 
 html[data-collapse-sidebar="true"] .ave-app {

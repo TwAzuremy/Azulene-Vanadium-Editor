@@ -8,6 +8,7 @@ import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveSegmented from "@ui/segmented/AveSegmented.tsx";
 import AveColorPicker from "@ui/color-picker/AveColorPicker.tsx";
 import AveNumberInput from "@ui/input/AveNumberInput.tsx";
+import AveSlider from "@ui/slider/AveSlider.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveAsyncActionButton, {
@@ -16,6 +17,7 @@ import AveAsyncActionButton, {
     type AveAsyncActionState,
 } from "@ui/button/AveAsyncActionButton.tsx";
 import { useConfigStore } from "@/stores/config.ts";
+import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
 import {
     applyColorOverrides,
@@ -53,6 +55,9 @@ import { log } from "@/log/log.ts";
  * painted immediately, so the delay is invisible.
  */
 const COLOR_SAVE_DEBOUNCE_MS = 200;
+
+/** Opacity of the background picture, in percent. */
+const DEFAULT_BACKGROUND_OPACITY = 100;
 
 /**
  * Picker and reset button of one colour row.
@@ -531,6 +536,51 @@ function BackgroundImagePreview({ url }: { url: string }) {
 }
 
 /**
+ * Opacity control of the background picture.
+ *
+ * The slider reports a value on every pointer frame, so writes are coalesced
+ * like the colour pickers; the store update repaints `.ave-app::before`
+ * immediately, and a failed save falls back to the stored value. A value still
+ * pending when the dialog closes is flushed on unmount.
+ */
+function BackgroundImageOpacity() {
+    const config = useConfigStore((state) => state.config);
+    const stored = config?.background_opacity ?? DEFAULT_BACKGROUND_OPACITY;
+    const [draft, setDraft] = useState<number | null>(null);
+    const pending = useRef<number | null>(null);
+
+    const { run, flush } = useDebounceFn(
+        () => {
+            const value = pending.current;
+            if (value === null) return;
+
+            pending.current = null;
+            void saveConfig({ background_opacity: value }).then((saved) => {
+                if (!saved) setDraft(null);
+            });
+        },
+        { wait: COLOR_SAVE_DEBOUNCE_MS },
+    );
+
+    useEffect(() => flush, [flush]);
+
+    // The stored value caught up with the draft: show the stored one again.
+    useEffect(() => {
+        if (draft !== null && draft === stored) setDraft(null);
+    }, [draft, stored]);
+
+    function changeOpacity(value: number): void {
+        setDraft(value);
+        pending.current = value;
+        run();
+    }
+
+    return (
+        <AveSlider min={0} max={100} step={1} value={draft ?? stored} onChange={changeOpacity} />
+    );
+}
+
+/**
  * The "Appearance" settings tab.
  *
  * Three theme modes are offered on top of two stored flags: `follow_system_theme`
@@ -693,6 +743,15 @@ function AveSettingsAppearance() {
                 >
                     {backgroundUrl === null ? null : <BackgroundImagePreview url={backgroundUrl} />}
                 </AveSettingsOption>
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.appearance.background.image.opacity"} />}
+                    subheading={
+                        <AveText
+                            tKey={"ave.settings.appearance.background.image.opacity.description"}
+                        />
+                    }
+                    control={<BackgroundImageOpacity />}
+                />
                 <AveSettingsOption
                     heading={<AveText tKey={"ave.settings.appearance.background.blur"} />}
                     subheading={

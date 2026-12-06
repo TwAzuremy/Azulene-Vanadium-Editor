@@ -158,6 +158,8 @@
     "ave.settings.appearance.background.blur.description": "仅在布局背景色带透明度时生效，默认 8px。",
     "ave.settings.appearance.background.image": "背景图片",
     "ave.settings.appearance.background.image.description": "支持 PNG、JPEG、WebP、GIF、BMP，最大 32 MiB；拖动预览可调整位置。",
+    "ave.settings.appearance.background.image.opacity": "背景图片透明度",
+    "ave.settings.appearance.background.image.opacity.description": "调整背景图片的不透明度，0 为完全透明，100 为不透明。",
     "ave.settings.appearance.background.image.upload": "上传背景图片",
     "ave.settings.appearance.background.image.uploading": "上传中",
     "ave.settings.appearance.background.image.uploaded": "上传成功",

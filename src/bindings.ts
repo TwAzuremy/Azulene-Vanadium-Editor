@@ -524,6 +524,8 @@ export type AppConfig = {
 	 *  [`Self::background_image_x`].
 	 */
 	background_image_y?: number,
+	/**  Opacity of the background image, in percent; `100` keeps it opaque. */
+	background_opacity?: number,
 	/**
 	 *  Monotonic stamp of the last upload, used as a cache-busting query on
 	 *  the asset URL. Replacing the picture keeps the file name (`background.<ext>`),
@@ -648,6 +650,8 @@ export type ConfigPatch_Deserialize = {
 	 *  [`Self::background_image_x`].
 	 */
 	background_image_y?: number | null,
+	/**  Opacity of the background image, in percent; `100` keeps it opaque. */
+	background_opacity?: number | null,
 	/**
 	 *  Monotonic stamp of the last upload, used as a cache-busting query on
 	 *  the asset URL. Replacing the picture keeps the file name (`background.<ext>`),
@@ -713,6 +717,8 @@ export type ConfigPatch_Serialize = {
 	 *  [`Self::background_image_x`].
 	 */
 	background_image_y?: number | null,
+	/**  Opacity of the background image, in percent; `100` keeps it opaque. */
+	background_opacity?: number | null,
 	/**
 	 *  Monotonic stamp of the last upload, used as a cache-busting query on
 	 *  the asset URL. Replacing the picture keeps the file name (`background.<ext>`),

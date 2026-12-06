@@ -302,6 +302,9 @@ config_pair! {
         /// [`Self::background_image_x`].
         background_image_y: u32 = 50;
 
+        /// Opacity of the background image, in percent; `100` keeps it opaque.
+        background_opacity: u32 = 100;
+
         /// Monotonic stamp of the last upload, used as a cache-busting query on
         /// the asset URL. Replacing the picture keeps the file name (`background.<ext>`),
         /// so without a stamp the webview would keep showing the cached bytes.

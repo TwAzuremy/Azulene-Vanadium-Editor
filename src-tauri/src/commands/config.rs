@@ -232,6 +232,7 @@ pub fn reset_config_section(
             next.background_image = defaults.background_image;
             next.background_image_x = defaults.background_image_x;
             next.background_image_y = defaults.background_image_y;
+            next.background_opacity = defaults.background_opacity;
             next.background_image_stamp = defaults.background_image_stamp;
         }
         "editor" => next.editor = defaults.editor,
