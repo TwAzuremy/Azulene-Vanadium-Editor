@@ -15,6 +15,7 @@ import { useConfigStore } from "@/stores/config.ts";
 import { installShortcuts } from "@features/shortcuts/shortcuts.ts";
 import { applyTheme, resolveTheme, watchSystemTheme } from "@/features/theme/theme.ts";
 import { applyColorOverrides } from "@/features/theme/colors.ts";
+import { backgroundImageStyle, useBackgroundImageUrl } from "@/features/theme/background.ts";
 import { flushAll, hasDirtyDocuments } from "@features/editor/session.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { log } from "@/log/log.ts";
@@ -53,6 +54,13 @@ function App() {
         applyTheme(resolveTheme(config));
         applyColorOverrides(config);
     }, [config]);
+
+    /**
+     * Custom background picture, painted on the app root so every panel keeps
+     * its own surface above it. `cover` + the stored focus point reproduces the
+     * crop chosen in the settings preview.
+     */
+    const backgroundUrl = useBackgroundImageUrl();
 
     // "Follow the system" mode: re-apply when the OS switches, but only while
     // that mode is on — an explicit light/dark choice must not be overridden.
@@ -150,7 +158,17 @@ function App() {
     }, []);
 
     return (
-        <div className="ave-app">
+        <div
+            className="ave-app"
+            style={
+                backgroundUrl === null
+                    ? undefined
+                    : backgroundImageStyle(backgroundUrl, {
+                          x: config?.background_image_x ?? 50,
+                          y: config?.background_image_y ?? 50,
+                      })
+            }
+        >
             <AveTopbar />
             <AveSidebar />
             <AveContent />
