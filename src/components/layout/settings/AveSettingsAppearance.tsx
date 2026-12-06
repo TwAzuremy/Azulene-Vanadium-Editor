@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import AveText from "@ui/text/AveText.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
@@ -6,6 +6,7 @@ import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveSegmented from "@ui/segmented/AveSegmented.tsx";
 import AveColorPicker from "@ui/color-picker/AveColorPicker.tsx";
+import AveNumberInput from "@ui/input/AveNumberInput.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
 import { useConfigStore } from "@/stores/config.ts";
@@ -13,6 +14,7 @@ import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
 import {
     applyColorOverrides,
     colorModeOf,
+    DEFAULT_BACKGROUND_BLUR,
     previewColor,
     resolveColorValue,
     SETTINGS_COLORS,
@@ -45,8 +47,20 @@ const COLOR_SAVE_DEBOUNCE_MS = 200;
  * The control owns the debounce and the draft so the two modes cannot interfere:
  * switching the edited mode remounts the controls through their `key`, which
  * flushes a pending write into the mode it was made in.
+ *
+ * `onPreview` reports the value being dragged (and `null` once the draft is
+ * dropped) so the panel can paint the row's preview with the edited mode's
+ * colour even when the page itself is using the other mode.
  */
-function ColorOverrideControl({ color, mode }: { color: SettingsColor; mode: ColorMode }) {
+function ColorOverrideControl({
+    color,
+    mode,
+    onPreview,
+}: {
+    color: SettingsColor;
+    mode: ColorMode;
+    onPreview: (id: string, value: string | null) => void;
+}) {
     const { t } = useTranslation();
     const config = useConfigStore((state) => state.config);
     const stored = resolveColorValue(config, color.id, mode);
@@ -80,12 +94,13 @@ function ColorOverrideControl({ color, mode }: { color: SettingsColor; mode: Col
                 // The write was rejected: drop the draft so the picker falls
                 // back to the stored value, and repaint it over the preview.
                 setDraft(null);
+                onPreview(color.id, null);
                 applyColorOverrides(useConfigStore.getState().config);
             })
             .finally(() => {
                 savingRef.current = false;
             });
-    }, [color.id]);
+    }, [color.id, onPreview]);
 
     // A pending drag must not be lost when the panel unmounts (tab switch, or the
     // mode change that remounts this row).
@@ -96,11 +111,15 @@ function ColorOverrideControl({ color, mode }: { color: SettingsColor; mode: Col
     // holds the previous value, so the guard keeps the picker from flickering.
     useEffect(() => {
         if (savingRef.current || pendingRef.current !== null) return;
-        if (draft !== null && draft !== stored) setDraft(null);
-    }, [draft, stored]);
+        if (draft !== null && draft !== stored) {
+            setDraft(null);
+            onPreview(color.id, null);
+        }
+    }, [color.id, draft, stored, onPreview]);
 
     function changeColor(value: string): void {
         setDraft(value);
+        onPreview(color.id, value);
         // Editing the mode the page is not showing must not repaint the page:
         // the override is stored for when that mode becomes active instead.
         if (mode === activeMode) previewColor(color.id, value);
@@ -118,6 +137,7 @@ function ColorOverrideControl({ color, mode }: { color: SettingsColor; mode: Col
 
         pendingRef.current = null;
         setDraft(null);
+        onPreview(color.id, null);
         void clearColorOverride(color.id, mode).then((saved) => {
             if (!saved) applyColorOverrides(useConfigStore.getState().config);
         });
@@ -125,7 +145,11 @@ function ColorOverrideControl({ color, mode }: { color: SettingsColor; mode: Col
 
     return (
         <>
-            <AveColorPicker value={draft ?? stored} allowAlpha={false} onChange={changeColor} />
+            <AveColorPicker
+                value={draft ?? stored}
+                allowAlpha={color.allowAlpha}
+                onChange={changeColor}
+            />
             <AveButton
                 className={"reset-button"}
                 icon={<AveIcon name={"reset"} size={"small"} />}
@@ -180,11 +204,68 @@ function AveSettingsAppearance() {
 
     useEffect(() => setColorMode(resolvedMode), [resolvedMode]);
 
+    /** Values being dragged, by colour id, painted on the preview immediately. */
+    const [colorDrafts, setColorDrafts] = useState<Record<string, string>>({});
+
+    const setColorDraft = useCallback((id: string, value: string | null): void => {
+        setColorDrafts((previous) => {
+            if (value === null) {
+                if (!(id in previous)) return previous;
+
+                const next = { ...previous };
+                delete next[id];
+                return next;
+            }
+
+            return { ...previous, [id]: value };
+        });
+    }, []);
+
     function changeColorMode(value: string): void {
         if ((value !== "light" && value !== "dark") || value === colorMode) return;
         // The rows are keyed by mode: unmounting them flushes a pending write
         // into the mode it was made in before the drafts are dropped.
+        setColorDrafts({});
         setColorMode(value);
+    }
+
+    function renderColorRows(rows: readonly SettingsColor[]) {
+        return rows.map((color) => (
+            <AveSettingsOption
+                key={`${color.id}-${colorMode}`}
+                heading={<AveText tKey={color.labelKey} />}
+                subheading={<AveText tKey={color.descriptionKey} />}
+                control={
+                    <ColorOverrideControl
+                        color={color}
+                        mode={colorMode}
+                        onPreview={setColorDraft}
+                    />
+                }
+                expanded={color.preview}
+            >
+                {color.preview ? (
+                    // The preview always shows the edited mode, even when the
+                    // page itself uses the other one: `data-mode` picks the
+                    // surface and the accent is fed in as a variable.
+                    <div
+                        className={"appearance__preview"}
+                        data-mode={colorMode}
+                        style={
+                            {
+                                "--preview-brand":
+                                    colorDrafts[color.id] ??
+                                    resolveColorValue(config, color.id, colorMode),
+                            } as CSSProperties
+                        }
+                    >
+                        <p className={"accent-color"}>
+                            Azulene <strong>Vanadium</strong>
+                        </p>
+                    </div>
+                ) : null}
+            </AveSettingsOption>
+        ));
     }
 
     return (
@@ -225,14 +306,24 @@ function AveSettingsAppearance() {
                         </AveSegmented>
                     }
                 />
-                {SETTINGS_COLORS.map((color) => (
-                    <AveSettingsOption
-                        key={`${color.id}-${colorMode}`}
-                        heading={<AveText tKey={color.labelKey} />}
-                        subheading={<AveText tKey={color.descriptionKey} />}
-                        control={<ColorOverrideControl color={color} mode={colorMode} />}
-                    />
-                ))}
+                {renderColorRows(SETTINGS_COLORS.filter((color) => color.group === "colors"))}
+            </AveSettingsPanel>
+            <AveSettingsPanel heading={<AveText tKey={"ave.settings.appearance.background"} />}>
+                {renderColorRows(SETTINGS_COLORS.filter((color) => color.group === "background"))}
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.appearance.background.blur"} />}
+                    subheading={
+                        <AveText tKey={"ave.settings.appearance.background.blur.description"} />
+                    }
+                    control={
+                        <AveNumberInput
+                            value={config?.background_blur ?? DEFAULT_BACKGROUND_BLUR}
+                            min={0}
+                            max={32}
+                            onChange={(value) => void saveConfig({ background_blur: value })}
+                        />
+                    }
+                />
             </AveSettingsPanel>
             <AveSettingsResetPanel
                 section={"appearance"}

@@ -182,8 +182,8 @@ const RESETTABLE_SECTIONS: [&str; 4] = ["general", "key-mapping", "appearance", 
 /// "One page" means the fields the corresponding panel writes: the general page
 /// owns the language, startup workspace, notification duration and history
 /// limit; key mapping owns [`crate::config::KeymapConfig`]; appearance owns the
-/// theme fields and [`crate::config::ColorOverrides`] (never `is_maximized`,
-/// which is window state, not a preference); the editor page owns
+/// theme fields, [`crate::config::ColorOverrides`] and the background blur (never
+/// `is_maximized`, which is window state, not a preference); the editor page owns
 /// [`crate::config::EditorConfig`].
 ///
 /// # Errors
@@ -228,6 +228,7 @@ pub fn reset_config_section(
             next.is_dark = defaults.is_dark;
             next.follow_system_theme = defaults.follow_system_theme;
             next.colors = defaults.colors;
+            next.background_blur = defaults.background_blur;
         }
         "editor" => next.editor = defaults.editor,
         // Validated above; an explicit arm keeps a future section addition a

@@ -60,6 +60,12 @@
             color: var(--color-brand);
             font-weight: var(--font-weight-semibold);
             box-shadow: var(--shadow-raised);
+
+            // Same frosted glass as the sidebar: the active tab is the only part
+            // of the tab strip that paints the layout surface.
+            html[data-layout-glass="on"] & {
+                backdrop-filter: blur(var(--layout-background-blur, 8px));
+            }
         }
 
         .ave-button:hover .ave-icon {

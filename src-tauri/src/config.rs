@@ -285,6 +285,10 @@ config_pair! {
         /// Custom colours, stored separately for each theme mode.
         colors: ColorOverrides = ColorOverrides::default();
 
+        /// Blur radius in pixels applied to the layout panels while the layout
+        /// background colour is translucent; `0` disables the blur.
+        background_blur: u32 = 8;
+
         /// Window-level keyboard shortcuts.
         keymap: KeymapConfig = KeymapConfig::default();
 

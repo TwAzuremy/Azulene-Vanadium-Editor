@@ -79,8 +79,8 @@ export const commands = {
 	 *  "One page" means the fields the corresponding panel writes: the general page
 	 *  owns the language, startup workspace, notification duration and history
 	 *  limit; key mapping owns [`crate::config::KeymapConfig`]; appearance owns the
-	 *  theme fields and [`crate::config::ColorOverrides`] (never `is_maximized`,
-	 *  which is window state, not a preference); the editor page owns
+	 *  theme fields, [`crate::config::ColorOverrides`] and the background blur (never
+	 *  `is_maximized`, which is window state, not a preference); the editor page owns
 	 *  [`crate::config::EditorConfig`].
 	 * 
 	 *  # Errors
@@ -485,6 +485,11 @@ export type AppConfig = {
 	follow_system_theme?: boolean,
 	/**  Custom colours, stored separately for each theme mode. */
 	colors?: ColorOverrides,
+	/**
+	 *  Blur radius in pixels applied to the layout panels while the layout
+	 *  background colour is translucent; `0` disables the blur.
+	 */
+	background_blur?: number,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig,
 	editor?: EditorConfig,
@@ -578,6 +583,11 @@ export type ConfigPatch_Deserialize = {
 	follow_system_theme?: boolean | null,
 	/**  Custom colours, stored separately for each theme mode. */
 	colors?: ColorOverrides | null,
+	/**
+	 *  Blur radius in pixels applied to the layout panels while the layout
+	 *  background colour is translucent; `0` disables the blur.
+	 */
+	background_blur?: number | null,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,
@@ -612,6 +622,11 @@ export type ConfigPatch_Serialize = {
 	follow_system_theme?: boolean | null,
 	/**  Custom colours, stored separately for each theme mode. */
 	colors?: ColorOverrides | null,
+	/**
+	 *  Blur radius in pixels applied to the layout panels while the layout
+	 *  background colour is translucent; `0` disables the blur.
+	 */
+	background_blur?: number | null,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,

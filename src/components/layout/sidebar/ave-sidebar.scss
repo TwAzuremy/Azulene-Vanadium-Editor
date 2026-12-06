@@ -13,6 +13,13 @@
     border-radius: 0 24px 24px 0;
     box-shadow: 4px 0 8px 0 var(--color-shadow);
 
+    // The layout background is translucent: frosted glass keeps the panel
+    // readable. Armed only while the surface has an alpha channel, so an opaque
+    // panel never pays for the blur.
+    html[data-layout-glass="on"] & {
+        backdrop-filter: blur(var(--layout-background-blur, 8px));
+    }
+
     z-index: 1;
 
     transition: width var(--duration-slow) var(--ease-spring-soft);

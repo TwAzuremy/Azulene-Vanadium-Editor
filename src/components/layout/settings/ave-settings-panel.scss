@@ -23,6 +23,10 @@
     .ave-settings-option {
         height: calc(var(--size-component-md));
 
+        &:has(.ave-settings-option__details) {
+            height: auto;
+        }
+
         display: flex;
         flex-direction: column;
 
@@ -75,7 +79,42 @@
         }
 
         &__details {
-            min-height: calc(var(--size-component-md) + var(--space-3) * 2);
+            // The preview is painted with the mode the rows edit rather than the
+            // page theme, so each mode contributes its own surface/text tokens and
+            // the accent arrives as an inline `--preview-brand` variable.
+            .appearance__preview {
+                --preview-surface: rgb(var(--palette-neutral-0));
+                --preview-text: rgb(var(--palette-neutral-900));
+                --preview-brand: var(--color-brand);
+
+                height: 96px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+
+                margin-top: var(--space-2);
+
+                color: var(--preview-text);
+                background: var(--preview-surface);
+                border-radius: var(--radius-md);
+
+                &[data-mode="dark"] {
+                    --preview-surface: rgb(var(--palette-neutral-975));
+                    --preview-text: rgb(var(--palette-neutral-100));
+                }
+
+                .accent-color {
+                    padding: var(--space-2) var(--space-4);
+
+                    border-radius: var(--radius-md);
+                    color: var(--preview-brand);
+                    background: color-mix(
+                        in srgb,
+                        var(--preview-brand) var(--opacity-subtle),
+                        transparent
+                    );
+                }
+            }
         }
 
         .reset-button {

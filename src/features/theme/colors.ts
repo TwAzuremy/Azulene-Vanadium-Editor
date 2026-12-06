@@ -10,10 +10,15 @@
  */
 
 import type { AppConfig } from "@/bindings.ts";
+import { parseColor } from "@/lib/color/color.ts";
+import { useConfigStore } from "@/stores/config.ts";
 import { resolveTheme } from "@/features/theme/theme.ts";
 
 /** Theme mode a colour override belongs to. */
 export type ColorMode = "light" | "dark";
+
+/** Settings panel a colour row is listed under. */
+export type SettingsColorGroup = "colors" | "background";
 
 /**
  * Registry of the interface colours exposed in the settings panel.
@@ -29,6 +34,9 @@ export type SettingsColor = {
     /** Custom property the override writes. */
     cssVar: string;
 
+    /** Panel that lists the row. */
+    group: SettingsColorGroup;
+
     /** i18n key of the row heading. */
     labelKey: string;
 
@@ -40,26 +48,71 @@ export type SettingsColor = {
 
     /** Palette value used while the dark theme is active. */
     dark: string;
+
+    /** Whether the picker accepts an alpha channel. */
+    allowAlpha: boolean;
+
+    /** Whether the row renders a preview below the control. */
+    preview: boolean;
 };
 
 /**
  * Every customizable color, in panel order.
  *
- * Only the brand color is exposed for now: the stylesheet derives the subtle,
- * strong and scrollbar shades from it with `color-mix`, so overriding it is
- * enough to recolor the whole interface and a second entry would let the
- * derived shades drift out of sync with the base color.
+ * Only seeds are exposed: the stylesheet derives the subtle, strong and
+ * scrollbar shades from them with `color-mix`, so overriding a seed is enough to
+ * recolor its whole family and a second entry would let the derived shades drift
+ * out of sync with the base color.
  */
 export const SETTINGS_COLORS: readonly SettingsColor[] = [
     {
         id: "brand",
         cssVar: "--color-brand",
+        group: "colors",
         labelKey: "ave.settings.appearance.colors.brand",
         descriptionKey: "ave.settings.appearance.colors.brand.description",
         light: "rgb(20, 100, 200)",
         dark: "rgb(64, 145, 255)",
+        allowAlpha: false,
+        preview: true,
+    },
+    {
+        id: "canvas",
+        cssVar: "--color-canvas",
+        group: "background",
+        labelKey: "ave.settings.appearance.background.canvas",
+        descriptionKey: "ave.settings.appearance.background.canvas.description",
+        // `--palette-neutral-50` / `-990`.
+        light: "rgb(248, 249, 250)",
+        dark: "rgb(18, 18, 18)",
+        allowAlpha: false,
+        preview: false,
+    },
+    {
+        id: "surface",
+        cssVar: "--color-surface",
+        group: "background",
+        labelKey: "ave.settings.appearance.background.surface",
+        descriptionKey: "ave.settings.appearance.background.surface.description",
+        // `--palette-neutral-0` / `-975`.
+        light: "rgb(255, 255, 255)",
+        dark: "rgb(30, 30, 30)",
+        allowAlpha: true,
+        preview: false,
     },
 ];
+
+/** The custom property the layout panels read their blur radius from. */
+const LAYOUT_BLUR_VAR = "--layout-background-blur";
+
+/** `<html data-layout-glass>` value that enables the backdrop filter. */
+const LAYOUT_GLASS_ATTRIBUTE = "layoutGlass";
+
+/** Colour whose translucency decides whether the layout blur is applied. */
+const SURFACE_COLOR_ID = "surface";
+
+/** Blur radius used when the configuration has none. Mirrors the Rust default. */
+export const DEFAULT_BACKGROUND_BLUR = 8;
 
 /** The mode a boolean theme resolves to. */
 export function colorModeOf(dark: boolean): ColorMode {
@@ -89,6 +142,32 @@ export function resolveColorValue(
     return findSettingsColor(id)?.[mode] ?? "";
 }
 
+/** Alpha of a CSS colour string; opaque when the value cannot be parsed. */
+function readAlpha(value: string): number {
+    return parseColor(value, true)?.a ?? 1;
+}
+
+/**
+ * Publishes the blur radius and decides whether the layout panels may use it.
+ *
+ * The panels only paint `--color-surface`, so a blur is invisible while that
+ * colour is opaque and loses no GPU time: `<html data-layout-glass="on">` is what
+ * arms `backdrop-filter` in the stylesheet, and it is set only for a translucent
+ * surface with a positive radius.
+ */
+function applyLayoutGlass(blur: number, surface: string): void {
+    const root = document.documentElement;
+    const radius = Math.max(0, Math.round(blur));
+
+    root.style.setProperty(LAYOUT_BLUR_VAR, `${radius}px`);
+
+    if (radius > 0 && readAlpha(surface) < 1) {
+        root.dataset[LAYOUT_GLASS_ATTRIBUTE] = "on";
+    } else {
+        delete root.dataset[LAYOUT_GLASS_ATTRIBUTE];
+    }
+}
+
 /**
  * Paints one override immediately, without waiting for the store round trip.
  *
@@ -97,8 +176,15 @@ export function resolveColorValue(
  */
 export function previewColor(id: string, value: string): void {
     const color = findSettingsColor(id);
-    if (color !== undefined) {
-        document.documentElement.style.setProperty(color.cssVar, value);
+    if (color === undefined) return;
+
+    document.documentElement.style.setProperty(color.cssVar, value);
+
+    // The layout blur is gated on the surface's alpha, so a drag that crosses
+    // the opaque/translucent boundary has to re-arm it before the save lands.
+    if (id === SURFACE_COLOR_ID) {
+        const blur = useConfigStore.getState().config?.background_blur ?? DEFAULT_BACKGROUND_BLUR;
+        applyLayoutGlass(blur, value);
     }
 }
 
@@ -107,7 +193,8 @@ export function previewColor(id: string, value: string): void {
  *
  * Must run whenever the configuration or the resolved theme changes: an inline
  * custom property beats both the light and the dark rules in the stylesheet, so
- * a value painted for one mode would otherwise leak into the other.
+ * a value painted for one mode would otherwise leak into the other. The layout
+ * blur follows the same call because it depends on that mode's surface colour.
  */
 export function applyColorOverrides(config: AppConfig | null | undefined): void {
     const mode = colorModeOf(resolveTheme(config));
@@ -122,4 +209,9 @@ export function applyColorOverrides(config: AppConfig | null | undefined): void 
             root.style.setProperty(color.cssVar, override);
         }
     }
+
+    applyLayoutGlass(
+        config?.background_blur ?? DEFAULT_BACKGROUND_BLUR,
+        resolveColorValue(config, SURFACE_COLOR_ID, mode),
+    );
 }
