@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { open } from "@tauri-apps/plugin-dialog";
 import AveText from "@ui/text/AveText.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
@@ -9,6 +10,11 @@ import AveColorPicker from "@ui/color-picker/AveColorPicker.tsx";
 import AveNumberInput from "@ui/input/AveNumberInput.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
+import AveAsyncActionButton, {
+    AVE_ASYNC_CONTENT_MS,
+    AVE_ASYNC_SHAKE_MS,
+    type AveAsyncActionState,
+} from "@ui/button/AveAsyncActionButton.tsx";
 import { useConfigStore } from "@/stores/config.ts";
 import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
 import {
@@ -22,10 +28,22 @@ import {
     type SettingsColor,
 } from "@/features/theme/colors.ts";
 import {
+    BACKGROUND_IMAGE_EXTENSIONS,
+    dragBackgroundPoint,
+    previewCropFor,
+    previewFrameFor,
+    useBackgroundImageUrl,
+    useViewportSize,
+    type BackgroundPoint,
+    type PreviewFrame,
+} from "@/features/theme/background.ts";
+import {
     clearColorOverride,
     saveColorOverride,
     saveConfig,
 } from "@/features/settings/configSettings.ts";
+import { backgroundApi } from "@/api/background.ts";
+import { log } from "@/log/log.ts";
 
 /**
  * How long picker input is coalesced before the override is persisted.
@@ -161,6 +179,357 @@ function ColorOverrideControl({
     );
 }
 
+/** Statuses the background-image action button can show. */
+type BackgroundImageStatus =
+    | "upload"
+    | "uploading"
+    | "uploaded"
+    | "upload-failed"
+    | "remove"
+    | "removing"
+    | "removed"
+    | "remove-failed";
+
+/**
+ * Copy, icon and accent of every background-image status.
+ *
+ * The two idle states double as the entry point: `upload` when no picture is
+ * configured, `remove` once one is (the "待删除" state of the flow).
+ */
+const BACKGROUND_IMAGE_STATES: Record<BackgroundImageStatus, AveAsyncActionState> = {
+    upload: {
+        icon: "upload",
+        textKey: "ave.settings.appearance.background.image.upload",
+    },
+    uploading: {
+        icon: "loading",
+        textKey: "ave.settings.appearance.background.image.uploading",
+        spinning: true,
+    },
+    uploaded: {
+        icon: "success-line",
+        textKey: "ave.settings.appearance.background.image.uploaded",
+        tone: "success",
+        animation: "grow",
+    },
+    "upload-failed": {
+        icon: "failure-line",
+        textKey: "ave.settings.appearance.background.image.upload-failed",
+        tone: "error",
+        animation: "shake",
+    },
+    remove: {
+        icon: "clear",
+        textKey: "ave.settings.appearance.background.image.remove",
+        tone: "error",
+    },
+    removing: {
+        icon: "loading",
+        textKey: "ave.settings.appearance.background.image.removing",
+        tone: "error",
+        spinning: true,
+    },
+    removed: {
+        icon: "success-line",
+        textKey: "ave.settings.appearance.background.image.removed",
+        tone: "success",
+        animation: "grow",
+    },
+    "remove-failed": {
+        icon: "failure-line",
+        textKey: "ave.settings.appearance.background.image.remove-failed",
+        tone: "error",
+        animation: "shake",
+    },
+};
+
+/** Statuses during which the button must ignore clicks. */
+function isBackgroundBusy(status: BackgroundImageStatus): boolean {
+    return (
+        status === "uploading" ||
+        status === "removing" ||
+        status === "uploaded" ||
+        status === "removed"
+    );
+}
+
+/** Resolves after `ms`; keeps the state machine readable. */
+function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/**
+ * How long a settled status ("Uploaded", "Remove failed", …) stays on screen
+ * before the flow moves on, so the outcome is readable without freezing the row.
+ */
+const AVE_ASYNC_HOLD_MS = 1000;
+
+/**
+ * Lets a too-fast action stay visible for `ms` from `startedAt`.
+ *
+ * The loading status is useful even when the copy takes 30 ms: without the floor
+ * the button would flash the spinner and land on "Uploaded" before the user
+ * could read either.
+ */
+async function holdAtLeast(startedAt: number, ms: number): Promise<void> {
+    const remaining = ms - (performance.now() - startedAt);
+    if (remaining > 0) await sleep(remaining);
+}
+
+/**
+ * Upload/remove control of the background image.
+ *
+ * State machine:
+ * `upload -> uploading -> uploaded -> remove` on success,
+ * `upload -> uploading -> upload-failed -> upload` on failure,
+ * `remove -> removing -> removed -> upload` on success,
+ * `remove -> removing -> remove-failed -> remove` on failure.
+ *
+ * The success status holds for {@link AVE_ASYNC_HOLD_MS} (after the grow
+ * animation); the failure status holds the shake plus the same beat
+ * ({@link AVE_ASYNC_SHAKE_MS} + {@link AVE_ASYNC_HOLD_MS}).
+ */
+function BackgroundImageAction() {
+    const config = useConfigStore((state) => state.config);
+    const image = config?.background_image ?? "";
+    const hasImage = image !== "";
+
+    const [status, setStatus] = useState<BackgroundImageStatus>(hasImage ? "remove" : "upload");
+
+    /**
+     * Latest idle status, readable from the async flow without stale closures.
+     * "Idle" means the picture is either present or absent — not mid-transition.
+     */
+    const idleStatus: BackgroundImageStatus = hasImage ? "remove" : "upload";
+
+    // A reset (or a hand-edited config) changes the picture behind our back;
+    // snap to the matching idle status, but never interrupt a running flow.
+    useEffect(() => {
+        setStatus((current) => (isBackgroundBusy(current) ? current : idleStatus));
+    }, [idleStatus]);
+
+    /** Saves the stored file name and reports whether it stuck. */
+    async function adoptImage(file: string): Promise<boolean> {
+        return saveConfig({
+            background_image: file,
+            background_image_x: 50,
+            background_image_y: 50,
+            // Re-uploading the same format rewrites the same file name; the stamp
+            // is the only signal that makes the webview drop its cached pixels.
+            background_image_stamp: Date.now(),
+        });
+    }
+
+    async function upload(source: string): Promise<void> {
+        setStatus("uploading");
+        const startedAt = performance.now();
+
+        try {
+            const file = await backgroundApi.import(source);
+            await holdAtLeast(startedAt, AVE_ASYNC_CONTENT_MS);
+
+            if (!(await adoptImage(file)))
+                throw new Error("failed to persist the background image");
+
+            setStatus("uploaded");
+            await sleep(AVE_ASYNC_HOLD_MS);
+            setStatus("remove");
+        } catch (error) {
+            log.error("Failed to import the background image:", error);
+            await holdAtLeast(startedAt, AVE_ASYNC_CONTENT_MS);
+
+            setStatus("upload-failed");
+            await sleep(AVE_ASYNC_SHAKE_MS + AVE_ASYNC_HOLD_MS);
+            setStatus(hasImage ? "remove" : "upload");
+        }
+    }
+
+    async function removeImage(): Promise<void> {
+        setStatus("removing");
+        const startedAt = performance.now();
+
+        try {
+            // Clearing the config is what the UI observes; the file sweep is
+            // best-effort afterwards so a locked file cannot keep the picture
+            // referenced by a config that already forgot it.
+            if (!(await saveConfig({ background_image: "", background_image_stamp: 0 }))) {
+                throw new Error("failed to clear the background image");
+            }
+
+            await holdAtLeast(startedAt, AVE_ASYNC_CONTENT_MS);
+            void backgroundApi.remove(image).catch((error) => {
+                log.error("Failed to delete the background image file:", error);
+            });
+
+            setStatus("removed");
+            await sleep(AVE_ASYNC_HOLD_MS);
+            setStatus("upload");
+        } catch (error) {
+            log.error("Failed to remove the background image:", error);
+            await holdAtLeast(startedAt, AVE_ASYNC_CONTENT_MS);
+
+            setStatus("remove-failed");
+            await sleep(AVE_ASYNC_SHAKE_MS + AVE_ASYNC_HOLD_MS);
+            setStatus("remove");
+        }
+    }
+
+    async function pickImage(): Promise<void> {
+        try {
+            const selected = await open({
+                multiple: false,
+                directory: false,
+                filters: [
+                    {
+                        name: "Images",
+                        extensions: [...BACKGROUND_IMAGE_EXTENSIONS],
+                    },
+                ],
+            });
+
+            // `null` is the user cancelling: no status change, no error.
+            if (selected === null) return;
+
+            const source = Array.isArray(selected) ? selected[0] : selected;
+            if (source === undefined || source === "") return;
+
+            await upload(source);
+        } catch (error) {
+            log.error("Failed to open the background image picker:", error);
+        }
+    }
+
+    return (
+        <AveAsyncActionButton
+            status={status}
+            states={BACKGROUND_IMAGE_STATES}
+            disabled={isBackgroundBusy(status)}
+            onClick={() => void (hasImage ? removeImage() : pickImage())}
+        />
+    );
+}
+
+/**
+ * Crop preview of the background image.
+ *
+ * The whole picture is visible: the stage is the picture scaled into a fixed
+ * budget, and the window-ratio frame on top of it is what the page keeps, with
+ * the overflow outside the frame dimmed by the mask. Dragging moves that frame —
+ * not the picture — and the new focus point is persisted on release, while the
+ * drag itself only moves a local draft.
+ */
+function BackgroundImagePreview({ url }: { url: string }) {
+    const config = useConfigStore((state) => state.config);
+    const viewport = useViewportSize();
+    const frame = previewFrameFor(viewport);
+
+    /** Intrinsic size of the picture; `0` until the image loads. */
+    const [natural, setNatural] = useState<PreviewFrame>({ width: 0, height: 0 });
+
+    const stored: BackgroundPoint = {
+        x: config?.background_image_x ?? 50,
+        y: config?.background_image_y ?? 50,
+    };
+
+    /** Position shown while dragging; `null` means "use the stored one". */
+    const [draft, setDraft] = useState<BackgroundPoint | null>(null);
+    const point = draft ?? stored;
+
+    // Before the picture decodes there is no crop to show; the plain frame
+    // fills the box and the next `onLoad` replaces it with the masked stage.
+    const crop = previewCropFor(natural, frame.width / frame.height, point);
+
+    const dragRef = useRef<{ origin: BackgroundPoint; x: number; y: number } | null>(null);
+    const draftRef = useRef<BackgroundPoint | null>(null);
+
+    function beginDrag(event: React.PointerEvent<HTMLDivElement>): void {
+        if (event.button !== 0) return;
+
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragRef.current = { origin: stored, x: event.clientX, y: event.clientY };
+        draftRef.current = null;
+    }
+
+    function moveDrag(event: React.PointerEvent<HTMLDivElement>): void {
+        const drag = dragRef.current;
+        if (drag === null) return;
+
+        const next =
+            crop === null
+                ? drag.origin
+                : dragBackgroundPoint(
+                      drag.origin,
+                      event.clientX - drag.x,
+                      event.clientY - drag.y,
+                      { width: crop.frame.width, height: crop.frame.height },
+                      crop.stage,
+                  );
+
+        draftRef.current = next;
+        setDraft(next);
+    }
+
+    function endDrag(): void {
+        if (dragRef.current === null) return;
+        dragRef.current = null;
+
+        const next = draftRef.current;
+        draftRef.current = null;
+        if (next === null) return;
+
+        // Dropping the draft on settle is safe in both outcomes: a successful
+        // save makes `stored` equal to it, a failed one must fall back.
+        void saveConfig({
+            background_image_x: next.x,
+            background_image_y: next.y,
+        }).finally(() => setDraft(null));
+    }
+
+    function cancelDrag(): void {
+        dragRef.current = null;
+        draftRef.current = null;
+        setDraft(null);
+    }
+
+    return (
+        <div
+            className={"appearance__background-preview"}
+            style={{
+                width: `${crop === null ? frame.width : crop.stage.width}px`,
+                height: `${crop === null ? frame.height : crop.stage.height}px`,
+            }}
+            onPointerDown={beginDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={cancelDrag}
+        >
+            <img
+                className={"appearance__background-image"}
+                src={url}
+                alt={""}
+                draggable={false}
+                onLoad={(event) =>
+                    setNatural({
+                        width: event.currentTarget.naturalWidth,
+                        height: event.currentTarget.naturalHeight,
+                    })
+                }
+            />
+            {crop === null ? null : (
+                <div
+                    className={"appearance__background-frame"}
+                    style={{
+                        left: `${crop.frame.x}px`,
+                        top: `${crop.frame.y}px`,
+                        width: `${crop.frame.width}px`,
+                        height: `${crop.frame.height}px`,
+                    }}
+                />
+            )}
+        </div>
+    );
+}
+
 /**
  * The "Appearance" settings tab.
  *
@@ -175,6 +544,10 @@ function ColorOverrideControl({
  */
 function AveSettingsAppearance() {
     const config = useConfigStore((state) => state.config);
+
+    /** Asset URL of the configured picture; `null` when none is set or resolvable. */
+    const backgroundUrl = useBackgroundImageUrl();
+    const hasBackgroundImage = (config?.background_image ?? "") !== "";
 
     const mode =
         config?.follow_system_theme === true ? "auto" : config?.is_dark === true ? "dark" : "light";
@@ -310,6 +683,16 @@ function AveSettingsAppearance() {
             </AveSettingsPanel>
             <AveSettingsPanel heading={<AveText tKey={"ave.settings.appearance.background"} />}>
                 {renderColorRows(SETTINGS_COLORS.filter((color) => color.group === "background"))}
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.appearance.background.image"} />}
+                    subheading={
+                        <AveText tKey={"ave.settings.appearance.background.image.description"} />
+                    }
+                    control={<BackgroundImageAction />}
+                    expanded={hasBackgroundImage && backgroundUrl !== null}
+                >
+                    {backgroundUrl === null ? null : <BackgroundImagePreview url={backgroundUrl} />}
+                </AveSettingsOption>
                 <AveSettingsOption
                     heading={<AveText tKey={"ave.settings.appearance.background.blur"} />}
                     subheading={
