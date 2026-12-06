@@ -4,9 +4,9 @@ import { ComponentSize } from "@type/components/component.type";
 import { combinedClassName } from "@lib/dom/className.ts";
 
 /**
- * Visual variants, exported so other button-shaped components can share the set
- * (`AveIconToggleButton` does). A new member needs a matching
- * `ave-button__variant--<variant>` rule in every stylesheet consuming it.
+ * Visual variants, exported so other button-shaped components can share the set.
+ * A new member needs a matching `ave-button__variant--<variant>` rule in every
+ * stylesheet consuming it.
  */
 export type AveButtonVariant = "primary" | "transparent";
 
