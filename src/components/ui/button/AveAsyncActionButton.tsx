@@ -33,8 +33,17 @@ export type AveAsyncActionAnimation = "none" | "grow" | "shake";
 export type AveAsyncActionState = {
     /** Icon file in `src/assets/icons`, without the `.svg` suffix. */
     icon: string;
-    /** Pack key of the label; the button renders `<AveText tKey={textKey} />`. */
-    textKey: string;
+    /**
+     * Size of {@link AveIcon}; defaults to its own default (`"medium"`). Use
+     * `"small"` when the button itself is `small`.
+     */
+    iconSize?: ComponentSize;
+    /**
+     * Pack key of the label; the button renders `<AveText tKey={textKey} />`.
+     * Omit it for an icon-only status: no text is rendered, the button collapses
+     * to a square glyph target, and the caller must pass an `aria-label`.
+     */
+    textKey?: string;
     /** Accent pair; defaults to `"brand"` (`--color-brand` / `-subtle`). */
     tone?: AveAsyncActionTone;
     /** Keeps the icon spinning — the "busy" status of an async action. */
@@ -77,6 +86,10 @@ export type AveAsyncActionButtonProps<TStatus extends string = string> = {
  * Width still changes between statuses ("Upload image" vs "Uploading"); the
  * button is not width-locked on purpose, because a fixed width would either clip
  * translations or leave a hole in the settings row.
+ *
+ * A status without a `textKey` renders icon-only (`data-icon-only="true"`), which
+ * the stylesheet turns into a square glyph target — the shape of a toolbar
+ * toggle rather than a labelled pill.
  */
 function AveAsyncActionButton<TStatus extends string = string>({
     status,
@@ -126,14 +139,17 @@ function AveAsyncActionButton<TStatus extends string = string>({
                     data-spin={String(state.spinning === true)}
                     data-grow={String(state.animation === "grow")}
                 >
-                    <AveIcon name={state.icon} />
+                    <AveIcon name={state.icon} size={state.iconSize} />
                 </span>
-                <AveText tKey={state.textKey} canSelect={false} />
+                {state.textKey === undefined ? null : (
+                    <AveText tKey={state.textKey} canSelect={false} />
+                )}
             </span>
         );
     }
 
     const current = states[visible];
+    const iconOnly = current.textKey === undefined;
 
     return (
         <button
@@ -145,6 +161,7 @@ function AveAsyncActionButton<TStatus extends string = string>({
             )}
             data-animation={current.animation ?? "none"}
             data-busy={String(current.spinning === true)}
+            data-icon-only={iconOnly ? "true" : undefined}
             aria-busy={current.spinning === true}
             aria-live={"polite"}
             disabled={disabled}
