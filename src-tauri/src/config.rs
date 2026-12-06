@@ -3,6 +3,7 @@
 //! around the current value. Access goes through [`LayeredFs`], so a user copy of
 //! [`CONFIG_REL`] in `$APPDATA` shadows the bundled default.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
 use crate::error::{AppError, FsError};
@@ -128,6 +129,22 @@ impl Default for KeymapConfig {
             previous_tab: vec!["ControlLeft".into(), "ShiftLeft".into(), "Tab".into()],
         }
     }
+}
+
+/// Per-mode interface colour overrides.
+///
+/// Each mode maps a colour id (for example `"brand"`) to a CSS colour string
+/// such as `"rgb(20, 100, 200)"`. A missing id falls back to the palette value
+/// compiled into the stylesheet, so an empty map means "use the defaults" and
+/// resetting colours is just clearing them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ColorOverrides {
+    /// Overrides applied while the light theme is active.
+    pub light: HashMap<String, String>,
+
+    /// Overrides applied while the dark theme is active.
+    pub dark: HashMap<String, String>,
 }
 
 /// Editor, autosave and tab-cache limits.
@@ -264,6 +281,9 @@ config_pair! {
 
         /// Whether the light/dark theme follows the operating system.
         follow_system_theme: bool = false;
+
+        /// Custom colours, stored separately for each theme mode.
+        colors: ColorOverrides = ColorOverrides::default();
 
         /// Window-level keyboard shortcuts.
         keymap: KeymapConfig = KeymapConfig::default();

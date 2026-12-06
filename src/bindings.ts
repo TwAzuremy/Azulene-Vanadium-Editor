@@ -79,8 +79,9 @@ export const commands = {
 	 *  "One page" means the fields the corresponding panel writes: the general page
 	 *  owns the language, startup workspace, notification duration and history
 	 *  limit; key mapping owns [`crate::config::KeymapConfig`]; appearance owns the
-	 *  theme fields (never `is_maximized`, which is window state, not a preference);
-	 *  the editor page owns [`crate::config::EditorConfig`].
+	 *  theme fields and [`crate::config::ColorOverrides`] (never `is_maximized`,
+	 *  which is window state, not a preference); the editor page owns
+	 *  [`crate::config::EditorConfig`].
 	 * 
 	 *  # Errors
 	 *  Returns [`AppError::Validation`] for a section name outside
@@ -482,6 +483,8 @@ export type AppConfig = {
 	workspace_history_limit?: number,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean,
+	/**  Custom colours, stored separately for each theme mode. */
+	colors?: ColorOverrides,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig,
 	editor?: EditorConfig,
@@ -528,6 +531,21 @@ export type AppError =
  */
 { kind: "Parse"; message: string };
 
+/**
+ *  Per-mode interface colour overrides.
+ * 
+ *  Each mode maps a colour id (for example `"brand"`) to a CSS colour string
+ *  such as `"rgb(20, 100, 200)"`. A missing id falls back to the palette value
+ *  compiled into the stylesheet, so an empty map means "use the defaults" and
+ *  resetting colours is just clearing them.
+ */
+export type ColorOverrides = {
+	/**  Overrides applied while the light theme is active. */
+	light?: { [key in string]: string },
+	/**  Overrides applied while the dark theme is active. */
+	dark?: { [key in string]: string },
+};
+
 /**  Partial update applied on top of an existing [`AppConfig`]. */
 export type ConfigPatch = ConfigPatch_Serialize | ConfigPatch_Deserialize;
 
@@ -558,6 +576,8 @@ export type ConfigPatch_Deserialize = {
 	workspace_history_limit?: number | null,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean | null,
+	/**  Custom colours, stored separately for each theme mode. */
+	colors?: ColorOverrides | null,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,
@@ -590,6 +610,8 @@ export type ConfigPatch_Serialize = {
 	workspace_history_limit?: number | null,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean | null,
+	/**  Custom colours, stored separately for each theme mode. */
+	colors?: ColorOverrides | null,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,

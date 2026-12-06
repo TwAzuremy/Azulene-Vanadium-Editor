@@ -1,19 +1,153 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import AveText from "@ui/text/AveText.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveSegmented from "@ui/segmented/AveSegmented.tsx";
+import AveColorPicker from "@ui/color-picker/AveColorPicker.tsx";
+import AveIcon from "@ui/icon/AveIcon.tsx";
+import AveButton from "@ui/button/AveButton.tsx";
 import { useConfigStore } from "@/stores/config.ts";
 import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
-import { saveConfig } from "@/features/settings/configSettings.ts";
+import {
+    applyColorOverrides,
+    colorModeOf,
+    previewColor,
+    resolveColorValue,
+    SETTINGS_COLORS,
+    type ColorMode,
+    type SettingsColor,
+} from "@/features/theme/colors.ts";
+import {
+    clearColorOverride,
+    saveColorOverride,
+    saveConfig,
+} from "@/features/settings/configSettings.ts";
+
+/**
+ * How long picker input is coalesced before the override is persisted.
+ *
+ * Dragging inside the picker reports a value per pointer frame; writing each one
+ * would queue dozens of configuration saves for a single gesture. The preview is
+ * painted immediately, so the delay is invisible.
+ */
+const COLOR_SAVE_DEBOUNCE_MS = 200;
+
+/**
+ * Picker and reset button of one colour row.
+ *
+ * Rendered as the `control` of an {@link AveSettingsOption} rather than as a
+ * sibling: `AveSettingsPanel` only accepts option elements as direct children,
+ * so the interactive part is pulled into its own component instead of wrapping
+ * the option.
+ *
+ * The control owns the debounce and the draft so the two modes cannot interfere:
+ * switching the edited mode remounts the controls through their `key`, which
+ * flushes a pending write into the mode it was made in.
+ */
+function ColorOverrideControl({ color, mode }: { color: SettingsColor; mode: ColorMode }) {
+    const { t } = useTranslation();
+    const config = useConfigStore((state) => state.config);
+    const stored = resolveColorValue(config, color.id, mode);
+
+    /** The mode the page is painting right now; only that one may be previewed. */
+    const activeMode = colorModeOf(resolveTheme(config));
+
+    /** Text shown while the user drags; `null` means "show the stored value". */
+    const [draft, setDraft] = useState<string | null>(null);
+
+    /** The newest value that has not been written yet, if any. */
+    const pendingRef = useRef<{ mode: ColorMode; value: string } | null>(null);
+    const timerRef = useRef<number | null>(null);
+    const savingRef = useRef(false);
+
+    const flush = useCallback((): void => {
+        if (timerRef.current !== null) {
+            window.clearTimeout(timerRef.current);
+            timerRef.current = null;
+        }
+
+        const pending = pendingRef.current;
+        pendingRef.current = null;
+        if (pending === null) return;
+
+        savingRef.current = true;
+        void saveColorOverride(color.id, pending.mode, pending.value)
+            .then((saved) => {
+                if (saved) return;
+
+                // The write was rejected: drop the draft so the picker falls
+                // back to the stored value, and repaint it over the preview.
+                setDraft(null);
+                applyColorOverrides(useConfigStore.getState().config);
+            })
+            .finally(() => {
+                savingRef.current = false;
+            });
+    }, [color.id]);
+
+    // A pending drag must not be lost when the panel unmounts (tab switch, or the
+    // mode change that remounts this row).
+    useEffect(() => () => flush(), [flush]);
+
+    // A value changed elsewhere (reset, a hand-edited config) wins over a draft
+    // that is no longer being edited. While a save is in flight the store still
+    // holds the previous value, so the guard keeps the picker from flickering.
+    useEffect(() => {
+        if (savingRef.current || pendingRef.current !== null) return;
+        if (draft !== null && draft !== stored) setDraft(null);
+    }, [draft, stored]);
+
+    function changeColor(value: string): void {
+        setDraft(value);
+        // Editing the mode the page is not showing must not repaint the page:
+        // the override is stored for when that mode becomes active instead.
+        if (mode === activeMode) previewColor(color.id, value);
+        pendingRef.current = { mode, value };
+
+        if (timerRef.current !== null) return;
+        timerRef.current = window.setTimeout(flush, COLOR_SAVE_DEBOUNCE_MS);
+    }
+
+    function resetColor(): void {
+        if (timerRef.current !== null) {
+            window.clearTimeout(timerRef.current);
+            timerRef.current = null;
+        }
+
+        pendingRef.current = null;
+        setDraft(null);
+        void clearColorOverride(color.id, mode).then((saved) => {
+            if (!saved) applyColorOverrides(useConfigStore.getState().config);
+        });
+    }
+
+    return (
+        <>
+            <AveColorPicker value={draft ?? stored} allowAlpha={false} onChange={changeColor} />
+            <AveButton
+                className={"reset-button"}
+                icon={<AveIcon name={"reset"} size={"small"} />}
+                variant={"primary"}
+                aria-label={t("ave.settings.appearance.colors.reset")}
+                onClick={resetColor}
+            />
+        </>
+    );
+}
 
 /**
  * The "Appearance" settings tab.
  *
- * Three modes are offered on top of two stored flags: `follow_system_theme`
+ * Three theme modes are offered on top of two stored flags: `follow_system_theme`
  * wins when on, otherwise `is_dark` remembers the last explicit choice. Keeping
  * the boolean pair instead of a new enum means an existing `config.json` stays
  * valid and the sidebar toggle keeps working unchanged.
+ *
+ * Colours are stored once per mode (`AppConfig.colors`), so the light and dark
+ * palettes can be tuned independently. The picker starts on the mode the page
+ * currently uses and follows the page whenever the theme changes.
  */
 function AveSettingsAppearance() {
     const config = useConfigStore((state) => state.config);
@@ -26,7 +160,9 @@ function AveSettingsAppearance() {
 
         if (value === "auto") {
             if (!(await saveConfig({ follow_system_theme: true }))) return;
-            applyTheme(resolveTheme(useConfigStore.getState().config));
+            const saved = useConfigStore.getState().config;
+            applyTheme(resolveTheme(saved));
+            applyColorOverrides(saved);
             return;
         }
 
@@ -35,6 +171,20 @@ function AveSettingsAppearance() {
         const dark = value === "dark";
         if (!(await saveConfig({ follow_system_theme: false, is_dark: dark }))) return;
         applyTheme(dark);
+        applyColorOverrides(useConfigStore.getState().config);
+    }
+
+    /** Mode the colour rows edit; it follows the page until a theme change. */
+    const resolvedMode = colorModeOf(resolveTheme(config));
+    const [colorMode, setColorMode] = useState<ColorMode>(resolvedMode);
+
+    useEffect(() => setColorMode(resolvedMode), [resolvedMode]);
+
+    function changeColorMode(value: string): void {
+        if ((value !== "light" && value !== "dark") || value === colorMode) return;
+        // The rows are keyed by mode: unmounting them flushes a pending write
+        // into the mode it was made in before the drafts are dropped.
+        setColorMode(value);
     }
 
     return (
@@ -57,6 +207,32 @@ function AveSettingsAppearance() {
                         </AveSegmented>
                     }
                 />
+            </AveSettingsPanel>
+            <AveSettingsPanel heading={<AveText tKey={"ave.settings.appearance.colors"} />}>
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.appearance.colors.mode"} />}
+                    subheading={
+                        <AveText tKey={"ave.settings.appearance.colors.mode.description"} />
+                    }
+                    control={
+                        <AveSegmented value={colorMode} onChange={changeColorMode}>
+                            <AveSegmented.item value={"light"}>
+                                <AveText tKey={"ave.settings.appearance.colors.light"} />
+                            </AveSegmented.item>
+                            <AveSegmented.item value={"dark"}>
+                                <AveText tKey={"ave.settings.appearance.colors.dark"} />
+                            </AveSegmented.item>
+                        </AveSegmented>
+                    }
+                />
+                {SETTINGS_COLORS.map((color) => (
+                    <AveSettingsOption
+                        key={`${color.id}-${colorMode}`}
+                        heading={<AveText tKey={color.labelKey} />}
+                        subheading={<AveText tKey={color.descriptionKey} />}
+                        control={<ColorOverrideControl color={color} mode={colorMode} />}
+                    />
+                ))}
             </AveSettingsPanel>
             <AveSettingsResetPanel
                 section={"appearance"}

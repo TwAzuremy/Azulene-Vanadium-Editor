@@ -18,7 +18,7 @@ import {
     panelPosition,
     parseColor,
     toCssColor,
-    toHex,
+    toRgbColor,
     type HsvColor,
 } from "@lib/color/color.ts";
 
@@ -33,7 +33,7 @@ export type AveColorPickerProps = {
     /**
      * Whether the picker carries opacity: renders the alpha bar and keeps the
      * alpha of typed colours. When `false`, alpha is never read — a typed
-     * `rgba(…, 0.5)` is used as fully opaque and the value stays 6-digit hex.
+     * `rgba(…, 0.5)` is used as fully opaque and the value stays `rgb()`.
      *
      * @default true
      */
@@ -42,10 +42,13 @@ export type AveColorPickerProps = {
     /** Controlled colour, as any text {@link parseColor} accepts. */
     value?: string;
 
-    /** Initial colour of an uncontrolled picker. Defaults to opaque red. */
+    /** Initial colour of an uncontrolled picker. Defaults to opaque white. */
     defaultValue?: string;
 
-    /** Called with the colour as hex (`#rrggbb`, or `#rrggbbaa` when translucent). */
+    /**
+     * Called with the colour as `rgb(r, g, b)`, or `rgba(r, g, b, a)` once it is
+     * translucent.
+     */
     onChange?: (value: string) => void;
 
     /** Disables the sliders, the eyedropper and the text field. */
@@ -74,8 +77,9 @@ function toPercent(ratio: number): string {
  *
  * The square maps linearly to saturation (x) and value (y), so the handle follows
  * the pointer exactly and the canvas can be painted with the hue alone. Every
- * change is reported as hex through {@link AveColorPickerProps.onChange} and
- * painted into the swatch, which is the block the popover is anchored to.
+ * change is reported as a CSS `rgb()` / `rgba()` string through
+ * {@link AveColorPickerProps.onChange} and painted into the swatch, which is the
+ * block the popover is anchored to.
  *
  * The text field is deliberately unvalidated: text that does not parse is kept
  * as typed and simply ignored, and text that parses is applied immediately. It
@@ -98,7 +102,7 @@ function AveColorPicker({
     size = "medium",
     allowAlpha = true,
     value,
-    defaultValue = toHex(DEFAULT_COLOR, true),
+    defaultValue = toRgbColor(DEFAULT_COLOR, true),
     onChange,
     disabled = false,
     className,
@@ -113,7 +117,7 @@ function AveColorPicker({
     /** The controlled value wins while it parses; otherwise the last local colour stays. */
     const current = (value === undefined ? null : parseColor(value, allowAlpha)) ?? innerColor;
 
-    /** Text being typed. `null` means "show the canonical hex of `current`". */
+    /** Text being typed. `null` means "show the canonical `rgb()` of `current`". */
     const [draft, setDraft] = useState<string | null>(null);
 
     /** Which track the current pointer drag belongs to. */
@@ -124,10 +128,10 @@ function AveColorPicker({
             const normalized = allowAlpha ? next : { ...next, a: 1 };
 
             setInnerColor(normalized);
-            // Typing keeps its own text: rewriting it to the canonical hex would
+            // Typing keeps its own text: rewriting it to the canonical form would
             // move the caret while the user is still on the same word.
             if (options?.keepDraft !== true) setDraft(null);
-            onChange?.(toHex(normalized, allowAlpha));
+            onChange?.(toRgbColor(normalized, allowAlpha));
         },
         [allowAlpha, onChange],
     );
@@ -231,7 +235,7 @@ function AveColorPicker({
     const alpha = alphaPosition(current);
 
     const cssColor = toCssColor(current, allowAlpha);
-    const text = toHex(current, allowAlpha);
+    const text = toRgbColor(current, allowAlpha);
 
     /** The hue square: hue as a CSS variable the stylesheet reads for both washes. */
     const selectorStyle = useMemo(

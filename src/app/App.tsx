@@ -13,7 +13,8 @@ import AveNotification from "@ui/notification/AveNotification.tsx";
 import { notification } from "@/stores/notification.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { installShortcuts } from "@features/shortcuts/shortcuts.ts";
-import { applyTheme, resolveTheme, watchSystemTheme } from "@features/theme/theme.ts";
+import { applyTheme, resolveTheme, watchSystemTheme } from "@/features/theme/theme.ts";
+import { applyColorOverrides } from "@/features/theme/colors.ts";
 import { flushAll, hasDirtyDocuments } from "@features/editor/session.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { log } from "@/log/log.ts";
@@ -50,15 +51,19 @@ function App() {
 
     useEffect(() => {
         applyTheme(resolveTheme(config));
+        applyColorOverrides(config);
     }, [config]);
 
     // "Follow the system" mode: re-apply when the OS switches, but only while
     // that mode is on — an explicit light/dark choice must not be overridden.
+    // Colour overrides are per mode, so they have to follow the same switch.
     useEffect(
         () =>
             watchSystemTheme((dark) => {
-                if (useConfigStore.getState().config?.follow_system_theme === true)
-                    applyTheme(dark);
+                if (useConfigStore.getState().config?.follow_system_theme !== true) return;
+
+                applyTheme(dark);
+                applyColorOverrides(useConfigStore.getState().config);
             }),
         [],
     );

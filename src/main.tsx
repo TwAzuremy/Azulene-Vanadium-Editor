@@ -7,6 +7,7 @@ import { setupI18n } from "@/i18n";
 import { useConfigStore } from "@/stores/config.ts";
 import { setDefaultDurationResolver } from "@/stores/notification.ts";
 import { applyTheme, resolveTheme } from "@features/theme/theme.ts";
+import { applyColorOverrides } from "@features/theme/colors.ts";
 import { log } from "@/log/log.ts";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -29,7 +30,12 @@ const config = await useConfigStore
     .load()
     .catch(() => null);
 
-if (config !== null) applyTheme(resolveTheme(config));
+if (config !== null) {
+    applyTheme(resolveTheme(config));
+    // Colours are stored per mode; the active mode's overrides have to be on
+    // `<html>` before the first paint for the same reason as the theme itself.
+    applyColorOverrides(config);
+}
 
 // Notifications raised without an explicit countdown follow the configured
 // duration. A resolver (instead of importing the config into the notification

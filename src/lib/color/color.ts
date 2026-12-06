@@ -16,8 +16,13 @@ export type HsvColor = {
     a: number;
 };
 
-/** The colour shown before anything is chosen; also the stylesheet's fallback. */
-export const DEFAULT_COLOR: HsvColor = { h: 0, s: 1, v: 1, a: 1 };
+/**
+ * The colour shown before anything is chosen; also the stylesheet's fallback.
+ *
+ * Opaque white, matching the picker's `rgb(255, 255, 255)` default: a saturated
+ * red would make an untouched picker look like a deliberate choice.
+ */
+export const DEFAULT_COLOR: HsvColor = { h: 0, s: 0, v: 1, a: 1 };
 
 const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNCTION_PATTERN = /^(rgba?|hsla?)\(\s*([^)]*)\s*\)$/i;
@@ -275,6 +280,23 @@ export function toCssColor(color: HsvColor, allowAlpha: boolean): string {
     if (alpha >= 1) return `rgb(${r} ${g} ${b})`;
 
     return `rgb(${r} ${g} ${b} / ${Number(alpha.toFixed(3))})`;
+}
+
+/**
+ * Formats a colour as a CSS `rgb()` / `rgba()` string with comma separators.
+ *
+ * This is the text the picker shows and reports, and it round-trips through
+ * {@link parseColor} unchanged. Keeping the alpha as a decimal avoids the
+ * 1/255 quantisation of `#rrggbbaa`: a value typed or dragged as `0.5` would
+ * otherwise come back as `0.502` on the next hex conversion.
+ */
+export function toRgbColor(color: HsvColor, allowAlpha: boolean): string {
+    const { r, g, b } = hsvToRgb(color);
+    const alpha = allowAlpha ? clamp(color.a, 0, 1) : 1;
+
+    if (alpha >= 1) return `rgb(${r}, ${g}, ${b})`;
+
+    return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(3))})`;
 }
 
 /** Position of the saturation/value handle, as fractions of the panel. */

@@ -7,14 +7,16 @@
  * that the key-mapping panel restores.
  */
 
-import type { ConfigPatch, EditorConfig, KeymapConfig } from "@/bindings.ts";
+import type { ColorOverrides, ConfigPatch, EditorConfig, KeymapConfig } from "@/bindings.ts";
 import type { TFunction } from "i18next";
 import type { AveConfirmDialogOptions } from "@ui/confirm-dialog/AveConfirmDialog.tsx";
+import type { ColorMode } from "@/features/theme/colors.ts";
 import i18n from "i18next";
 import { configApi } from "@api/config.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { notification } from "@/stores/notification.ts";
 import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
+import { applyColorOverrides } from "@/features/theme/colors.ts";
 import { switchLang } from "@/i18n/index.ts";
 import { DEFAULT_LANG, isLangCode } from "@/i18n/langs.ts";
 import { log } from "@/log/log.ts";
@@ -75,6 +77,45 @@ export async function saveKeymap(patch: Partial<KeymapConfig>): Promise<boolean>
 }
 
 /**
+ * Persists one colour override for one theme mode.
+ *
+ * `ConfigPatch` replaces the nested `colors` object wholesale for the same
+ * reason as `editor`, so both mode maps are rebuilt from the current value: a
+ * patch carrying only the edited mode would reset the other one to its default.
+ */
+export async function saveColorOverride(
+    id: string,
+    mode: ColorMode,
+    value: string,
+): Promise<boolean> {
+    const current = useConfigStore.getState().config?.colors;
+    const next: ColorOverrides = {
+        light: { ...current?.light },
+        dark: { ...current?.dark },
+    };
+
+    next[mode] = { ...next[mode], [id]: value };
+    return saveConfig({ colors: next });
+}
+
+/**
+ * Drops one colour override, returning that colour to the stylesheet default
+ * for the mode. The other mode and every other colour are preserved.
+ */
+export async function clearColorOverride(id: string, mode: ColorMode): Promise<boolean> {
+    const current = useConfigStore.getState().config?.colors;
+    const next: ColorOverrides = {
+        light: { ...current?.light },
+        dark: { ...current?.dark },
+    };
+
+    const modeColors: { [key: string]: string } = { ...next[mode] };
+    delete modeColors[id];
+    next[mode] = modeColors;
+    return saveConfig({ colors: next });
+}
+
+/**
  * Settings pages whose configuration can be reset on their own.
  *
  * The strings are the tab ids from `settingsTabs.ts`, so a new page only needs
@@ -108,6 +149,7 @@ export async function resetSettingsSection(section: SettingsSection): Promise<bo
 
     if (section === "appearance") {
         applyTheme(resolveTheme(reset));
+        applyColorOverrides(reset);
     } else if (section === "general") {
         const resetLanguage = reset.language;
         const nextLanguage =
