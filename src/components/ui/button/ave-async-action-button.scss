@@ -1,0 +1,190 @@
+@use "@styles/abstracts/_mixins" as mx;
+
+/// Async status button.
+///
+/// The colour of every status is driven by two custom properties, `--async-tone`
+/// and `--async-tone-surface`, which the `__tone--*` modifiers swap as a pair.
+/// The content is stacked in a clipping viewport: the leaving layer is absolutely
+/// positioned so it can slide out above the incoming one without reserving space.
+.ave-async-action-button {
+    --async-tone: var(--color-brand);
+    --async-tone-surface: var(--color-brand-subtle);
+    --async-radius: var(--radius-md);
+    --async-gap: var(--space-2);
+
+    border: none;
+    outline: none;
+    cursor: pointer;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    overflow: hidden;
+    border-radius: var(--async-radius);
+    padding: 0 var(--space-4);
+    background-color: var(--async-tone-surface);
+    color: var(--async-tone);
+
+    transition:
+        transform var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-standard),
+        color var(--duration-fast) var(--ease-standard);
+
+    @include mx.component-size();
+
+    &__tone--success {
+        --async-tone: var(--color-success);
+        --async-tone-surface: var(--color-success-subtle);
+    }
+
+    &__tone--error {
+        --async-tone: var(--color-error);
+        --async-tone-surface: var(--color-error-subtle);
+    }
+
+    & .ave-text,
+    & .ave-icon {
+        color: inherit;
+    }
+
+    &:hover:not([disabled]) {
+        transform: scale(1.02);
+    }
+
+    &:active:not([disabled]) {
+        transform: scale(0.98);
+    }
+
+    /// Busy statuses disable the click but must keep their tone: the spinner and
+    /// the success tick are feedback, not a greyed-out control.
+    &[disabled] {
+        cursor: default;
+    }
+
+    /// One-shot failure rattle. Duration mirrors `AVE_ASYNC_SHAKE_MS`.
+    &[data-animation="shake"] {
+        animation: ave-async-shake 420ms var(--ease-standard);
+    }
+
+    /// The swap stage. `overflow: hidden` turns the two animated layers into a
+    /// clipping mask, so the leaving content disappears above the button edge
+    /// and the incoming one slides in from below.
+    &__viewport {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        overflow: hidden;
+        padding: 1px 0;
+    }
+
+    &__content {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--async-gap);
+        white-space: nowrap;
+
+        animation: ave-async-content-in var(--duration-fast) var(--ease-out);
+
+        &--leaving {
+            position: absolute;
+            inset: 0;
+            justify-content: center;
+
+            animation: ave-async-content-out var(--duration-fast) var(--ease-out) forwards;
+            pointer-events: none;
+        }
+    }
+
+    &__icon {
+        display: inline-flex;
+
+        /// Busy status: the spinner keeps turning while the action is in flight.
+        &[data-spin="true"] {
+            animation: ave-async-spin 900ms linear infinite;
+        }
+
+        /// Success status: the icon grows out from zero width.
+        &[data-grow="true"] {
+            transform-origin: left center;
+            animation: ave-async-grow var(--duration-fast) var(--ease-out) both;
+        }
+    }
+}
+
+@keyframes ave-async-content-in {
+    from {
+        opacity: 0;
+        translate: 0 100%;
+    }
+
+    to {
+        opacity: 1;
+        translate: 0 0;
+    }
+}
+
+@keyframes ave-async-content-out {
+    from {
+        opacity: 1;
+        translate: 0 0;
+    }
+
+    to {
+        opacity: 0;
+        translate: 0 -100%;
+    }
+}
+
+@keyframes ave-async-grow {
+    from {
+        transform: scaleX(0);
+    }
+
+    to {
+        transform: scaleX(1);
+    }
+}
+
+@keyframes ave-async-shake {
+    0%,
+    100% {
+        translate: 0 0;
+    }
+
+    20% {
+        translate: -4px 0;
+    }
+
+    40% {
+        translate: 4px 0;
+    }
+
+    60% {
+        translate: -3px 0;
+    }
+
+    80% {
+        translate: 3px 0;
+    }
+}
+
+@keyframes ave-async-spin {
+    from {
+        rotate: 0deg;
+    }
+
+    to {
+        rotate: 360deg;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ave-async-action-button {
+        &,
+        &__content,
+        &__icon {
+            animation: none;
+        }
+    }
+}
