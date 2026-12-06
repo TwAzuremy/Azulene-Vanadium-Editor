@@ -96,6 +96,24 @@ export const commands = {
 	 */
 	resetConfigSection: (section: string) => typedError<AppConfig, AppError>(__TAURI_INVOKE("reset_config_section", { section })),
 	/**
+	 *  Copies the picked picture into the user layer and returns its file name.
+	 * 
+	 *  The previous `background.*` file is removed afterwards, so switching from a
+	 *  PNG to a JPEG cannot leave a stale image behind. Returns
+	 *  [`AppError::Validation`] for an unsupported extension, an empty file or one
+	 *  above [`MAX_IMAGE_BYTES`]; filesystem failures surface through
+	 *  [`AppError::from`] on [`FsError`].
+	 */
+	importBackgroundImage: (source: string) => typedError<string, AppError>(__TAURI_INVOKE("import_background_image", { source })),
+	/**
+	 *  Deletes every stored `background.*` file.
+	 * 
+	 *  Removal is deliberately idempotent and independent of `file`: the caller
+	 *  passes the configured name for the log, but the command sweeps all accepted
+	 *  extensions so a config file that lost its extension cannot strand an image.
+	 */
+	removeBackgroundImage: (file: string) => typedError<null, AppError>(__TAURI_INVOKE("remove_background_image", { file })),
+	/**
 	 *  Reads the language pack for `code`; the user layer takes precedence over a
 	 *  bundled resource with the same relative path.
 	 * 
@@ -490,6 +508,32 @@ export type AppConfig = {
 	 *  background colour is translucent; `0` disables the blur.
 	 */
 	background_blur?: number,
+	/**
+	 *  File name of the custom background image, resolved next to
+	 *  `config.json`; an empty string means no image is configured.
+	 */
+	background_image?: string,
+	/**
+	 *  Horizontal focus of the background image as a percentage. The image
+	 *  is painted with `cover`, so the value selects which part survives the
+	 *  crop: `0` shows the left edge, `50` centres it and `100` the right one.
+	 */
+	background_image_x?: number,
+	/**
+	 *  Vertical focus of the background image as a percentage; see
+	 *  [`Self::background_image_x`].
+	 */
+	background_image_y?: number,
+	/**
+	 *  Monotonic stamp of the last upload, used as a cache-busting query on
+	 *  the asset URL. Replacing the picture keeps the file name (`background.<ext>`),
+	 *  so without a stamp the webview would keep showing the cached bytes.
+	 * 
+	 *  `f64` rather than `u64`: Specta refuses 64-bit integers in the
+	 *  TypeScript bindings, and a millisecond timestamp stays far below the
+	 *  2^53 integer range a JavaScript number can hold exactly.
+	 */
+	background_image_stamp?: number | null,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig,
 	editor?: EditorConfig,
@@ -588,6 +632,32 @@ export type ConfigPatch_Deserialize = {
 	 *  background colour is translucent; `0` disables the blur.
 	 */
 	background_blur?: number | null,
+	/**
+	 *  File name of the custom background image, resolved next to
+	 *  `config.json`; an empty string means no image is configured.
+	 */
+	background_image?: string | null,
+	/**
+	 *  Horizontal focus of the background image as a percentage. The image
+	 *  is painted with `cover`, so the value selects which part survives the
+	 *  crop: `0` shows the left edge, `50` centres it and `100` the right one.
+	 */
+	background_image_x?: number | null,
+	/**
+	 *  Vertical focus of the background image as a percentage; see
+	 *  [`Self::background_image_x`].
+	 */
+	background_image_y?: number | null,
+	/**
+	 *  Monotonic stamp of the last upload, used as a cache-busting query on
+	 *  the asset URL. Replacing the picture keeps the file name (`background.<ext>`),
+	 *  so without a stamp the webview would keep showing the cached bytes.
+	 * 
+	 *  `f64` rather than `u64`: Specta refuses 64-bit integers in the
+	 *  TypeScript bindings, and a millisecond timestamp stays far below the
+	 *  2^53 integer range a JavaScript number can hold exactly.
+	 */
+	background_image_stamp?: number | null,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,
@@ -627,6 +697,32 @@ export type ConfigPatch_Serialize = {
 	 *  background colour is translucent; `0` disables the blur.
 	 */
 	background_blur?: number | null,
+	/**
+	 *  File name of the custom background image, resolved next to
+	 *  `config.json`; an empty string means no image is configured.
+	 */
+	background_image?: string | null,
+	/**
+	 *  Horizontal focus of the background image as a percentage. The image
+	 *  is painted with `cover`, so the value selects which part survives the
+	 *  crop: `0` shows the left edge, `50` centres it and `100` the right one.
+	 */
+	background_image_x?: number | null,
+	/**
+	 *  Vertical focus of the background image as a percentage; see
+	 *  [`Self::background_image_x`].
+	 */
+	background_image_y?: number | null,
+	/**
+	 *  Monotonic stamp of the last upload, used as a cache-busting query on
+	 *  the asset URL. Replacing the picture keeps the file name (`background.<ext>`),
+	 *  so without a stamp the webview would keep showing the cached bytes.
+	 * 
+	 *  `f64` rather than `u64`: Specta refuses 64-bit integers in the
+	 *  TypeScript bindings, and a millisecond timestamp stays far below the
+	 *  2^53 integer range a JavaScript number can hold exactly.
+	 */
+	background_image_stamp?: number | null,
 	/**  Window-level keyboard shortcuts. */
 	keymap?: KeymapConfig | null,
 	editor?: EditorConfig | null,

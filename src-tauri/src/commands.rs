@@ -7,6 +7,7 @@
 use tauri::Wry;
 use tauri_specta::{Builder, collect_commands};
 
+mod background;
 mod clipboard;
 pub(crate) mod color_picker;
 mod config;
@@ -29,6 +30,8 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         config::update_config,
         config::reset_config,
         config::reset_config_section,
+        background::import_background_image,
+        background::remove_background_image,
         lang::read_lang,
         fs::list_dir,
         fs::paste_files,

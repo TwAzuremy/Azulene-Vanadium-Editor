@@ -229,6 +229,10 @@ pub fn reset_config_section(
             next.follow_system_theme = defaults.follow_system_theme;
             next.colors = defaults.colors;
             next.background_blur = defaults.background_blur;
+            next.background_image = defaults.background_image;
+            next.background_image_x = defaults.background_image_x;
+            next.background_image_y = defaults.background_image_y;
+            next.background_image_stamp = defaults.background_image_stamp;
         }
         "editor" => next.editor = defaults.editor,
         // Validated above; an explicit arm keeps a future section addition a
@@ -243,6 +247,12 @@ pub fn reset_config_section(
 
     guard.clone_from(&next);
     log::info!("configuration section reset to defaults: section = {section}");
+
+    // The appearance reset drops the background image reference, so the stored
+    // picture would linger unreferenced; sweep it in the same critical section.
+    if section == "appearance" {
+        crate::commands::background::sweep_stored_images(&fs.0);
+    }
 
     Ok(next)
 }

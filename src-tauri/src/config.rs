@@ -289,6 +289,28 @@ config_pair! {
         /// background colour is translucent; `0` disables the blur.
         background_blur: u32 = 8;
 
+        /// File name of the custom background image, resolved next to
+        /// `config.json`; an empty string means no image is configured.
+        background_image: String = String::new();
+
+        /// Horizontal focus of the background image as a percentage. The image
+        /// is painted with `cover`, so the value selects which part survives the
+        /// crop: `0` shows the left edge, `50` centres it and `100` the right one.
+        background_image_x: u32 = 50;
+
+        /// Vertical focus of the background image as a percentage; see
+        /// [`Self::background_image_x`].
+        background_image_y: u32 = 50;
+
+        /// Monotonic stamp of the last upload, used as a cache-busting query on
+        /// the asset URL. Replacing the picture keeps the file name (`background.<ext>`),
+        /// so without a stamp the webview would keep showing the cached bytes.
+        ///
+        /// `f64` rather than `u64`: Specta refuses 64-bit integers in the
+        /// TypeScript bindings, and a millisecond timestamp stays far below the
+        /// 2^53 integer range a JavaScript number can hold exactly.
+        background_image_stamp: f64 = 0.0;
+
         /// Window-level keyboard shortcuts.
         keymap: KeymapConfig = KeymapConfig::default();
 

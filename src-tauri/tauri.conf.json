@@ -24,7 +24,11 @@
         ],
         "security": {
             "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self'",
-            "dangerousDisableAssetCspModification": false
+            "dangerousDisableAssetCspModification": false,
+            "assetProtocol": {
+                "enable": true,
+                "scope": ["$APPDATA/**"]
+            }
         }
     },
     "bundle": {
