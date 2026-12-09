@@ -85,6 +85,12 @@
     }
 
     &__slider {
+        /// Length of one full swipe, both phases included, and the easing each
+        /// phase uses. The component reads them from the computed style, so the
+        /// motion stays in the design tokens instead of in TypeScript.
+        --segmented-slide-duration: var(--duration-base);
+        --segmented-slide-easing: var(--ease-standard);
+
         position: absolute;
         top: 0;
         left: 0;
@@ -97,11 +103,10 @@
         border-radius: var(--radius-sm);
         box-shadow: var(--shadow-raised);
 
-        transition:
-            transform var(--duration-fast) var(--ease-out),
-            width var(--duration-fast) var(--ease-out),
-            height var(--duration-fast) var(--ease-out),
-            opacity var(--duration-fast) var(--ease-out);
+        /// The swipe itself is a Web Animation (two phases with their own
+        /// easing, cancellable mid-flight); a transition on the same properties
+        /// would fight it. Only the fade in and out is left to CSS.
+        transition: opacity var(--duration-fast) var(--ease-out);
     }
 
     &[data-direction="horizontal"] {
