@@ -88,8 +88,8 @@
         /// Length of one full swipe, both phases included, and the easing each
         /// phase uses. The component reads them from the computed style, so the
         /// motion stays in the design tokens instead of in TypeScript.
-        --segmented-slide-duration: var(--duration-base);
-        --segmented-slide-easing: var(--ease-standard);
+        --segmented-slide-duration: var(--spring-slide-duration);
+        --segmented-slide-easing: var(--spring-slide);
 
         position: absolute;
         top: 0;

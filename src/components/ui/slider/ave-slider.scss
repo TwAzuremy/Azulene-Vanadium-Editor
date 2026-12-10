@@ -49,7 +49,7 @@
 
         // Clicking the track slides the fill and the thumb together; a drag
         // must not lag behind the pointer, so `[data-dragging]` below drops it.
-        transition: width var(--duration-fast) var(--ease-out);
+        transition: width var(--spring-slide-duration) var(--spring-slide);
     }
 
     &__thumb {
@@ -78,14 +78,30 @@
         // The thumb is a drag handle, not a hover target with its own layout.
         display: block;
 
-        transition: left var(--duration-fast) var(--ease-out);
+        transition:
+            left var(--spring-touch-duration) var(--spring-touch),
+            scale var(--spring-touch-duration) var(--spring-touch),
+            box-shadow var(--duration-fast) var(--ease-out);
+    }
+
+    // Grabbing the thumb shrinks it under the finger, releasing lets the spring
+    // bring it back: the only "weight" cue a drag handle needs.
+    &[data-dragging="true"] &__thumb {
+        scale: 0.92;
     }
 
     // While dragging, the thumb is pinned to the pointer: any easing would make
     // it trail behind. Keyboard steps keep the transition — they are jumps too.
-    &[data-dragging="true"] &__track--active,
-    &[data-dragging="true"] &__thumb {
+    &[data-dragging="true"] &__track--active {
         transition: none;
+    }
+
+    // The pinned thumb still animates its own weight: `left` snaps, `scale`
+    // keeps the spring so the grab and the release both read as mass.
+    &[data-dragging="true"] &__thumb {
+        transition:
+            scale var(--spring-touch-duration) var(--spring-touch),
+            box-shadow var(--duration-fast) var(--ease-out);
     }
 
     &__tooltip--trigger {

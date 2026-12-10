@@ -303,7 +303,13 @@ const AveCheckbox = Object.assign(
                     {
                         strokeDashoffset: 0,
                         duration: checkDuration,
-                        ease: "power2.out",
+                        // GSAP has no CSS `linear()` parser, so the tick lands
+                        // on `back.out(2)`: 12.7% overshoot against
+                        // `spring-touch`'s 12.6%, which reads as the same
+                        // "snapped into place" finish. Reversing plays the
+                        // same curve backwards, so unchecking still retracts
+                        // smoothly instead of fading.
+                        ease: "back.out(2)",
                     },
                     CHECK_DELAY,
                 );

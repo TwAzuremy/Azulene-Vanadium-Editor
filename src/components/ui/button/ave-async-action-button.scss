@@ -27,7 +27,7 @@
     color: var(--async-tone);
 
     transition:
-        transform var(--duration-fast) var(--ease-out),
+        scale var(--spring-touch-duration) var(--spring-touch),
         background-color var(--duration-fast) var(--ease-standard),
         color var(--duration-fast) var(--ease-standard);
 
@@ -49,11 +49,14 @@
     }
 
     &:hover:not([disabled]) {
-        transform: scale(1.02);
+        scale: 1.02;
     }
 
     &:active:not([disabled]) {
-        transform: scale(0.98);
+        scale: 0.98;
+
+        // Same press rule as the plain button: land inside the click.
+        transition: scale var(--duration-press) var(--ease-press);
     }
 
     /// Busy statuses disable the click but must keep their tone: the spinner and
@@ -80,17 +83,19 @@
         /// button reads as flashing on click. `color` still eases the hover tint,
         /// which is the only colour change this status actually has.
         transition:
-            transform var(--duration-fast) var(--ease-out),
+            scale var(--spring-touch-duration) var(--spring-touch),
             color var(--duration-fast) var(--ease-standard);
 
         &:hover:not([disabled]) {
             --async-tone: var(--color-brand);
 
-            transform: scale(1.05);
+            scale: 1.05;
         }
 
         &:active:not([disabled]) {
-            transform: scale(0.95);
+            scale: 0.95;
+
+            transition: scale var(--duration-press) var(--ease-press);
         }
 
         &[disabled] {
@@ -140,10 +145,11 @@
             animation: ave-async-spin 900ms linear infinite;
         }
 
-        /// Success status: the icon grows out from zero width.
+        /// Success status: the icon grows out from zero width. The touch spring
+        /// makes the tick arrive with a small settle instead of a hard stop.
         &[data-grow="true"] {
             transform-origin: left center;
-            animation: ave-async-grow var(--duration-fast) var(--ease-out) both;
+            animation: ave-async-grow var(--spring-touch-duration) var(--spring-touch) both;
         }
     }
 }
@@ -174,11 +180,11 @@
 
 @keyframes ave-async-grow {
     from {
-        transform: scaleX(0);
+        scale: 0 1;
     }
 
     to {
-        transform: scaleX(1);
+        scale: 1 1;
     }
 }
 

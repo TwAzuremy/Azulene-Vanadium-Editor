@@ -28,11 +28,13 @@
         }
     }
 
+    // `scale` rather than `transform`: the button's own press offset and any
+    // transform a parent writes (the file tab's FLIP) must not fight this.
     &[data-animate="on"]:not([disabled]):hover {
-        transform: scale(1.05);
+        scale: 1.05;
     }
 
     &[data-animate="on"]:not([disabled]):active {
-        transform: scale(0.95);
+        scale: 0.95;
     }
 }

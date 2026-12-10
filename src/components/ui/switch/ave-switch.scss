@@ -92,15 +92,31 @@
             border-radius: calc(var(--switch-thumb-size) / 2);
             box-shadow: 0 1px 2px var(--color-shadow);
 
-            transition: left var(--duration-fast) var(--ease-standard);
+            /**
+             * The thumb is placed once and moved with `translate`, not `left`:
+             * the offset is then a compositor-only property, and the spring can
+             * overshoot it by ~12% (≈2.5px on a 20px travel) without re-laying
+             * out the track. The squeeze is a separate, shorter transition so
+             * pressing reads instantly while the release settles.
+             */
+            transition:
+                translate var(--spring-touch-duration) var(--spring-touch),
+                scale var(--duration-press) var(--ease-press);
         }
+    }
+
+    &:active &__track::after {
+        scale: 1.06 0.9;
     }
 
     &__input:checked + &__track {
         background: var(--color-brand);
 
         &::after {
-            left: calc(var(--switch-width) - var(--switch-thumb-size) - var(--switch-padding));
+            translate: calc(
+                    var(--switch-width) - var(--switch-thumb-size) - var(--switch-padding) * 2
+                )
+                0;
         }
     }
 

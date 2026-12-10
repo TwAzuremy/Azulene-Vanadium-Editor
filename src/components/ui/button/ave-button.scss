@@ -18,7 +18,16 @@
 
     border-radius: var(--button-radius);
     padding: var(--button-padding);
-    transition: transform var(--duration-fast) var(--ease-out);
+
+    // Pressing has to land inside the click: 90ms on a sharp curve. Releasing is
+    // the touch spring, so letting go feels lighter than pushing down.
+    transition:
+        scale var(--spring-touch-duration) var(--spring-touch),
+        background-color var(--duration-base) var(--ease-standard);
+
+    &[data-animate="on"]:not([disabled]):active {
+        transition: scale var(--duration-press) var(--ease-press);
+    }
 
     cursor: pointer;
 
