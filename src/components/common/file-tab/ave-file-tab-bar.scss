@@ -40,7 +40,23 @@
         user-select: none;
 
         // Tabs move by transform so a slot taken or returned can animate.
-        transition: transform var(--duration-fast) var(--ease-standard);
+        transition:
+            transform var(--duration-fast) var(--ease-standard),
+            scale var(--duration-overlay) var(--ease-enter),
+            opacity var(--duration-overlay) var(--ease-enter);
+
+        // A closing tab shrinks in place first; the bar keeps it one exit
+        // duration so the remaining tabs do not snap left underneath it.
+        &[data-closing="true"] {
+            scale: 0.94;
+
+            opacity: 0;
+            pointer-events: none;
+
+            transition:
+                scale var(--duration-micro) var(--ease-exit),
+                opacity var(--duration-micro) var(--ease-exit);
+        }
 
         &:first-child {
             margin-left: 0;
@@ -116,6 +132,17 @@
 
     .ave-divider {
         height: 100%;
+    }
+}
+
+// Only a tab's first paint starts small: `@starting-style` applies to elements
+// entering the tree, so the tabs already open when the bar mounts do not all
+// animate at once. Browsers without support simply paint the tab in place.
+@starting-style {
+    .ave-file-tab-bar__tab {
+        scale: 0.96;
+
+        opacity: 0;
     }
 }
 

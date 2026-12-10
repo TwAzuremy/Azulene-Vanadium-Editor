@@ -17,6 +17,12 @@ type AveFileTabItemProps = {
     /** Whether this tab is the one being dragged; rendered as `data-dragging`. */
     dragging?: boolean;
 
+    /**
+     * Whether this tab is playing its close shrink; rendered as `data-closing`.
+     * The tab is still in the store while this is set, so it keeps its slot.
+     */
+    closing?: boolean;
+
     /** Selects the tab; the active state itself is owned by the caller. */
     onSelect?: (tabId: string) => void;
 
@@ -55,6 +61,7 @@ function AveFileTabItem({
     name,
     active = false,
     dragging = false,
+    closing = false,
     onSelect,
     onClose,
     onPointerDown,
@@ -85,6 +92,7 @@ function AveFileTabItem({
             data-context-menu={"enable"}
             data-active={String(active)}
             data-dragging={dragging ? "true" : void 0}
+            data-closing={closing ? "true" : void 0}
             title={tabId}
             onClick={() => onSelect?.(tabId)}
             onPointerDown={onPointerDown}

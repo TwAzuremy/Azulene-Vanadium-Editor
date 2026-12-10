@@ -13,6 +13,8 @@ import { useFileTabStore } from "@/stores/fileTab.ts";
 import { useContextMenuProvider } from "@/stores/contextMenu.ts";
 import { useFileTabReorder } from "@features/file-tab/useFileTabReorder.ts";
 import { closeDocument, requestEditorFocus } from "@features/editor/session.ts";
+import { getCssVar } from "@lib/dom/css.ts";
+import { stringToMilliseconds } from "@lib/convert/time.ts";
 
 /** Distance in pixels the list moves for one click on an arrow button. */
 const SCROLL_STEP = 192;
@@ -39,6 +41,13 @@ function AveFileTabBar() {
         onMove: moveFileTab,
         ghostRef,
     });
+
+    /**
+     * Tabs that are playing their close shrink. The ref is the source of truth so
+     * a second close on the same tab is a no-op; the state only exists to repaint.
+     */
+    const closingRef = useRef<Set<string>>(new Set());
+    const [closingIds, setClosingIds] = useState<ReadonlySet<string>>(() => new Set<string>());
 
     /**
      * The tabs as the bar draws them while one of them is dragged.
@@ -122,7 +131,25 @@ function AveFileTabBar() {
 
     // Stable identities keep `memo(AveFileTabItem)` useful: an inline arrow here
     // would re-render every tab on each bar render.
-    const closeFileTab = useCallback((tabId: string) => void closeDocument(tabId), []);
+    //
+    // Closing is delayed by one exit duration. The tab has already left the store
+    // by then; until it does, it keeps its slot and plays its shrink, so the
+    // strip does not snap the remaining tabs into place first.
+    const closeFileTab = useCallback((tabId: string) => {
+        if (closingRef.current.has(tabId)) return;
+
+        closingRef.current.add(tabId);
+        setClosingIds(new Set(closingRef.current));
+
+        const exitMs = stringToMilliseconds(getCssVar("--duration-micro")) ?? 120;
+
+        window.setTimeout(() => {
+            void closeDocument(tabId);
+
+            closingRef.current.delete(tabId);
+            setClosingIds(new Set(closingRef.current));
+        }, exitMs);
+    }, []);
 
     /**
      * Clicking a tab moves focus to the tab strip. Re-selecting the active tab
@@ -166,6 +193,7 @@ function AveFileTabBar() {
                         name={tab.name}
                         active={tab.id === activeTabId}
                         dragging={tab.id === draggingId}
+                        closing={closingIds.has(tab.id)}
                         onPointerDown={onPointerDown}
                         onSelect={selectTab}
                         onClose={closeFileTab}
