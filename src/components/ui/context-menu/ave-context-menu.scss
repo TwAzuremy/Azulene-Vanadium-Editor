@@ -15,11 +15,12 @@
     pointer-events: none;
 
     /**
-     * Grow out of the pointer: `left`/`top` are the click position (clamped at
-     * the viewport edge), so the top-left corner *is* the origin of the menu.
-     * A 4% scale over ~150–200px is 6–8px of travel, enough to read as "this
-     * came from where I clicked" without any panel-shaped bounce — L2 layers
-     * never spring (docs/motion §4.4).
+     * Grow out of the pointer. The renderer writes `--menu-origin-x/y` as the
+     * click position in the panel's own box; the fallback keeps the corner
+     * nearest the clamped position when nothing has written them yet. A 4%
+     * scale over ~150–200px is 6–8px of travel, enough to read as "this came
+     * from where I clicked" without any panel-shaped bounce — L2 layers never
+     * spring (docs/motion §4.4).
      */
     transform-origin: var(--menu-origin-x, 0) var(--menu-origin-y, 0);
 

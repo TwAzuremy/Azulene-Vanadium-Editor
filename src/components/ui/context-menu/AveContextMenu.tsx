@@ -80,6 +80,14 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
             // viewport simply starts at its top-left corner.
             const next = { x: Math.min(x, maxX), y: Math.min(y, maxY) };
 
+            // Scale the panel out of the pointer, not out of whichever corner
+            // ended up nearest the viewport edge: the origin is the click in the
+            // panel's own box, clamped for a caller that pinned the menu.
+            const originX = Math.min(Math.max(x - next.x, 0), menu.offsetWidth);
+            const originY = Math.min(Math.max(y - next.y, 0), menu.offsetHeight);
+            menu.style.setProperty("--menu-origin-x", `${originX}px`);
+            menu.style.setProperty("--menu-origin-y", `${originY}px`);
+
             setOffset((previous) =>
                 previous.x === next.x && previous.y === next.y ? previous : next,
             );
