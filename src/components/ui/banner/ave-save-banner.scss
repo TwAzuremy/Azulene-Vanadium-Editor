@@ -1,9 +1,6 @@
 .ave-save-banner {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-
-    padding: var(--space-2) var(--space-4);
+    display: grid;
+    grid-template-rows: 0fr;
 
     border-bottom: 1px solid var(--color-border);
     background: var(--color-warning-subtle);
@@ -11,8 +8,53 @@
     font-size: var(--font-size-sm);
     color: var(--color-text-secondary);
 
+    // The strip grows a row from 0 to its content height, so the editor below
+    // slides instead of jumping. `grid-template-rows` is animated rather than
+    // `height` so the row can track its content without a measured value.
+    transition:
+        grid-template-rows var(--duration-overlay) var(--ease-exit),
+        background-color var(--duration-base) var(--ease-standard);
+
+    &[data-open="true"] {
+        grid-template-rows: 1fr;
+
+        transition-timing-function: var(--ease-enter), var(--ease-standard);
+    }
+
     &[data-kind="failed"] {
         background: var(--color-error-subtle);
+    }
+
+    // Same 2px shake the failure toast uses; a failed save is the same bad news.
+    &[data-kind="failed"][data-open="true"] &__inner {
+        animation: ave-save-banner-shake 260ms var(--ease-standard) 1;
+    }
+
+    &__inner {
+        overflow: hidden;
+        min-height: 0;
+
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+
+        padding: var(--space-2) var(--space-4);
+
+        opacity: 0;
+
+        transition: opacity var(--duration-overlay) var(--ease-exit);
+    }
+
+    &[data-open="true"] &__inner {
+        opacity: 1;
+
+        // The text arrives just after the row starts opening, so the strip is
+        // already a strip when the words appear.
+        transition: opacity var(--duration-micro) var(--ease-enter) 60ms;
+    }
+
+    &[data-closing="true"] &__inner {
+        opacity: 0;
     }
 
     .ave-icon {
@@ -23,5 +65,20 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+}
+
+@keyframes ave-save-banner-shake {
+    0%,
+    100% {
+        translate: 0 0;
+    }
+
+    25% {
+        translate: -2px 0;
+    }
+
+    75% {
+        translate: 2px 0;
     }
 }
