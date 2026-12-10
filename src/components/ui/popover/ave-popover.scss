@@ -47,19 +47,31 @@
         }
     }
 
-    &[data-open="true"] &__trigger--animation {
+    // Both open rules are keyed off the trigger's own state rather than the root's:
+    // a portalled panel sits outside the root and an ancestor selector would not
+    // reach it.
+    &__trigger[data-open="true"] &__trigger--animation {
         opacity: 1;
 
         transition: opacity var(--duration-fast) var(--ease-enter);
     }
 
-    &[data-open="true"] &__trigger {
+    &__trigger[data-open="true"] {
         grid-template-rows: 1fr;
         grid-template-columns: 1fr;
         border-radius: var(--popover-radius);
         pointer-events: auto;
 
         z-index: var(--z-index-popover);
+    }
+
+    // A portalled panel is teleported to `body`, so it inherits neither the
+    // variables above nor a caller's override of them: give it its own resting
+    // values. `:where()` keeps this rule at zero specificity so a caller can
+    // still retune them on the panel itself (see `ave-color-picker.scss`).
+    &__trigger:where([data-portal="true"]) {
+        --popover-distance: var(--space-2);
+        --popover-radius: var(--radius-md);
     }
 
     $placement: (top, bottom, left, right);

@@ -253,7 +253,10 @@ function AveColorPicker({
             data-disabled={disabled || undefined}
             {...props}
         >
-            <AvePopover placement={"bottom"} alignment={"end"}>
+            {/* Portalled: the picker often sits at the bottom of a scrolling
+                settings page, where an in-flow panel would be clipped by the
+                scroller and would extend its scrollable area. */}
+            <AvePopover placement={"bottom"} alignment={"start"} portal={true}>
                 <AvePopover.Content>
                     <div className={"ave-color-picker__block"}>
                         <span
@@ -262,7 +265,7 @@ function AveColorPicker({
                         />
                     </div>
                 </AvePopover.Content>
-                <AvePopover.Trigger>
+                <AvePopover.Trigger className={"ave-color-picker__popover"}>
                     <div className={"ave-color-picker__selector"} style={selectorStyle}>
                         <div
                             className={"ave-color-picker__selector__panel"}

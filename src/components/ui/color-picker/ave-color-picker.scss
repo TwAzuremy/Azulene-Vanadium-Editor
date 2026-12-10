@@ -2,8 +2,6 @@
 
 .ave-color-picker {
     --color-picker-block-padding: var(--space-2);
-    --color-picker-selector-size: 256px;
-    --color-picker-slider-size: 16px;
 
     @include mx.component-size;
 
@@ -21,23 +19,37 @@
 
         // The chequerboard sits behind the swatch, so a translucent colour reads as
         // translucent instead of blending into the surface colour.
-        background-image: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%);
-        background-size: 12px 12px;
-        background-clip: content-box;
+        //
+        // It is painted by a pseudo element rather than as this block's own
+        // background: `background-clip: content-box` clips to a square, so the board
+        // would keep its own square corners and stick out around the swatch's rounded
+        // ones — four white notches that only show against a dark surface. The pseudo
+        // element is inset to exactly the swatch's box and given the swatch's radius,
+        // so both rounded outlines coincide.
+        &::before {
+            content: "";
+
+            position: absolute;
+            inset: var(--color-picker-block-padding);
+
+            border-radius: calc(var(--radius-md) - var(--color-picker-block-padding));
+            background-image: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%);
+            background-size: 12px 12px;
+        }
     }
 
     &__swatch {
         display: block;
+
+        // Above the block's chequerboard pseudo element: both are positioned boxes,
+        // so the one later in the tree paints on top.
+        position: relative;
 
         width: 100%;
         height: 100%;
 
         border: 1px solid var(--color-text-secondary);
         border-radius: calc(var(--radius-md) - var(--color-picker-block-padding));
-    }
-
-    .ave-popover {
-        --popover-radius: var(--radius-lg) 0 var(--radius-lg) var(--radius-lg);
     }
 
     &__selector {
@@ -126,6 +138,22 @@
         margin: 0;
         background: transparent;
     }
+}
+
+/// The picker's panel is portalled to `body` (`portal` on the popover), so it is
+/// no longer a descendant of `.ave-color-picker`: everything the panel's content
+/// needs has to be declared on the panel's own class. The corner that grows out
+/// of the swatch stays square.
+.ave-popover__trigger.ave-color-picker__popover {
+    --color-picker-selector-size: 256px;
+    --color-picker-slider-size: 16px;
+    --popover-radius: 0 var(--radius-lg) var(--radius-lg);
+}
+
+/// The panel flips above the swatch when there is no room below it; the squared
+/// corner points at the anchor, so it has to move to the bottom edge with it.
+.ave-popover__trigger.ave-color-picker__popover[data-placement="top"] {
+    --popover-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 0;
 }
 
 /// Live readout while a screen pick is running. Portalled to `body`, so it sits

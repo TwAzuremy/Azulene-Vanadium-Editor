@@ -10,6 +10,7 @@ import React, {
     useRef,
     useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { combinedClassName } from "@lib/dom/className.ts";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 
@@ -50,11 +51,29 @@ export type AvePopoverProps = {
      * on any ancestor scroll while open, because the anchor may move under them.
      *
      * A transformed ancestor becomes the containing block of a fixed element and
-     * would clip it again, so keep the popover outside such an ancestor.
+     * would clip it again, so keep the popover outside such an ancestor — or pass
+     * {@link AvePopoverProps.portal}, which removes the panel from that ancestor
+     * entirely.
      *
      * @default "absolute"
      */
     strategy?: "absolute" | "fixed";
+
+    /**
+     * Renders the panel into the page's `<body>` instead of inside the popover
+     * root, so neither a scroller's `overflow` can clip it nor its size can
+     * extend the scrollable area. Implies the fixed positioning of
+     * {@link AvePopoverProps.strategy}: the panel is placed from the anchor's
+     * measured box, is layered with `--z-index-floating` (a portalled panel leaves
+     * every ancestor stacking context), and the root tracks it separately for the
+     * outside-press check.
+     *
+     * Use it for panels that open inside a scroll container or a clipping frame —
+     * a dropdown in a settings page, a colour picker in a panel.
+     *
+     * @default false
+     */
+    portal?: boolean;
 
     /**
      * Controlled open state. When provided, the popover never applies a change on
@@ -104,6 +123,31 @@ type AvePopoverContextValue = {
      * anchor and knows when layout moves it.
      */
     panelStyle?: React.CSSProperties;
+
+    /**
+     * The side of the anchor the panel actually sits on while it is pinned to the
+     * viewport — {@link AvePopoverProps.placement}, possibly mirrored to stay in
+     * view. The trigger mirrors it as `data-placement`, so a panel with a squared
+     * corner cut to point at its anchor can follow the flip.
+     */
+    resolvedPlacement?: AvePopoverPlacement;
+
+    /** Whether {@link AvePopoverTrigger} should render the panel into `document.body`. */
+    portal: boolean;
+
+    /**
+     * Whether the popover is open. The trigger mirrors it as `data-open` because a
+     * portalled panel cannot be reached from the root's state through an ancestor
+     * selector.
+     */
+    open: boolean;
+
+    /**
+     * Registers the panel node with the root. A portalled panel is not a descendant
+     * of the root, so the outside-press check cannot reach it through the DOM and
+     * needs the node handed over explicitly.
+     */
+    setPanel: (node: HTMLDivElement | null) => void;
 };
 
 const AvePopoverContext = createContext<AvePopoverContextValue | null>(null);
@@ -253,20 +297,32 @@ function readPopoverDistance(element: HTMLElement): number {
     return Number.isFinite(distance) ? distance : POPOVER_DISTANCE_FALLBACK;
 }
 
+/** Gap the panel keeps from the viewport edge before it is flipped or clamped. */
+const VIEWPORT_MARGIN = 8;
+
 /**
  * Viewport coordinates for a fixed panel, derived from the anchor's measured box.
  *
- * Centering uses `transform` percentages rather than measured panel dimensions:
- * a percentage translate resolves against the element's own size, so the panel
- * lands at its final spot on the first paint — before the open transition has
- * given it a size to measure.
+ * The panel is pinned numerically on both axes instead of being centred with
+ * percentage transforms, so the whole box can be clamped inside the viewport — a
+ * wide panel anchored near the edge would otherwise slide past the window edge
+ * with no way to pull it back.
+ *
+ * Sizes come from the panel's scroll box (its natural content size) rather than its
+ * border box: while closed, or mid-transition, the border box is collapsed, but the
+ * content is already laid out at its final size, so clamping against it is exact on
+ * the very first paint.
  */
 function getFixedPanelStyle(
     anchor: DOMRect,
     placement: AvePopoverPlacement,
     alignment: AvePopoverAlignment,
     distance: number,
+    panel: HTMLElement | null,
 ): React.CSSProperties {
+    const width = panel?.scrollWidth ?? 0;
+    const height = panel?.scrollHeight ?? 0;
+
     // Every side is pinned explicitly: the stylesheet's absolute placement rules
     // set some of them, and a leftover edge would fight the coordinates below.
     const style: React.CSSProperties = {
@@ -277,18 +333,22 @@ function getFixedPanelStyle(
         left: "auto",
     };
 
+    /** Pulls `start` back inside `[VIEWPORT_MARGIN, viewport - size - VIEWPORT_MARGIN]`. */
+    const clamp = (start: number, size: number, viewport: number) =>
+        Math.max(VIEWPORT_MARGIN, Math.min(start, viewport - size - VIEWPORT_MARGIN));
+
     if (placement === "top" || placement === "bottom") {
         if (placement === "top") style.bottom = window.innerHeight - anchor.top + distance;
         else style.top = anchor.bottom + distance;
 
-        if (alignment === "start") style.left = anchor.left;
-        else if (alignment === "center") {
-            style.left = anchor.left + anchor.width / 2;
-            style.transform = "translateX(-50%)";
-        } else {
-            style.left = anchor.right;
-            style.transform = "translateX(-100%)";
-        }
+        const aligned =
+            alignment === "start"
+                ? anchor.left
+                : alignment === "center"
+                  ? anchor.left + anchor.width / 2 - width / 2
+                  : anchor.right - width;
+
+        style.left = clamp(aligned, width, window.innerWidth);
 
         return style;
     }
@@ -296,16 +356,47 @@ function getFixedPanelStyle(
     if (placement === "left") style.right = window.innerWidth - anchor.left + distance;
     else style.left = anchor.right + distance;
 
-    if (alignment === "start") style.top = anchor.top;
-    else if (alignment === "center") {
-        style.top = anchor.top + anchor.height / 2;
-        style.transform = "translateY(-50%)";
-    } else {
-        style.top = anchor.bottom;
-        style.transform = "translateY(-100%)";
-    }
+    const aligned =
+        alignment === "start"
+            ? anchor.top
+            : alignment === "center"
+              ? anchor.top + anchor.height / 2 - height / 2
+              : anchor.bottom - height;
+
+    style.top = clamp(aligned, height, window.innerHeight);
 
     return style;
+}
+
+/**
+ * Keeps a top/bottom panel inside the viewport by mirroring the placement when the
+ * requested side has no room and the opposite side has more.
+ *
+ * The panel's natural size comes from its scroll box rather than its border box:
+ * while closed (or mid-transition) the border box is collapsed, but the content is
+ * already laid out at its final size inside it, so the very first paint is final
+ * and the panel does not visibly jump after opening.
+ *
+ * Left/right placements are returned untouched: a horizontal flip has no obvious
+ * reading and is left to the caller's own placement choice.
+ */
+function resolveFixedPlacement(
+    placement: AvePopoverPlacement,
+    anchor: DOMRect,
+    panel: HTMLElement | null,
+    distance: number,
+): AvePopoverPlacement {
+    if (placement !== "top" && placement !== "bottom") return placement;
+    if (panel === null) return placement;
+
+    const height = panel.scrollHeight;
+    const spaceBelow = window.innerHeight - anchor.bottom - distance - VIEWPORT_MARGIN;
+    const spaceAbove = anchor.top - distance - VIEWPORT_MARGIN;
+
+    if (placement === "bottom" && height > spaceBelow && spaceAbove > spaceBelow) return "top";
+    if (placement === "top" && height > spaceAbove && spaceBelow > spaceAbove) return "bottom";
+
+    return placement;
 }
 
 /**
@@ -313,25 +404,48 @@ function getFixedPanelStyle(
  *
  * The outer wrapper is the positioned box the stylesheet moves around, so a
  * caller-supplied `className` lands there. Under the fixed strategy the root also
- * hands down the viewport coordinates for that box. The panel content sits one
- * level deeper, inside `div.ave-popover__trigger--animation`, which the stylesheet
- * animates independently of the positioning; visibility itself is driven entirely
- * by the root's `data-open`.
+ * hands down the viewport coordinates for that box; with `portal` the wrapper is
+ * instead teleported to `document.body` and carries `data-portal="true"`. The
+ * panel content sits one level deeper, inside
+ * `div.ave-popover__trigger--animation`, which the stylesheet animates
+ * independently of the positioning; visibility itself is driven entirely by the
+ * root's `data-open`.
  */
 const AvePopoverTrigger = forwardRef<HTMLDivElement, AvePopoverTriggerProps>(
     ({ className, style, children, ...props }, ref) => {
-        const { panelStyle } = useAvePopoverContext("AvePopover.Trigger");
+        const { open, panelStyle, portal, resolvedPlacement, setPanel } =
+            useAvePopoverContext("AvePopover.Trigger");
 
-        return (
+        // Hands the node to the root (outside-press check) and to the caller (a
+        // portalled panel is placed by inline coordinates, so a caller-measured ref
+        // stays useful). Memoised so React does not detach it on every render.
+        const setTriggerRef = useCallback(
+            (node: HTMLDivElement | null) => {
+                setPanel(node);
+
+                if (typeof ref === "function") ref(node);
+                else if (ref) ref.current = node;
+            },
+            [ref, setPanel],
+        );
+
+        const panel = (
             <div
                 {...props}
-                ref={ref}
+                ref={setTriggerRef}
                 className={combinedClassName("ave-popover__trigger", className)}
+                data-portal={portal ? "true" : void 0}
+                data-placement={resolvedPlacement}
+                data-open={String(open)}
                 style={panelStyle === void 0 ? style : { ...style, ...panelStyle }}
             >
                 <div className="ave-popover__trigger--animation">{children}</div>
             </div>
         );
+
+        // A portalled panel leaves the popover root, so no scrolling or clipping
+        // ancestor can cut it off; its fixed coordinates come from the root.
+        return portal ? createPortal(panel, document.body) : panel;
     },
 );
 
@@ -347,9 +461,15 @@ const AvePopoverTrigger = forwardRef<HTMLDivElement, AvePopoverTriggerProps>(
  *
  * While open, a pointer press anywhere outside the root dismisses it. The root
  * contains both the wrapped element and the panel, so interacting with either one
- * leaves it open. Boundary correction — flipping or shifting the panel so it stays
- * inside the viewport — is out of scope; the fixed strategy only pins the panel to
- * the viewport instead of the root.
+ * leaves it open; a portalled panel is not a descendant of the root, so the root
+ * also holds the panel node the trigger registers.
+ *
+ * The fixed strategy — and therefore `portal`, which implies it — also keeps the
+ * panel inside the viewport: a top/bottom placement mirrors to the opposite side
+ * when the requested side has no room and the other side has more, and the cross
+ * axis shifts back inside the window edge. The side actually used is exposed as
+ * `data-placement` on the trigger, so a panel with a squared corner cut pointing at
+ * its anchor can follow the flip.
  *
  * The parts are split the other way round from the DOM order: {@link AvePopoverContent}
  * wraps the element the user clicks, {@link AvePopoverTrigger} holds the panel. Both
@@ -361,6 +481,7 @@ const AvePopover = Object.assign(
             placement = "top",
             alignment = "center",
             strategy = "absolute",
+            portal = false,
             open,
             defaultOpen = false,
             onOpenChange,
@@ -378,10 +499,25 @@ const AvePopover = Object.assign(
         /** Viewport coordinates of a fixed panel; `undefined` uses the stylesheet. */
         const [panelStyle, setPanelStyle] = useState<React.CSSProperties>();
 
+        /**
+         * The side the panel actually sits on; differs from `placement` once the
+         * panel is mirrored to stay inside the viewport. `undefined` while the
+         * stylesheet owns the placement.
+         */
+        const [resolvedPlacement, setResolvedPlacement] = useState<AvePopoverPlacement>();
+
         // The root node is needed for the outside-press check, while `ref` is the
         // caller's. A memoised callback ref forwards to it without making React
         // detach and re-attach the root on every render.
         const rootRef = useRef<HTMLDivElement>(null);
+
+        // A portalled panel lives outside the root, so the root keeps its node to
+        // treat presses on the panel as inside (see the pointerdown handler below).
+        const panelRef = useRef<HTMLDivElement | null>(null);
+
+        const setPanel = useCallback((node: HTMLDivElement | null) => {
+            panelRef.current = node;
+        }, []);
 
         const setRootRef = useCallback(
             (node: HTMLDivElement | null) => {
@@ -410,8 +546,12 @@ const AvePopover = Object.assign(
             () => ({
                 toggle: () => requestOpenChange(!isOpen),
                 panelStyle,
+                resolvedPlacement,
+                portal,
+                open: isOpen,
+                setPanel,
             }),
-            [isOpen, panelStyle, requestOpenChange],
+            [isOpen, panelStyle, portal, requestOpenChange, resolvedPlacement, setPanel],
         );
 
         // Mounted only while open: a closed popover has nothing to dismiss, and
@@ -424,11 +564,18 @@ const AvePopover = Object.assign(
             // as the user presses elsewhere, even if that press turns into a drag.
             // Capture phase so an outside element that stops propagation still
             // dismisses. Presses on the wrapped element are inside the root, so they
-            // reach its own `onClick` and close it by toggling instead.
+            // reach its own `onClick` and close it by toggling instead; a portalled
+            // panel is checked through the node it registered.
             const handlePointerDown = (event: PointerEvent) => {
                 const root = rootRef.current;
                 if (root === null) return;
-                if (event.target instanceof Node && root.contains(event.target)) return;
+                if (
+                    event.target instanceof Node &&
+                    (root.contains(event.target) ||
+                        panelRef.current?.contains(event.target) === true)
+                ) {
+                    return;
+                }
 
                 requestOpenChange(false);
             };
@@ -443,9 +590,15 @@ const AvePopover = Object.assign(
         // comes from the anchor's measured box and has to follow that box whenever
         // the page or an ancestor scrolls; the layout effect keeps the coordinates
         // in the same commit as the open state, so the first paint is already right.
+        // A portalled panel needs them even while closed: it has left the root's
+        // layout, and it must stay where it was so the exit transition plays there
+        // instead of at the page corner.
         useLayoutEffect(() => {
-            if (!isOpen || strategy !== "fixed") {
+            const needsCoordinates = portal || strategy === "fixed";
+
+            if (!needsCoordinates || (!isOpen && !portal)) {
                 setPanelStyle(void 0);
+                setResolvedPlacement(void 0);
                 return;
             }
 
@@ -453,17 +606,36 @@ const AvePopover = Object.assign(
             if (anchor === null) return;
 
             const update = () => {
+                const anchorRect = anchor.getBoundingClientRect();
+                const distance = readPopoverDistance(anchor);
+                const nextPlacement = resolveFixedPlacement(
+                    placement,
+                    anchorRect,
+                    panelRef.current,
+                    distance,
+                );
+                const coordinates = getFixedPanelStyle(
+                    anchorRect,
+                    nextPlacement,
+                    alignment,
+                    distance,
+                    panelRef.current,
+                );
+
+                setResolvedPlacement(nextPlacement);
+
+                // A portalled panel sits directly under `body`, outside every dialog
+                // stacking context, so it is layered like a portalled menu.
                 setPanelStyle(
-                    getFixedPanelStyle(
-                        anchor.getBoundingClientRect(),
-                        placement,
-                        alignment,
-                        readPopoverDistance(anchor),
-                    ),
+                    portal ? { ...coordinates, zIndex: "var(--z-index-floating)" } : coordinates,
                 );
             };
 
             update();
+
+            // A closed portalled panel only needed its resting coordinates once; it
+            // has nothing to follow until it opens again.
+            if (!isOpen) return;
 
             window.addEventListener("resize", update);
             document.addEventListener("scroll", update, true);
@@ -472,7 +644,7 @@ const AvePopover = Object.assign(
                 window.removeEventListener("resize", update);
                 document.removeEventListener("scroll", update, true);
             };
-        }, [alignment, isOpen, placement, strategy]);
+        }, [alignment, isOpen, placement, portal, strategy]);
 
         return (
             <AvePopoverContext.Provider value={contextValue}>
@@ -482,6 +654,7 @@ const AvePopover = Object.assign(
                     className={combinedClassName("ave-popover", className)}
                     data-placement={placement}
                     data-alignment={alignment}
+                    data-portal={portal ? "true" : void 0}
                     data-open={String(isOpen)}
                 >
                     {children}
