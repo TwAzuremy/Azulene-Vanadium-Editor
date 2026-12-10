@@ -9,13 +9,14 @@ import {
     useRef,
     useState,
 } from "react";
+import { createPortal } from "react-dom";
 import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import type { ComponentSize } from "@type/components/component.type.ts";
 import { combinedClassName } from "@lib/dom/className.ts";
 
-/** Distance between the trigger and the menu, mirrored by the stylesheet. */
+/** Distance between the trigger and the menu, applied by `measure()`. */
 const MENU_GAP = 8;
 /** The menu never touches the window edge. */
 const VIEWPORT_MARGIN = 8;
@@ -104,10 +105,13 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
     const triggerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
     const listId = useId();
 
     const [open, setOpen] = useState(false);
     const [placement, setPlacement] = useState<"top" | "bottom">("bottom");
+    /** Viewport coordinates of the portalled menu; `undefined` keeps it hidden. */
+    const [menuStyle, setMenuStyle] = useState<React.CSSProperties>();
     const [innerValue, setInnerValue] = useState(defaultValue);
     const [query, setQuery] = useState("");
     const [searching, setSearching] = useState(false);
@@ -217,6 +221,18 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
             natural > spaceBelow && natural <= spaceAbove ? "top" : "bottom";
 
         setPlacement(next);
+
+        // The menu is portalled to `body`, so it cannot be positioned by the
+        // stylesheet relative to the trigger any more: the viewport rect has to
+        // be re-measured whenever either side moves. Scroll and resize both
+        // land here, which is what keeps the panel glued to the trigger.
+        setMenuStyle({
+            left: Math.round(rect.left),
+            width: Math.round(rect.width),
+            ...(next === "top"
+                ? { bottom: Math.round(window.innerHeight - rect.top + MENU_GAP) }
+                : { top: Math.round(rect.bottom + MENU_GAP) }),
+        });
     }, []);
 
     useLayoutEffect(() => {
@@ -240,7 +256,9 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
         const onPointerDown = (event: PointerEvent) => {
             const target = event.target;
             if (!(target instanceof Node)) return;
+            // The menu is portalled out of the root, so "inside" has two halves.
             if (rootRef.current?.contains(target) === true) return;
+            if (menuRef.current?.contains(target) === true) return;
 
             closeMenu();
         };
@@ -390,34 +408,43 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
                     }}
                 />
             </div>
-            <div className={"ave-dropdown__menu"} data-placement={placement}>
-                <div ref={contentRef} className={"ave-dropdown__content"}>
-                    <AveScrollContainer horizontal={false} fade={true}>
-                        <div
-                            className={"ave-dropdown__list"}
-                            id={listId}
-                            role={"listbox"}
-                            aria-labelledby={undefined}
-                        >
-                            {filtered.map((option, index) => (
-                                <div
-                                    key={option.value}
-                                    id={`${listId}-${index}`}
-                                    className={"ave-dropdown__option"}
-                                    role={"option"}
-                                    aria-selected={option.value === currentValue}
-                                    aria-disabled={option.disabled || undefined}
-                                    data-index={index}
-                                    data-disabled={option.disabled || undefined}
-                                    onClick={() => selectOption(option)}
-                                >
-                                    {option.label}
-                                </div>
-                            ))}
-                        </div>
-                    </AveScrollContainer>
-                </div>
-            </div>
+            {createPortal(
+                <div
+                    ref={menuRef}
+                    className={"ave-dropdown__menu"}
+                    data-placement={placement}
+                    data-open={open}
+                    style={menuStyle}
+                >
+                    <div ref={contentRef} className={"ave-dropdown__content"}>
+                        <AveScrollContainer horizontal={false} fade={true}>
+                            <div
+                                className={"ave-dropdown__list"}
+                                id={listId}
+                                role={"listbox"}
+                                aria-labelledby={undefined}
+                            >
+                                {filtered.map((option, index) => (
+                                    <div
+                                        key={option.value}
+                                        id={`${listId}-${index}`}
+                                        className={"ave-dropdown__option"}
+                                        role={"option"}
+                                        aria-selected={option.value === currentValue}
+                                        aria-disabled={option.disabled || undefined}
+                                        data-index={index}
+                                        data-disabled={option.disabled || undefined}
+                                        onClick={() => selectOption(option)}
+                                    >
+                                        {option.label}
+                                    </div>
+                                ))}
+                            </div>
+                        </AveScrollContainer>
+                    </div>
+                </div>,
+                document.body,
+            )}
         </div>
     );
 });
