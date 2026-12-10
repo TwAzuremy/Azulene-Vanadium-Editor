@@ -18,23 +18,51 @@
         --tooltip-distance: var(--space-4);
     }
 
+    // The active background is one element that moves between tabs, not a
+    // background toggled per button: a single pill sliding reads as one
+    // selection moving, while two fading backgrounds read as two highlights.
+    &__slider {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: -1;
+
+        border-radius: calc(var(--size-component-md) / 2);
+        background: var(--color-brand-subtle);
+
+        opacity: 0;
+        pointer-events: none;
+
+        // Placement is measured, motion is the scroll/segment spring: it settles
+        // with one small overshoot and cannot be caught mid-flight half-way.
+        transition:
+            translate var(--spring-slide-duration) var(--spring-slide),
+            width var(--spring-slide-duration) var(--spring-slide),
+            height var(--spring-slide-duration) var(--spring-slide);
+    }
+
     .ave-button {
         --button-radius: calc(var(--size-component-md) / 2);
 
-        transition:
-            transform var(--duration-fast) var(--ease-out),
-            background var(--duration-base) var(--ease-standard);
+        // `scale` belongs to the shared button mixin (press feedback); this bar
+        // only owns the background cross-fade under the travelling pill.
+        transition: background var(--duration-base) var(--ease-standard);
     }
 
     &__tab {
-        // The extra `.ave-button` is load-bearing: it outranks the variant class
-        // (`background-color: transparent`) regardless of stylesheet order.
-        &[data-active="true"].ave-button {
-            background: var(--color-brand-subtle);
-        }
-
         &[data-active="true"] .ave-icon {
             color: var(--color-brand);
+
+            // The pill carries the eye; the icon only has to acknowledge the
+            // hand-off with one short pop (1.15 → 1), not a second slideshow.
+            animation: ave-settings-tab-icon-pop var(--spring-touch-duration) var(--spring-touch)
+                both;
         }
+    }
+}
+
+@keyframes ave-settings-tab-icon-pop {
+    from {
+        scale: 1.15;
     }
 }

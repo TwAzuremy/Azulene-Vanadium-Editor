@@ -1,5 +1,5 @@
 import "./ave-settings-tab-bar.scss";
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
@@ -76,13 +76,57 @@ function AveSettingsTabBar<TId extends string>({
 }: AveSettingsTabBarProps<TId>) {
     const { t } = useTranslation();
 
+    const barRef = useRef<HTMLDivElement | null>(null);
+    const sliderRef = useRef<HTMLSpanElement | null>(null);
+
+    // The pill is measured from the active button rather than computed from an
+    // index: its width follows the icon button, which follows the density and the
+    // font. Measured placement means the motion never depends on those numbers.
+    useLayoutEffect(() => {
+        const bar = barRef.current;
+        const slider = sliderRef.current;
+        if (bar === null || slider === null) return;
+
+        const place = (): void => {
+            const active = bar.querySelector<HTMLElement>(
+                '.ave-settings-tab-bar__tab[data-active="true"]',
+            );
+
+            if (active === null) {
+                slider.style.opacity = "0";
+                return;
+            }
+
+            const barRect = bar.getBoundingClientRect();
+            const activeRect = active.getBoundingClientRect();
+
+            slider.style.width = `${activeRect.width}px`;
+            slider.style.height = `${activeRect.height}px`;
+            slider.style.translate = `${activeRect.left - barRect.left}px ${
+                activeRect.top - barRect.top
+            }px`;
+            slider.style.opacity = "1";
+        };
+
+        place();
+
+        // The bar is fixed-size, but a translated label or a density change can
+        // move the active button under it; re-place instead of leaving a stale pill.
+        const observer = new ResizeObserver(place);
+        observer.observe(bar);
+
+        return () => observer.disconnect();
+    }, [activeId, tabs]);
+
     return (
         <div
+            ref={barRef}
             className={combinedClassName("ave-settings-tab-bar", className)}
             role={"tablist"}
             aria-orientation={"horizontal"}
             {...props}
         >
+            <span className={"ave-settings-tab-bar__slider"} ref={sliderRef} aria-hidden={"true"} />
             {tabs.map((tab) => (
                 <AveTooltip
                     key={tab.id}
