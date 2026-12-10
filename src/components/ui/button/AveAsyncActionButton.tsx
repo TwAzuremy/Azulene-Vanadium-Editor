@@ -105,12 +105,21 @@ function AveAsyncActionButton<TStatus extends string = string>({
     /** Status being slid away, if a swap is running. */
     const [leaving, setLeaving] = useState<TStatus | null>(null);
 
+    /**
+     * Whether a status swap has ever happened. The entrance animation is gated
+     * on it: a freshly mounted button must not rise into place — the settings
+     * page mounts it inline, and that mount animation reads as the status
+     * "moving" on its own before the user has done anything.
+     */
+    const [hasSwapped, setHasSwapped] = useState(false);
+
     // Derive during render rather than in an effect so the outgoing content is
     // painted in the same commit as the incoming one — an effect would flash the
     // new status alone for one frame.
     if (status !== visible) {
         setLeaving(visible);
         setVisible(status);
+        setHasSwapped(true);
     }
 
     useEffect(() => {
@@ -132,6 +141,7 @@ function AveAsyncActionButton<TStatus extends string = string>({
                     "ave-async-action-button__content",
                     leavingLayer && "ave-async-action-button__content--leaving",
                 )}
+                data-enter={!leavingLayer && hasSwapped ? "true" : undefined}
                 aria-hidden={leavingLayer ? "true" : undefined}
             >
                 <span

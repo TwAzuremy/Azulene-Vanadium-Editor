@@ -125,7 +125,13 @@
         gap: var(--async-gap);
         white-space: nowrap;
 
-        animation: ave-async-content-in var(--duration-fast) var(--ease-out);
+        /// The swap's entrance. `data-enter` is only set once a swap has
+        /// happened: a freshly mounted button (the settings page mounts it
+        /// inline) must not rise into place, or the mount reads as the status
+        /// moving by itself.
+        &[data-enter="true"] {
+            animation: ave-async-content-in var(--duration-fast) var(--ease-out);
+        }
 
         &--leaving {
             position: absolute;
@@ -225,6 +231,7 @@
     .ave-async-action-button {
         &,
         &__content,
+        &__content[data-enter],
         &__icon {
             animation: none;
         }
