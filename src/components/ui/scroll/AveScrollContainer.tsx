@@ -1,6 +1,7 @@
 import "./ave-scroll-container.scss";
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { combinedClassName } from "@lib/dom/className.ts";
+import { isMotionCollapsed } from "@lib/dom/motion.ts";
 
 /** The two axes a scroll container can scroll along. */
 type AveScrollContainerAxis = "vertical" | "horizontal";
@@ -104,19 +105,6 @@ const EDGE_EPSILON = 1;
  * the cost of overstating the visible fraction, which the native bar does too.
  */
 const MIN_SLIDER_SIZE = 24;
-
-/**
- * Whether the platform was asked to avoid non-essential animation.
- *
- * Track clicks fall back to an instant jump when it returns true: the content
- * still goes where the click points, only the tween is skipped.
- */
-function prefersReducedMotion(): boolean {
-    return (
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-}
 
 /**
  * Bars are painted next to the viewport, not inside it, so wheel gestures that
@@ -561,7 +549,10 @@ const AveScrollContainer = forwardRef<HTMLDivElement, AveScrollContainerProps>(
                 // interrupted by a wheel, a new click or a drag, and the slider
                 // follows through the ordinary scroll events. Dragging the thumb
                 // keeps writing `scrollTop` directly, so it stays immediate.
-                const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+                // The jump reads the token layer: `isMotionCollapsed()` is true
+                // when reduced motion has lowered the durations to 1ms, and the
+                // content still lands under the pointer either way.
+                const behavior: ScrollBehavior = isMotionCollapsed() ? "auto" : "smooth";
 
                 if (axis === "vertical") viewport.scrollTo({ top: scrollOffset, behavior });
                 else viewport.scrollTo({ left: scrollOffset, behavior });

@@ -194,11 +194,6 @@ function readTime(raw: string, fallback: number): number {
     return fallback;
 }
 
-/** Whether the user asked the platform to tone motion down. */
-function prefersReducedMotion(): boolean {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 /**
  * Props for {@link AveSegmented}.
  *
@@ -421,7 +416,7 @@ const AveSegmentedRoot = forwardRef<HTMLDivElement, AveSegmentedProps>(function 
             animationRef.current?.cancel();
             animationRef.current = null;
             slider.style.opacity = "0";
-        } else if (moved && !prefersReducedMotion()) {
+        } else if (moved) {
             swipe(selected, readGeometry(slider, container));
         } else {
             snap(selected);
