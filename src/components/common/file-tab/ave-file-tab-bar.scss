@@ -75,7 +75,7 @@
 
     &__name {
         white-space: nowrap;
-        transition: color var(--duration-theme-switch) var(--ease-standard);
+        transition: color var(--duration-base) var(--ease-standard);
     }
 
     // Save/load mark. A dot is enough for "dirty" and "conflict", a spinner for

@@ -280,9 +280,8 @@
      * ==================================================================== */
 
     --duration-fast: 200ms; // hover, press, micro-interactions
-    --duration-base: 300ms; // color and opacity transitions
+    --duration-base: 300ms; // color, opacity and theme transitions
     --duration-slow: 400ms; // layout changes, entrances
-    --duration-theme-switch: var(--duration-base);
 
     // Standard Material easing for color and theme transitions.
     --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);

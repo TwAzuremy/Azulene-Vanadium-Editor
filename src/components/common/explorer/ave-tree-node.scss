@@ -14,7 +14,7 @@
         border-radius: var(--radius-sm);
 
         color: var(--color-text-primary);
-        transition: background var(--duration-theme-switch) var(--ease-standard);
+        transition: background var(--duration-base) var(--ease-standard);
     }
 
     // The name is a text field only while renaming; otherwise it behaves as a
@@ -34,7 +34,7 @@
 
         color: inherit;
         font-family: var(--font-family-sans), var(--font-family-fallback), sans-serif;
-        transition: color var(--duration-theme-switch) var(--ease-standard);
+        transition: color var(--duration-base) var(--ease-standard);
         cursor: default;
 
         &:not([readonly]) {

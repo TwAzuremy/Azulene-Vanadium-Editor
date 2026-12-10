@@ -47,7 +47,7 @@
         color: inherit;
         font-size: var(--font-size-md);
 
-        transition: color var(--duration-theme-switch) var(--ease-standard);
+        transition: color var(--duration-base) var(--ease-standard);
 
         &[readonly] {
             caret-color: transparent;
@@ -69,7 +69,7 @@
         .ave-icon {
             transition:
                 transform var(--duration-fast) var(--ease-standard),
-                color var(--duration-theme-switch) var(--ease-standard);
+                color var(--duration-base) var(--ease-standard);
         }
     }
 
@@ -163,8 +163,8 @@
         line-height: var(--line-height-base);
 
         transition:
-            color var(--duration-theme-switch) var(--ease-standard),
-            background var(--duration-theme-switch) var(--ease-standard);
+            color var(--duration-base) var(--ease-standard),
+            background var(--duration-base) var(--ease-standard);
 
         &:hover {
             background: var(--color-brand-subtle);

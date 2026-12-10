@@ -36,7 +36,7 @@ const LOGO = `${import.meta.env.BASE_URL}azulene.svg`;
  * View Transitions API: the theme attribute is changed inside
  * `startViewTransition`, then the new snapshot's `clip-path` grows from a
  * zero-radius circle at the element center to one covering the viewport.
- * Duration: `--duration-theme-switch`, 300 ms fallback (the `||` also catches a
+ * Duration: `--duration-base`, 300 ms fallback (the `||` also catches a
  * `0` duration). Requires `document.startViewTransition` and an animatable
  * `::view-transition-new(root)`; without the API the target theme is applied
  * directly, so the switch still happens without the reveal.
@@ -108,7 +108,7 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
                     ],
                 },
                 {
-                    duration: stringToMilliseconds(getCssVar("--duration-theme-switch")) || 300,
+                    duration: stringToMilliseconds(getCssVar("--duration-base")) || 300,
                     pseudoElement: "::view-transition-new(root)",
                 },
             );

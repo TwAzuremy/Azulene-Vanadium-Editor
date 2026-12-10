@@ -53,7 +53,7 @@
         .ave-text {
             color: var(--color-text-secondary);
 
-            transition: color var(--duration-theme-switch) var(--ease-standard);
+            transition: color var(--duration-base) var(--ease-standard);
         }
 
         cursor: pointer;
@@ -61,7 +61,7 @@
 
         /// No font-weight change on selection: it would resize the label and
         /// make the slider animate towards a stale width.
-        transition: color var(--duration-theme-switch) var(--ease-standard);
+        transition: color var(--duration-base) var(--ease-standard);
 
         /// Hover is scoped to unselected segments on purpose: as
         /// `:not([data-disabled]):hover` it scored (0,3,0) and outranked the

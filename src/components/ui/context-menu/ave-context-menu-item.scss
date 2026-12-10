@@ -12,7 +12,7 @@
     border-radius: 8px;
     padding: 0 var(--space-2);
 
-    transition: background var(--duration-theme-switch) var(--ease-standard);
+    transition: background var(--duration-base) var(--ease-standard);
     cursor: pointer;
 
     > .ave-text {
@@ -21,7 +21,7 @@
         color: var(--menu-item-color);
         font-size: var(--font-size-md);
 
-        transition: color var(--duration-theme-switch) var(--ease-standard);
+        transition: color var(--duration-base) var(--ease-standard);
         user-select: none;
     }
 
@@ -29,7 +29,7 @@
     > .ave-context-menu__item-icon .ave-icon {
         color: var(--menu-item-color);
 
-        transition: color var(--duration-theme-switch) var(--ease-standard);
+        transition: color var(--duration-base) var(--ease-standard);
     }
 
     // The open dropdown is a descendant of the row, so `:hover` also covers the
