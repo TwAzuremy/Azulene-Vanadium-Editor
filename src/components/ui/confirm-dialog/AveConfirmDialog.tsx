@@ -2,6 +2,7 @@ import "./ave-confirm-dialog.scss";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useEntered } from "@lib/dom/motion.ts";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveText from "@ui/text/AveText.tsx";
@@ -82,6 +83,16 @@ export type AveConfirmDialogOptions = {
  */
 export type AveConfirmDialogProps = AveConfirmDialogOptions & {
     /**
+     * Plays the exit before the caller unmounts the card. Callers that keep the
+     * element mounted for one transition (the overlay hook does) flip this to
+     * `true` instead of dropping it, so the card fades and shrinks instead of
+     * vanishing in a single frame.
+     *
+     * @default false
+     */
+    closing?: boolean;
+
+    /**
      * Render the card in its own overlay instead of on the global dialog host
      * ({@link AveDialog}).
      *
@@ -126,12 +137,18 @@ function AveConfirmDialog({
     cancelText,
     confirmText,
     overlay = false,
+    closing = false,
     onResult,
 }: AveConfirmDialogProps) {
     const { t } = useTranslation();
     const titleId = useId();
     const contentId = useId();
     const cancelRef = useRef<HTMLButtonElement>(null);
+
+    // Entrance is a transition, not an animation: the card mounts in its hidden
+    // state and flips `data-entered` once the first paint has landed, so the
+    // browser has a start value to interpolate from.
+    const entered = useEntered();
 
     // Move focus into the dialog so a keyboard user is not stranded outside it
     // when Escape, the mask and the X are all disabled. Cancel is focused on
@@ -169,6 +186,8 @@ function AveConfirmDialog({
             aria-modal={"true"}
             aria-labelledby={titleId}
             aria-describedby={contentId}
+            data-entered={entered}
+            data-closing={closing || void 0}
         >
             {closable ? (
                 <header className={"ave-confirm-dialog__header"}>
@@ -238,6 +257,7 @@ function AveConfirmDialog({
     return createPortal(
         <div
             className={"ave-confirm-dialog__overlay"}
+            data-closing={closing || void 0}
             onClick={(event) => {
                 // Same rule as the dialog host: only a click on the layer itself
                 // hit the mask, not one bubbling out of the card.

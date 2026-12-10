@@ -18,6 +18,42 @@
     background: var(--color-surface);
     box-shadow: var(--shadow-overlay);
 
+    /**
+     * The card scales up from 96% behind the mask's own fade. `scale` is an
+     * individual property here because `transform` is taken by the centering
+     * `translate(-50%, -50%)`; writing both would make the two cancel out.
+     *
+     * The hidden state is the base rule and `[data-entered]` is flipped by the
+     * component one frame after mount, so the entrance is a transition rather
+     * than an `animation` (interruptible, and reduced-motion degrades it to a
+     * jump). Modals never spring (docs/motion §4.4).
+     */
+    opacity: 0;
+    scale: 0.96;
+
+    transition:
+        opacity var(--duration-overlay) var(--ease-exit),
+        scale var(--duration-overlay) var(--ease-exit);
+
+    &[data-entered="true"] {
+        opacity: 1;
+        scale: 1;
+
+        transition:
+            opacity var(--duration-base) var(--ease-enter),
+            scale var(--duration-base) var(--ease-enter);
+    }
+
+    /* Exiting: the dialog host keeps the content mounted for one `--duration-base`. */
+    &[data-closing="true"] {
+        opacity: 0;
+        scale: 0.97;
+
+        transition:
+            opacity calc(var(--duration-base) * 0.7) var(--ease-exit),
+            scale calc(var(--duration-base) * 0.7) var(--ease-exit);
+    }
+
     &__header {
         width: 100%;
 
@@ -118,6 +154,13 @@
 
         animation: ave-confirm-dialog-overlay-in var(--duration-fast) var(--ease-out) both;
 
+        /* Gate for the host-driven exit: the mask fades with the card. */
+        &[data-closing="true"] {
+            opacity: 0;
+            animation: none;
+            transition: opacity var(--duration-overlay) var(--ease-exit);
+        }
+
         @keyframes ave-confirm-dialog-overlay-in {
             from {
                 opacity: 0;
@@ -128,4 +171,18 @@
             }
         }
     }
+}
+
+/**
+ * Host-driven exit: `confirmDialog()` keeps the content mounted for one
+ * `--duration-base` after `show` flips (see `src/stores/dialog.ts`), so the card
+ * can animate out even though nobody passes `closing` to it.
+ */
+.ave-dialog[data-show="false"] .ave-confirm-dialog {
+    opacity: 0;
+    scale: 0.97;
+
+    transition:
+        opacity calc(var(--duration-base) * 0.7) var(--ease-exit),
+        scale calc(var(--duration-base) * 0.7) var(--ease-exit);
 }
