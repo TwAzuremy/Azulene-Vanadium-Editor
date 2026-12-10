@@ -422,6 +422,15 @@ const AveSegmentedRoot = forwardRef<HTMLDivElement, AveSegmentedProps>(function 
             snap(selected);
         }
 
+        // Enable the fade only after the first paint, not in the first placement:
+        // enabling it in the same frame as the first opacity write would make the
+        // mount fade anyway, and that fade reads as the slider's colour flashing.
+        if (!placedRef.current) {
+            requestAnimationFrame(() => {
+                slider.dataset.placed = "true";
+            });
+        }
+
         placedRef.current = true;
         previousValueRef.current = currentValue;
 

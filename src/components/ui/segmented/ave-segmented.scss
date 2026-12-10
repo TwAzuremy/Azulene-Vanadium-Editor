@@ -103,10 +103,16 @@
         border-radius: var(--radius-sm);
         box-shadow: var(--shadow-raised);
 
-        /// The swipe itself is a Web Animation (two phases with their own
-        /// easing, cancellable mid-flight); a transition on the same properties
-        /// would fight it. Only the fade in and out is left to CSS.
-        transition: opacity var(--duration-fast) var(--ease-out);
+        /// The fade is only armed once the slider has been placed: the first
+        /// placement must be instant, because the slider is already in its final
+        /// box and fading it in there reads as a flash of colour on mount. A
+        /// selection that comes or goes later still dissolves. The swipe
+        /// properties never transition: the swipe is a Web Animation (two phases
+        /// with their own easing, cancellable mid-flight) and a transition on the
+        /// same properties would fight it.
+        &[data-placed] {
+            transition: opacity var(--duration-fast) var(--ease-out);
+        }
     }
 
     &[data-direction="horizontal"] {
