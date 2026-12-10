@@ -40,10 +40,14 @@
             // The grid track is what makes the panel grow out of its anchor, so
             // the surface is already there on frame one. The fade only has to
             // cover the first frames, where 0fr→1fr would otherwise show a
-            // clipped edge.
+            // clipped edge. The content drops the last 4px after the surface
+            // has finished opening, so it reads as settling rather than popping.
             opacity: 0;
+            translate: 0 calc(-1 * var(--motion-distance-xs));
 
-            transition: opacity var(--duration-micro) var(--ease-exit);
+            transition:
+                opacity var(--duration-micro) var(--ease-exit),
+                translate var(--duration-micro) var(--ease-exit);
         }
     }
 
@@ -52,8 +56,13 @@
     // reach it.
     &__trigger[data-open="true"] &__trigger--animation {
         opacity: 1;
+        translate: 0 0;
 
-        transition: opacity var(--duration-fast) var(--ease-enter);
+        // 40ms: the track is already part way open by then, so the content
+        // arrives as a landing instead of being clipped by the grow.
+        transition:
+            opacity var(--duration-fast) var(--ease-enter) 40ms,
+            translate var(--spring-touch-duration) var(--spring-touch) 40ms;
     }
 
     &__trigger[data-open="true"] {
