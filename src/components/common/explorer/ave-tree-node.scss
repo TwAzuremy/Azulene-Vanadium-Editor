@@ -77,4 +77,24 @@
     &[data-drop-target="true"] &__file {
         background: var(--color-brand-subtle);
     }
+
+    // A folder swaps `folder-close` for `folder-open`, which React handles by
+    // remounting the <svg>; the mount animation turns that swap into a short pop
+    // that reads as the folder opening (and closing again on the way back).
+    // Files never swap, so they are left alone.
+    &__folder .ave-icon {
+        animation: ave-tree-node-icon-pop var(--spring-touch-duration) var(--spring-touch) both;
+    }
+}
+
+@keyframes ave-tree-node-icon-pop {
+    from {
+        scale: 0.86;
+        rotate: -10deg;
+    }
+
+    to {
+        scale: 1;
+        rotate: 0deg;
+    }
 }
