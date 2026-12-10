@@ -1,7 +1,7 @@
 import "./ave-checkbox-group.scss";
 import { combinedClassName } from "@lib/dom/className.ts";
 import { ComponentSize } from "@type/components/component.type.ts";
-import React, { forwardRef, useState } from "react";
+import React, { forwardRef, useEffect, useRef, useState } from "react";
 import type { AveCheckboxProps, AveCheckboxValue } from "./AveCheckbox.tsx";
 
 /**
@@ -173,6 +173,20 @@ const AveCheckboxGroup = forwardRef<HTMLDivElement, AveCheckboxGroupProps>(
 
         const selected = value ?? innerValue;
 
+        /**
+         * Selection as of the last commit. A click changes one entry; a parent
+         * rewriting the whole value ("select all") changes several at once, and
+         * only that bulk change is worth sequencing.
+         */
+        const previousSelectedRef = useRef(selected);
+
+        const isBulkChange =
+            selected.filter((entry) => !previousSelectedRef.current.includes(entry)).length > 1;
+
+        useEffect(() => {
+            previousSelectedRef.current = selected;
+        }, [selected]);
+
         return (
             <div
                 {...props}
@@ -197,6 +211,10 @@ const AveCheckboxGroup = forwardRef<HTMLDivElement, AveCheckboxGroupProps>(
                         disabled: disabled || box.props.disabled,
                         size: box.props.size ?? size,
                         name: box.props.name ?? name,
+                        // A bulk change draws the boxes on in sequence; the cap
+                        // keeps a long list from turning "select all" into slow
+                        // motion (docs/motion §6.3).
+                        staggerIndex: isBulkChange ? Math.min(index, 8) : 0,
                         // `onCheck` rather than `onChange`: the box runs it after the
                         // caller's own `onChange`, so handlers keep the natural
                         // inner-to-outer order instead of the group jumping ahead.

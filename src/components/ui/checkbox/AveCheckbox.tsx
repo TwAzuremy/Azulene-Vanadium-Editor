@@ -1,6 +1,7 @@
 import "./ave-checkbox.scss";
 import { cssTimeToSeconds, getCssVar } from "@lib/dom/css.ts";
 import { combinedClassName } from "@lib/dom/className.ts";
+import { isMotionCollapsed } from "@lib/dom/motion.ts";
 import React, { forwardRef, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ComponentSize } from "@type/components/component.type.ts";
 import AveIcon from "@ui/icon/AveIcon.tsx";
@@ -33,6 +34,18 @@ export type AveCheckboxProps = {
      * @default "medium"
      */
     size?: ComponentSize;
+
+    /**
+     * Position of this box inside a wholesale group change ("select all").
+     *
+     * Only a bulk change arrives with this set — a single click has nothing to
+     * sequence against — and the group sets it to the box's index. The delay is
+     * capped by the group, so a long list does not turn "select all" into slow
+     * motion.
+     *
+     * @default 0
+     */
+    staggerIndex?: number;
 
     /**
      * The value this box contributes to an enclosing {@link AveCheckboxGroup}.
@@ -115,6 +128,13 @@ const CHECK_DURATION_FALLBACK = 0.3;
 const CHECK_DELAY = 0.12;
 
 /**
+ * Gap between two boxes in a group-wide change (see `staggerIndex`). A single
+ * click never reads it, so the token can stay a plain design value.
+ */
+const STAGGER_VAR = "--motion-stagger";
+const STAGGER_FALLBACK = 0.024;
+
+/**
  * Resolves a duration token on `el` to the seconds GSAP expects. A subtree may
  * override the token, so the lookup runs on the icon rather than on `:root`.
  */
@@ -132,13 +152,6 @@ const ICON_SIZE: Record<ComponentSize, ComponentSize> = {
     medium: "small",
     large: "medium",
 };
-
-function prefersReducedMotion(): boolean {
-    return (
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-}
 
 /**
  * Derives the seal from the frame's own open ends, which sit on the notch's two
@@ -190,6 +203,7 @@ const AveCheckbox = Object.assign(
             checked,
             defaultChecked,
             indeterminate = false,
+            staggerIndex = 0,
             disabled,
             onChange,
             onCheck,
@@ -199,6 +213,18 @@ const AveCheckbox = Object.assign(
     ) {
         const inputRef = useRef<HTMLInputElement>(null);
         const timelineRef = useRef<gsap.core.Timeline | null>(null);
+
+        /** Pending start of a staggered draw-on, killed as soon as state moves on. */
+        const staggerRef = useRef<gsap.core.Tween | null>(null);
+
+        /**
+         * Latest `staggerIndex`, readable from the memoized `applyChecked`: that
+         * callback must keep its identity so the icon ref is not re-attached,
+         * which rules out closing over a prop that changes.
+         */
+        const staggerIndexRef = useRef(staggerIndex);
+
+        staggerIndexRef.current = staggerIndex;
 
         /**
          * Latest `indeterminate`, readable from the icon callback. That callback
@@ -214,11 +240,42 @@ const AveCheckbox = Object.assign(
 
             if (timeline === null) return;
 
-            // Jumping `progress` (instead of playing/reversing) keeps the
-            // reduced-motion preference from animating at all.
-            if (immediate || prefersReducedMotion()) timeline.progress(checked ? 1 : 0);
-            else if (checked) timeline.play();
-            else timeline.reverse();
+            // A pending stagger must never fire after the box has moved on.
+            staggerRef.current?.kill();
+            staggerRef.current = null;
+
+            // Jumping `progress` (instead of playing/reversing) keeps an
+            // out-of-band toggle from animating at all; reduced motion is
+            // handled by the 1ms token durations the timeline is built from.
+            if (immediate) {
+                timeline.progress(checked ? 1 : 0);
+
+                return;
+            }
+
+            if (!checked) {
+                timeline.reverse();
+
+                return;
+            }
+
+            // Only a wholesale group change carries an index: the boxes then
+            // draw on one after the other instead of in one row. A collapsed
+            // motion setting or a `0` token means the gap is gone.
+            const step = readDuration(STAGGER_VAR, document.documentElement, STAGGER_FALLBACK);
+            const delay = staggerIndexRef.current * step;
+
+            if (delay <= 0 || isMotionCollapsed()) {
+                timeline.play();
+
+                return;
+            }
+
+            staggerRef.current = gsap.delayedCall(delay, () => {
+                // The input is the authority: a quick second click may have
+                // unchecked the box while the stagger was still waiting.
+                if (inputRef.current?.checked === true) timeline.play();
+            });
         }, []);
 
         /**
@@ -366,6 +423,8 @@ const AveCheckbox = Object.assign(
             return () => {
                 timelineRef.current?.kill();
                 timelineRef.current = null;
+                staggerRef.current?.kill();
+                staggerRef.current = null;
             };
         }, []);
 
