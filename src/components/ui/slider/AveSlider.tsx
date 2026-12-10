@@ -1,10 +1,13 @@
 import "./ave-slider.scss";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import { combinedClassName } from "@lib/dom/className.ts";
 
 /** Step used when `step` is omitted. */
 const DEFAULT_STEP = 1;
+
+/** Length of the "landed" ring animation on the thumb, in ms (docs/motion §6.5). */
+const PULSE_MS = 240;
 
 /** Keyboard jump for `PageUp` / `PageDown`, in steps. */
 const PAGE_STEPS = 10;
@@ -138,6 +141,15 @@ function AveSlider({
     const pressXRef = useRef(0);
     const [innerValue, setInnerValue] = useState(() => snap(defaultValue ?? min));
 
+    /**
+     * Flashed when the value is set without a drag — a keyboard step or a click
+     * on the track. The attribute is dropped again once the ring has run, so the
+     * next landing re-arms it; a plain boolean would not replay in that window.
+     */
+    const [pulse, setPulse] = useState(false);
+    const pulseEndRef = useRef<number | null>(null);
+    const pulseFrameRef = useRef<number | null>(null);
+
     /** Controlled values are snapped for display; the caller keeps ownership of the raw value. */
     const currentValue = value === undefined ? innerValue : snap(value);
     const percent = max > min ? ((currentValue - min) / (max - min)) * 100 : 0;
@@ -149,6 +161,34 @@ function AveSlider({
         if (value === undefined) setInnerValue(next);
         onChange?.(next);
     }
+
+    /**
+     * Rings the thumb once. A value set without a drag has no motion of its own,
+     * so the ring is what says "that key landed" (docs/motion §6.5).
+     */
+    function flashThumbPulse(): void {
+        if (pulseEndRef.current !== null) window.clearTimeout(pulseEndRef.current);
+        if (pulseFrameRef.current !== null) window.cancelAnimationFrame(pulseFrameRef.current);
+
+        // Off, then on one frame later: a CSS animation restarts only when the
+        // attribute actually leaves and comes back.
+        setPulse(false);
+        pulseFrameRef.current = window.requestAnimationFrame(() => {
+            pulseFrameRef.current = null;
+            setPulse(true);
+            pulseEndRef.current = window.setTimeout(() => {
+                pulseEndRef.current = null;
+                setPulse(false);
+            }, PULSE_MS);
+        });
+    }
+
+    useEffect(() => {
+        return () => {
+            if (pulseEndRef.current !== null) window.clearTimeout(pulseEndRef.current);
+            if (pulseFrameRef.current !== null) window.cancelAnimationFrame(pulseFrameRef.current);
+        };
+    }, []);
 
     /**
      * Converts a viewport x-coordinate into a value.
@@ -205,6 +245,10 @@ function AveSlider({
     function handlePointerEnd(event: React.PointerEvent<HTMLDivElement>): void {
         if (!draggingRef.current) return;
 
+        // A press that never became a drag is a click on the track: the thumb
+        // jumped, so it rings once as it lands.
+        if (!dragging) flashThumbPulse();
+
         draggingRef.current = false;
         setDragging(false);
 
@@ -250,6 +294,7 @@ function AveSlider({
         // Stops the arrow keys from scrolling an enclosing container.
         event.preventDefault();
         commit(next);
+        flashThumbPulse();
     }
 
     return (
@@ -257,6 +302,7 @@ function AveSlider({
             className={combinedClassName("ave-slider", className)}
             data-disabled={disabled || undefined}
             data-dragging={dragging || undefined}
+            data-pulse={pulse || undefined}
             role={"slider"}
             tabIndex={disabled ? -1 : 0}
             aria-orientation={"horizontal"}

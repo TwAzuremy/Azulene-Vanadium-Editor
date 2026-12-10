@@ -104,20 +104,51 @@
             box-shadow var(--duration-fast) var(--ease-out);
     }
 
+    // A value set without a drag (a keyboard step, a click on the track) has no
+    // motion of its own, so the thumb rings once as it lands: 0 → 4px → 0 over
+    // 240ms (docs/motion §6.5). The component drops the attribute afterwards so
+    // the next landing can replay it.
+    &[data-pulse="true"] &__thumb {
+        animation: ave-slider-land 240ms var(--ease-out);
+    }
+
     &__tooltip--trigger {
         height: 100%;
         width: 100%;
     }
 
     // The whole slider is one hit area: hovering anywhere on it — track, fill or
-    // thumb — reveals the value bubble. The base tooltip only reacts to `:hover`
-    // on the thumb's own child, which is a much smaller target than the control.
-    // Dragging keeps it open as well: pointer capture retargets hover to this
-    // root, so `:hover` still matches, and `[data-dragging]` covers a pointer
-    // that has left the window.
+    // thumb — reveals the value bubble. The base tooltip only reacts to a hover
+    // on the trigger and delays 400ms, which would make scrubbing feel blind, so
+    // the reveal is restated here: no delay, and the entrance offset collapses
+    // the same way the base rule does (via `translate`, not `margin`).
     &:hover &__thumb .ave-tooltip__text,
     &[data-dragging="true"] &__thumb .ave-tooltip__text {
         opacity: 1;
-        margin: 0;
+        --tooltip-reveal-x: 0px;
+        --tooltip-reveal-y: 0px;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: var(--ease-enter);
+        transition-delay: 0s;
+    }
+}
+
+@keyframes ave-slider-land {
+    0% {
+        box-shadow:
+            var(--shadow-raised),
+            0 0 0 0 color-mix(in srgb, var(--color-brand) 28%, transparent);
+    }
+
+    40% {
+        box-shadow:
+            var(--shadow-raised),
+            0 0 0 4px color-mix(in srgb, var(--color-brand) 28%, transparent);
+    }
+
+    100% {
+        box-shadow:
+            var(--shadow-raised),
+            0 0 0 0 color-mix(in srgb, var(--color-brand) 0%, transparent);
     }
 }
