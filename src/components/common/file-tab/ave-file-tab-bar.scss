@@ -50,11 +50,14 @@
         color: var(--color-text-secondary);
         user-select: none;
 
-        // Tabs move by transform so a slot taken or returned can animate.
+        // Tabs move by transform so a slot taken or returned can animate. The
+        // birth pop rides the touch spring: the tab overshoots a touch as it
+        // grows out of `@starting-style` (below), which reads as "a tab was
+        // created" rather than "a tab appeared".
         transition:
             transform var(--duration-fast) var(--ease-standard),
-            scale var(--duration-overlay) var(--ease-enter),
-            opacity var(--duration-overlay) var(--ease-enter);
+            scale var(--spring-touch-duration) var(--spring-touch),
+            opacity var(--duration-fast) var(--ease-enter);
 
         // A closing tab shrinks in place first; the bar keeps it one exit
         // duration so the remaining tabs do not snap left underneath it.
