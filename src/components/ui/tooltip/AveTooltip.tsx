@@ -115,8 +115,8 @@ function AveTooltip({
     /**
      * Writes the horizontal viewport correction into `--tooltip-shift-x` on the bubble.
      *
-     * Measures from the wrapper's rect, not the bubble's: while hidden the bubble still carries
-     * its pre-hover `margin` (it transitions to `0` on hover), so its own rect is off by
+     * Measures from the wrapper's rect, not the bubble's: while hidden the bubble is offset by
+     * `--tooltip-reveal-*` (it settles to `0` on hover), so its own rect is off by
      * `--tooltip-distance` for `left` / `right`. Idempotent — it only ever sets one value.
      */
     const updateShift = useCallback(() => {

@@ -11,11 +11,22 @@
     // still catch clicks while closed. Panel styling is still to be written.
     visibility: hidden;
     opacity: 0;
+    scale: 0.96;
     pointer-events: none;
 
+    /**
+     * Grow out of the pointer: `left`/`top` are the click position (clamped at
+     * the viewport edge), so the top-left corner *is* the origin of the menu.
+     * A 4% scale over ~150–200px is 6–8px of travel, enough to read as "this
+     * came from where I clicked" without any panel-shaped bounce — L2 layers
+     * never spring (docs/motion §4.4).
+     */
+    transform-origin: var(--menu-origin-x, 0) var(--menu-origin-y, 0);
+
     transition:
-        opacity var(--duration-fast) var(--ease-out),
-        visibility 0s linear var(--duration-fast);
+        opacity var(--duration-micro) var(--ease-exit),
+        scale var(--duration-micro) var(--ease-exit),
+        visibility 0s linear var(--duration-micro);
 
     z-index: var(--z-index-context-menu);
 
@@ -33,10 +44,14 @@
         // finishes. Every transition reads its delay from the *destination*
         // style, so opening must reset it: otherwise the menu stays `hidden`
         // for that duration and only pops in once the fade would have ended.
-        transition-delay: 0s;
+        transition:
+            opacity var(--duration-fast) var(--ease-enter),
+            scale var(--duration-fast) var(--ease-enter),
+            visibility 0s linear 0s;
 
         visibility: visible;
         opacity: 1;
+        scale: 1;
         pointer-events: auto;
     }
 }

@@ -36,7 +36,21 @@
             min-width: 0;
 
             text-wrap: nowrap;
+
+            // The grid track is what makes the panel grow out of its anchor, so
+            // the surface is already there on frame one. The fade only has to
+            // cover the first frames, where 0fr→1fr would otherwise show a
+            // clipped edge.
+            opacity: 0;
+
+            transition: opacity var(--duration-micro) var(--ease-exit);
         }
+    }
+
+    &[data-open="true"] &__trigger--animation {
+        opacity: 1;
+
+        transition: opacity var(--duration-fast) var(--ease-enter);
     }
 
     &[data-open="true"] &__trigger {

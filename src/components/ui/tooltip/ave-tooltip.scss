@@ -26,7 +26,15 @@
         background: var(--color-surface);
         opacity: 0;
 
-        translate: var(--tooltip-shift-x, 0) 0;
+        /**
+         * Two offsets, composed: `--tooltip-shift-*` is the runtime clamp
+         * written by JS to keep the bubble inside the viewport, and
+         * `--tooltip-reveal-*` is the entrance offset (4px back toward the
+         * trigger), zeroed while shown. `translate` instead of `margin` keeps
+         * the reveal off the layout path.
+         */
+        translate: calc(var(--tooltip-shift-x, 0px) + var(--tooltip-reveal-x, 0px))
+            calc(var(--tooltip-shift-y, 0px) + var(--tooltip-reveal-y, 0px));
 
         user-select: none;
         pointer-events: none;
@@ -34,8 +42,8 @@
         z-index: var(--z-index-tooltip);
 
         transition:
-            margin var(--duration-fast) var(--ease-out),
-            opacity var(--duration-fast) var(--ease-out);
+            opacity var(--duration-micro) var(--ease-exit),
+            translate var(--duration-micro) var(--ease-exit);
     }
 
     $placement: (top, bottom, left, right);
@@ -44,15 +52,40 @@
             $axis: fn.axis($pm);
             $reverse-pm: map.get(v.$reverse-placement-map, $pm);
 
-            margin-#{$reverse-pm}: calc(-1 * var(--tooltip-distance));
             #{$reverse-pm}: calc(100% + var(--tooltip-distance));
 
             @include mx.axis-center($axis, null, true);
         }
     }
 
+    /* Placement-specific entrance axis; the bubble starts 4px inside the gap. */
+    &.ave-tooltip__placement--top &__text {
+        --tooltip-reveal-y: var(--motion-distance-xs);
+    }
+
+    &.ave-tooltip__placement--bottom &__text {
+        --tooltip-reveal-y: calc(-1 * var(--motion-distance-xs));
+    }
+
+    &.ave-tooltip__placement--left &__text {
+        --tooltip-reveal-x: var(--motion-distance-xs);
+    }
+
+    &.ave-tooltip__placement--right &__text {
+        --tooltip-reveal-x: calc(-1 * var(--motion-distance-xs));
+    }
+
+    /**
+     * The 400ms delay lives on the shown state only: put it on the base rule
+     * and the bubble would also linger on the way out. A tooltip that appears
+     * the instant the pointer crosses it turns a scan into a strobe.
+     */
     & > *:hover ~ &__text {
         opacity: 1;
-        margin: 0;
+        --tooltip-reveal-x: 0px;
+        --tooltip-reveal-y: 0px;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: var(--ease-enter);
+        transition-delay: 400ms;
     }
 }
