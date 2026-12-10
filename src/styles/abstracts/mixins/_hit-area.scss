@@ -1,0 +1,113 @@
+/// Hit-area mixins: letting a control own the space around it, so a pointer
+/// that only just missed still lands on something.
+
+/// Absorbs half of `$inline` / `$block` of gap on every side of an interactive
+/// item, so the strip between two controls belongs to both instead of neither.
+///
+/// `gap` is layout only: the space it opens belongs to no neighbour, so a
+/// pointer landing in it hits the container â€?nothing highlights, nothing
+/// responds, and every gap in a row of controls becomes a small dead zone.
+/// Padding would fill the same pixels but moves the item and drags its
+/// background across the strip. This mixin instead places one absolutely
+/// positioned `::before` per item, reaching half the gap outwards: adjacent hit
+/// areas meet exactly on the gap's midline, and the layout does not move at all.
+///
+/// The strip paints *below* the item's own content, not above it. An item can
+/// hold a control of its own â€?the close button inside a file tab â€?and a strip
+/// painted over the item's box would swallow every click inside it. `z-index:
+/// -1` inside an isolated stacking context puts the strip under the item's
+/// children and above the backgrounds around it, so the only pixels it answers
+/// for are the ones outside the item's box.
+///
+/// Splitting the gap between the two sides is also what keeps the rule free of
+/// sibling selectors. `+` and `:first-child` are wrong as soon as an item is
+/// wrapped (a tooltip, a popover) or the row holds a non-interactive sibling,
+/// and both are common here; a half extension needs to know none of that.
+///
+/// The first and last item therefore reach a half gap outside the group as
+/// well. That is intended: the ends of a strip are as much of a target as its
+/// middle, and a strip that answers only inside its own items reads as padded
+/// wrong. A control flush against the strip pays for it though: that half gap
+/// of its edge is now covered, so keep a neighbour that needs its whole hit
+/// area at least half a gap away.
+///
+/// Four things to check at the call site:
+/// - The pseudo is painted outside the item's box, so an ancestor with
+///   `overflow: hidden` clips the extension away.
+/// - In a scroll container a pseudo overhanging the content box adds to the
+///   scrollable overflow; keep a spacer of at least half the gap at the ends
+///   (the file tab strip already has one).
+/// - The pseudo is a rectangle: wrapped rows gain their corners too, which is
+///   harmless while the rows themselves do not overlap.
+/// - The item becomes a stacking context. That is what keeps the strip off the
+///   item's content, but a sibling that layers against the item by `z-index`
+///   needs its order re-checked.
+///
+/// @param {Length|null} $inline - Inline gap to absorb, e.g. `var(--space-2)`.
+///   `null` leaves the inline axis at the item's own width.
+/// @param {Length|null} $block - Block gap to absorb, for items that stack or
+///   wrap. `null` leaves the block axis at the item's own height.
+/// @param {Bool} $positioned - Skip `position: relative`, for an item that
+///   already establishes a containing block, or that is `absolute` / `fixed`
+///   and must stay out of flow.
+///
+/// @example scss - Usage
+///   .tabs {
+///       --tabs-gap: var(--space-3);
+///
+///       display: flex;
+///       gap: var(--tabs-gap);
+///
+///       &__tab {
+///           @include interactive-gap($inline: var(--tabs-gap));
+///       }
+///   }
+///
+/// @example css - Output
+///   .tabs__tab {
+///       position: relative;
+///       isolation: isolate;
+///   }
+///
+///   .tabs__tab::before {
+///       content: "";
+///       position: absolute;
+///       z-index: -1;
+///       inset-inline: calc(var(--tabs-gap) * -0.5);
+///       inset-block: 0;
+///   }
+@mixin interactive-gap($inline: null, $block: null, $positioned: false) {
+    @if $inline == null and $block == null {
+        @error "interactive-gap() needs $inline, $block, or both.";
+    }
+
+    @if not $positioned {
+        position: relative;
+    }
+
+    // The strip must not sit over the item's own children: a nested control
+    // still needs the clicks inside the item's box.
+    isolation: isolate;
+
+    &::before {
+        content: "";
+
+        position: absolute;
+        z-index: -1;
+
+        // The axis that is not absorbed still needs an inset: an absolutely
+        // positioned box with both insets `auto` shrink-wraps to nothing, and
+        // the pseudo would be a single point instead of a pad.
+        @if $inline == null {
+            inset-inline: 0;
+        } @else {
+            inset-inline: calc(#{$inline} * -0.5);
+        }
+
+        @if $block == null {
+            inset-block: 0;
+        } @else {
+            inset-block: calc(#{$block} * -0.5);
+        }
+    }
+}

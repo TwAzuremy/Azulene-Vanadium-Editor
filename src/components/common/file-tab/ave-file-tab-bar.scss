@@ -1,4 +1,11 @@
+@use "@styles/abstracts/_mixins" as mx;
+
 .ave-file-tab-bar {
+    // Room between two tabs. The tabs own it as a left margin rather than the
+    // list owning a `gap`: the spacers at both ends of the scrolling content are
+    // flex items, and a gap would also open between them and the first tab.
+    --file-tab-gap: var(--space-2);
+
     display: flex;
     align-items: center;
     padding: 0 var(--space-3);
@@ -23,6 +30,10 @@
     }
 
     &__tab {
+        // An 8px strip between tabs is the common miss when switching quickly;
+        // half of it on each side makes the strip still land on a tab.
+        @include mx.interactive-gap($inline: var(--file-tab-gap));
+
         flex: 0 0 auto;
 
         display: flex;
@@ -32,7 +43,7 @@
         width: fit-content;
         height: var(--size-component-md);
         padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-        margin-left: var(--space-2);
+        margin-left: var(--file-tab-gap);
 
         border-radius: var(--radius-md);
         font-size: var(--font-size-md);

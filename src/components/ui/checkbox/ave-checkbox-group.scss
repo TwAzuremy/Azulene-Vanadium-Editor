@@ -1,15 +1,36 @@
+@use "@styles/abstracts/_mixins" as mx;
+
 .ave-checkbox-group {
+    // The gaps are named because each box absorbs half of them into its own hit
+    // area: a gap written twice (once for layout, once for the extension) would
+    // drift, and the strip would no longer close in the middle.
+    --checkbox-group-gap: var(--space-2);
+    --checkbox-group-column-gap: var(--space-4);
+
     display: flex;
-    gap: var(--space-2);
+    gap: var(--checkbox-group-gap);
 
     &__direction--vertical {
         flex-direction: column;
         align-items: flex-start;
+
+        // Stacked rows: the dead strip is above and below each label.
+        .ave-checkbox {
+            @include mx.interactive-gap($block: var(--checkbox-group-gap));
+        }
     }
 
     &__direction--horizontal {
         flex-flow: row wrap;
         align-items: center;
-        column-gap: var(--space-4);
+        column-gap: var(--checkbox-group-column-gap);
+
+        // Wrapped rows: both gaps are dead, so absorb both.
+        .ave-checkbox {
+            @include mx.interactive-gap(
+                $inline: var(--checkbox-group-column-gap),
+                $block: var(--checkbox-group-gap)
+            );
+        }
     }
 }

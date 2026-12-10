@@ -1,4 +1,10 @@
+@use "@styles/abstracts/_mixins" as mx;
+
 .ave-settings-tab-bar {
+    // Named so the tabs can absorb the same strip they are laid out with;
+    // `interactive-gap` below is only as wide as this value.
+    --settings-tab-gap: var(--space-3);
+
     position: absolute;
 
     background: var(--color-surface);
@@ -9,7 +15,7 @@
     transform: translateX(-50%);
 
     display: flex;
-    gap: var(--space-3);
+    gap: var(--settings-tab-gap);
 
     border-radius: calc((var(--size-component-md) + (var(--space-2) + var(--space-3)) * 2) / 2);
     box-shadow: var(--shadow-overlay);
@@ -50,6 +56,11 @@
     }
 
     &__tab {
+        // The icons are 40px targets with a 12px gap: without the extension a
+        // click halfway between two tabs, or a tooltip hover that starts there,
+        // lands on the bar instead of on a tab.
+        @include mx.interactive-gap($inline: var(--settings-tab-gap));
+
         &[data-active="true"] .ave-icon {
             color: var(--color-brand);
 
