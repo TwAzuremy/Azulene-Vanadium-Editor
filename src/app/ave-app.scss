@@ -9,7 +9,9 @@
     // screen instead of letting the editor scroll.
     grid-template-rows: var(--layout-topbar-height) minmax(0, 1fr) var(--layout-footer-height);
 
-    transition: grid-template-columns var(--duration-slow) var(--ease-spring-soft);
+    // The sidebar is a layout spring (§4.2 / §4.6): the same curve the panel's
+    // own width uses, so the column and the panel never disagree mid-flight.
+    transition: grid-template-columns var(--spring-grow-duration) var(--spring-grow);
 
     // The background picture is painted by a pseudo-element so its opacity can
     // be lowered without fading the app's content; `isolation` keeps the

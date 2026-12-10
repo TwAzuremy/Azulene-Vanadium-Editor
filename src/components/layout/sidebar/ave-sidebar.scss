@@ -22,12 +22,27 @@
 
     z-index: 1;
 
-    transition: width var(--duration-slow) var(--ease-spring-soft);
+    // Width is a layout spring: it settles once, with a single overshoot that is
+    // too small to nudge the content — what is felt is the length of the window
+    // opening, not a bounce.
+    transition: width var(--spring-grow-duration) var(--spring-grow);
 
     > * {
         width: var(--layout-sidebar-width);
         transform: translateX(0);
+
         transition: transform var(--duration-fast) var(--ease-out) var(--duration-fast);
+    }
+
+    // Children follow the panel out one after another, 8ms apart: long enough to
+    // read as a wipe, short enough that the last one is not visibly late.
+    @for $index from 1 through 6 {
+        > *:nth-child(#{$index}) {
+            transition: transform
+                var(--duration-fast)
+                var(--ease-out)
+                calc(var(--duration-fast) + 8ms * #{$index - 1});
+        }
     }
 
     &__title {
