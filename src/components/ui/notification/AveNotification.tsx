@@ -17,14 +17,16 @@ const FLY_DISTANCE = 64;
 const EXIT_GAP = 24;
 
 /**
- * Motion tokens from `src/styles/index.scss`: the fly-in/out use the fast step,
- * the shift of the remaining cards uses the base one.
+ * Motion tokens from `src/styles/index.scss`: the fly-out uses the fast step,
+ * the entrance and the shift of the remaining cards use the spring steps.
  */
 const FLY_DURATION_VAR = "--duration-fast";
+const ENTER_DURATION_VAR = "--spring-slide-duration";
 const FLIP_DURATION_VAR = "--duration-base";
 
 /** Seconds used when a token is unavailable, matching its stylesheet default. */
 const FLY_DURATION_FALLBACK = 0.2;
+const ENTER_DURATION_FALLBACK = 0.3;
 const FLIP_DURATION_FALLBACK = 0.3;
 
 /**
@@ -35,11 +37,6 @@ const FLIP_DURATION_FALLBACK = 0.3;
 function readDuration(token: string, element: Element | null, fallback: number): number {
     if (element === null) return fallback;
     return cssTimeToSeconds(getCssVar(token, element), element) ?? fallback;
-}
-
-/** Skips every motion when the OS asks for reduced motion. */
-function prefersReducedMotion(): boolean {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -66,19 +63,18 @@ function NotificationCard({ item }: { item: NotificationItem }) {
         if (card === null || enteredRef.current) return;
         enteredRef.current = true;
 
-        if (prefersReducedMotion()) {
-            gsap.set(card, { x: 0, opacity: 1 });
-            return;
-        }
-
+        // Overshoot instead of a straight landing, so a notification reads as
+        // arriving rather than being pasted in. GSAP cannot parse the CSS
+        // `linear()` spring token, so the curve is approximated while the
+        // duration still comes from the shared token.
         gsap.fromTo(
             card,
             { x: FLY_DISTANCE, opacity: 0 },
             {
                 x: 0,
                 opacity: 1,
-                duration: readDuration(FLY_DURATION_VAR, card, FLY_DURATION_FALLBACK),
-                ease: "power2.out",
+                duration: readDuration(ENTER_DURATION_VAR, card, ENTER_DURATION_FALLBACK),
+                ease: "back.out(1.2)",
             },
         );
     }, []);
@@ -106,11 +102,6 @@ function NotificationCard({ item }: { item: NotificationItem }) {
 
         const card = cardRef.current;
         if (card === null) {
-            remove(item.id);
-            return;
-        }
-
-        if (prefersReducedMotion()) {
             remove(item.id);
             return;
         }
@@ -208,7 +199,6 @@ function AveNotification() {
 
             const before = previous.get(id);
             if (before === void 0 || Math.abs(before - top) < 0.5) continue;
-            if (prefersReducedMotion()) continue;
 
             gsap.fromTo(
                 child,
@@ -228,6 +218,7 @@ function AveNotification() {
             className={"ave-notifications"}
             role={"region"}
             aria-label={"Notifications"}
+            data-stacked={items.length > 3}
         >
             {items.map((item) => (
                 <NotificationCard key={item.id} item={item} />

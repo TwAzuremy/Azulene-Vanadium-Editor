@@ -38,7 +38,12 @@
     overflow: hidden;
 
     pointer-events: auto;
-    will-change: transform;
+    will-change: transform, scale, translate;
+
+    transition:
+        scale var(--spring-slide-duration) var(--spring-slide),
+        translate var(--spring-slide-duration) var(--spring-slide),
+        opacity var(--duration-fast) var(--ease-standard);
 
     $level: "info", "warning", "error", "success";
 
@@ -113,4 +118,14 @@
     to {
         width: 0;
     }
+}
+
+// Past three cards the oldest tuck under the newest: they shrink and slide down
+// so the stack reads as depth instead of a column growing off-screen. Newer
+// siblings paint above older ones, so the tucked card is covered, not covering.
+.ave-notifications[data-stacked="true"] .ave-notification:nth-last-child(n + 4) {
+    translate: 0 12px;
+    scale: 0.96;
+    opacity: 0.55;
+    pointer-events: none;
 }
