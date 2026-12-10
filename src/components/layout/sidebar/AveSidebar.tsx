@@ -12,7 +12,8 @@ import { log } from "@/log/log.ts";
 import { getCssVar } from "@lib/dom/css.ts";
 import { stringToMilliseconds } from "@lib/convert/time.ts";
 import { getElementCenter } from "@lib/dom/element.ts";
-import { applyTheme, resolveTheme } from "@features/theme/theme.ts";
+import { applyTheme, resolveTheme, setThemeSwapInProgress } from "@features/theme/theme.ts";
+import { applyColorOverrides } from "@features/theme/colors.ts";
 import AveText from "@ui/text/AveText.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 import { dialog } from "@/stores/dialog.ts";
@@ -46,23 +47,29 @@ const LOGO = `${import.meta.env.BASE_URL}azulene.svg`;
  */
 function switchTheme(element: HTMLElement | null, checked: boolean): void {
     const el = element;
-    if (!el) return;
+    if (!el) {
+        setThemeSwapInProgress(false);
+
+        return;
+    }
 
     // No API: nothing to animate and the update callback would never run, so
     // apply the target here instead of leaving `<html>` on a restored theme.
     if (typeof document.startViewTransition !== "function") {
         applyTheme(checked);
+        applyColorOverrides(useConfigStore.getState().config);
+        setThemeSwapInProgress(false);
         log.info("Switch theme to:", checked ? "dark" : "light");
 
         return;
     }
 
-    // The store write has already landed when this runs, so `App`'s mirror
-    // effect may have painted the target theme onto `<html>` first. A
-    // `startViewTransition` snapshot taken from that state would animate
-    // between two identical images — the circle would vanish. Restore the
-    // outgoing theme for the snapshot; the target theme is repainted inside the
-    // update callback, in the same frame, so the restore never shows.
+    // `syncTheme` claimed the document theme before the optimistic store write,
+    // so `App`'s mirror effect skipped the repaint and `<html>` should still be
+    // on the outgoing theme. The restore stays as a guard for any other writer
+    // (e.g. the system-theme listener firing in between): a snapshot taken from
+    // the target theme would animate between two identical images and the
+    // circle would vanish.
     //
     // Only a known binary value is rewritten: `data-theme` may grow other
     // values later, and overwriting them here would fight the resolver.
@@ -71,12 +78,51 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
         applyTheme(outgoing === "dark");
     }
 
+    // The reveal is the circle, and only the circle. Any element that still has
+    // a colour transition would otherwise cross-fade on its own schedule inside
+    // the frozen new snapshot — the button beside the switch appearing to turn
+    // on its own. `index.scss` mutes transitions for as long as the flag is up.
+    document.documentElement.dataset.themeSwitching = "true";
+
+    let muted = true;
+    const unmuteThemeSwap = () => {
+        if (!muted) return;
+
+        muted = false;
+        delete document.documentElement.dataset.themeSwitching;
+        setThemeSwapInProgress(false);
+    };
+
     const transition = document.startViewTransition(() => {
         const theme = checked ? "dark" : "light";
 
         applyTheme(checked);
+        // Per-mode colour overrides have to travel with the palette, inside the
+        // muted window; `App`'s mirror effect skips this write while the swap
+        // owns the document theme.
+        applyColorOverrides(useConfigStore.getState().config);
+
+        // Force the style recalc while transitions are still muted. Without it
+        // the recalc can run after the snapshot phase — by then the flag is
+        // gone — and every element with a colour transition starts fading on
+        // its own schedule inside the frozen new frame. The button next to the
+        // switch was exactly that: a 300ms fade the circle merely uncovered.
+        void getComputedStyle(document.documentElement).backgroundColor;
+
         log.info("Switch theme to:", theme);
     });
+
+    // `ready` resolves only once the new snapshot has been captured, so the
+    // palette it froze is final by the time transitions come back; unmuting at
+    // `updateCallbackDone` raced that capture. `finished` and the callback's
+    // failure path cover a skipped or aborted swap.
+    transition.ready.then(unmuteThemeSwap, unmuteThemeSwap);
+    transition.finished.then(unmuteThemeSwap, unmuteThemeSwap);
+    transition.updateCallbackDone.catch(unmuteThemeSwap);
+
+    // A swap the compositor never runs (hidden window) settles none of the
+    // above; the late call is a no-op once the flag is already gone.
+    setTimeout(unmuteThemeSwap, 1500);
 
     transition.ready
         .then(() => {
@@ -100,6 +146,9 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
             }
 
             // Animate the *new* snapshot's clip-path, producing the reveal.
+            // The easing is the spring token itself: a sampled `linear()` curve
+            // already carries its overshoot, which is invisible on a circle that
+            // is already wider than the viewport by then.
             document.documentElement.animate(
                 {
                     clipPath: [
@@ -108,7 +157,8 @@ function switchTheme(element: HTMLElement | null, checked: boolean): void {
                     ],
                 },
                 {
-                    duration: stringToMilliseconds(getCssVar("--duration-base")) || 300,
+                    duration: stringToMilliseconds(getCssVar("--spring-grow-duration")) || 420,
+                    easing: getCssVar("--spring-grow").trim() || "ease-out",
                     pseudoElement: "::view-transition-new(root)",
                 },
             );
@@ -153,6 +203,11 @@ function AveSidebar() {
         const store = useConfigStore.getState();
         log.debug("Persisting the theme:", dark ? "dark" : "light");
 
+        // Claim the document theme before the optimistic write: the store
+        // notifies React synchronously, and a mirror repaint in that window
+        // would start the very colour transitions the reveal is meant to hide.
+        setThemeSwapInProgress(true);
+
         store
             .update({ is_dark: dark, follow_system_theme: false })
             .then(() => {
@@ -163,10 +218,12 @@ function AveSidebar() {
                 try {
                     switchTheme(origin, dark);
                 } catch (e) {
+                    setThemeSwapInProgress(false);
                     log.error("Failed to start the theme switch animation:", e);
                 }
             })
             .catch((e) => {
+                setThemeSwapInProgress(false);
                 log.error("Failed to sync theme state:", e);
                 notification.error(t("ave.notification.settings.save-failed"));
             });

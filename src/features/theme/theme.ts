@@ -18,6 +18,28 @@ export function applyTheme(dark: boolean): void {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
 }
 
+/**
+ * Whether a View Transition swap currently owns the document theme.
+ *
+ * The sidebar persists the choice optimistically, so the store notifies React
+ * before the swap starts. Without this guard `App`'s mirror effect would repaint
+ * `<html>` right then, every colour transition in the window would begin on its
+ * own schedule, and the button beside the toggle would visibly cross-fade
+ * before the reveal circle even exists. While the guard is up the switcher is
+ * the only writer of `data-theme`.
+ */
+let themeSwapInProgress = false;
+
+/** Whether a theme swap is applying the theme itself right now. */
+export function isThemeSwapInProgress(): boolean {
+    return themeSwapInProgress;
+}
+
+/** Opens or closes the window in which a theme swap owns `data-theme`. */
+export function setThemeSwapInProgress(inProgress: boolean): void {
+    themeSwapInProgress = inProgress;
+}
+
 /** Whether the operating system currently prefers a dark colour scheme. */
 export function prefersDarkScheme(): boolean {
     return typeof window.matchMedia === "function" && window.matchMedia(DARK_SCHEME_QUERY).matches;

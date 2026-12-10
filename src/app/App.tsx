@@ -13,7 +13,12 @@ import AveNotification from "@ui/notification/AveNotification.tsx";
 import { notification } from "@/stores/notification.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { installShortcuts } from "@features/shortcuts/shortcuts.ts";
-import { applyTheme, resolveTheme, watchSystemTheme } from "@/features/theme/theme.ts";
+import {
+    applyTheme,
+    isThemeSwapInProgress,
+    resolveTheme,
+    watchSystemTheme,
+} from "@/features/theme/theme.ts";
 import { applyColorOverrides } from "@/features/theme/colors.ts";
 import { backgroundImageStyle, useBackgroundImageUrl } from "@/features/theme/background.ts";
 import { flushAll, hasDirtyDocuments } from "@features/editor/session.ts";
@@ -51,6 +56,12 @@ function App() {
     const config = useConfigStore((state) => state.config);
 
     useEffect(() => {
+        // A theme swap paints the target inside its update callback. Repainting
+        // from the optimistic store write here would start colour transitions
+        // before the reveal, and the resulting half-faded frame is what the
+        // frozen snapshot would show.
+        if (isThemeSwapInProgress()) return;
+
         applyTheme(resolveTheme(config));
         applyColorOverrides(config);
     }, [config]);
