@@ -7,6 +7,7 @@ import AveSettingsTabBar from "@/components/common/settings-tab/AveSettingsTabBa
 import AveSettingsTabContent from "@/components/common/settings-tab/AveSettingsTabContent.tsx";
 import { SETTINGS_TABS } from "@layout/settings/settingsTabs.ts";
 import { useSettingsStore } from "@/stores/settings.ts";
+import { useEntered } from "@lib/dom/motion.ts";
 
 /**
  * Props of {@link AveSettings}. Native `<div>` attributes are forwarded to the
@@ -34,8 +35,12 @@ function AveSettings({ close }: AveSettingsProps) {
     const activeTab = useSettingsStore((state) => state.activeTab);
     const setActiveTab = useSettingsStore((state) => state.setActiveTab);
 
+    // The page starts above the header and slides down once the first frame has
+    // painted; the dialog host drives the reverse when it closes.
+    const entered = useEntered();
+
     return (
-        <div className={"ave-settings"}>
+        <div className={"ave-settings"} data-entered={entered}>
             <header className={"ave-settings__header"}>
                 <h2 className={"ave-settings__title"}>
                     <AveIcon name={"settings"} />
