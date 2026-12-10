@@ -76,9 +76,10 @@
     }
 
     /**
-     * The 400ms delay lives on the shown state only: put it on the base rule
+     * The 200ms delay lives on the shown state only: put it on the base rule
      * and the bubble would also linger on the way out. A tooltip that appears
-     * the instant the pointer crosses it turns a scan into a strobe.
+     * the instant the pointer crosses it turns a scan into a strobe, and a
+     * longer delay reads as a tooltip that needs hovering for a while.
      */
     & > *:hover ~ &__text {
         opacity: 1;
@@ -86,6 +87,6 @@
         --tooltip-reveal-y: 0px;
         transition-duration: var(--duration-fast);
         transition-timing-function: var(--ease-enter);
-        transition-delay: 400ms;
+        transition-delay: 200ms;
     }
 }
