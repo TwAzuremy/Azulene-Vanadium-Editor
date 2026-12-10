@@ -123,6 +123,14 @@ function AveColorPicker({
     /** Which track the current pointer drag belongs to. */
     const dragRef = useRef<DragTarget | null>(null);
 
+    /**
+     * Bumped whenever a colour is settled (drag released, sampler adopted).
+     *
+     * It keys the swatch, so the confirmation pop replays: a CSS animation only
+     * runs once per element, and re-adding a class mid-drag would not restart it.
+     */
+    const [pop, setPop] = useState(0);
+
     const commit = useCallback(
         (next: HsvColor, options?: { keepDraft?: boolean }): void => {
             const normalized = allowAlpha ? next : { ...next, a: 1 };
@@ -197,6 +205,7 @@ function AveColorPicker({
         // A screen pixel has no opacity, so only the hue, saturation and value
         // come from the sampler; alpha stays whatever is selected.
         commit({ ...parsed, a: allowAlpha ? current.a : 1 });
+        setPop((value) => value + 1);
     }, [allowAlpha, commit, current.a, pick, t]);
 
     /** Pointer down captures the pointer, so a drag that leaves the track still works. */
@@ -227,7 +236,12 @@ function AveColorPicker({
     }
 
     function handlePointerUp(): void {
+        // Only a real drag settles a colour: `pointerup` also arrives for a
+        // click that never moved the handle.
+        if (dragRef.current === null) return;
+
         dragRef.current = null;
+        setPop((value) => value + 1);
     }
 
     const panel = panelPosition(current);
@@ -260,7 +274,9 @@ function AveColorPicker({
                 <AvePopover.Content>
                     <div className={"ave-color-picker__block"}>
                         <span
+                            key={pop}
                             className={"ave-color-picker__swatch"}
+                            data-pop={pop > 0 || undefined}
                             style={{ background: (picking && preview) || cssColor }}
                         />
                     </div>

@@ -50,6 +50,13 @@
 
         border: 1px solid var(--color-text-secondary);
         border-radius: calc(var(--radius-md) - var(--color-picker-block-padding));
+
+        // A settled colour pops the swatch from 108% back to 100%: a stamp that
+        // says the value landed (docs/motion §六.D). The component remounts the
+        // element per confirmation so the animation replays.
+        &[data-pop] {
+            animation: ave-color-picker-swatch-pop var(--spring-touch-duration) var(--spring-touch);
+        }
     }
 
     &__selector {
@@ -194,5 +201,13 @@
     &__hint {
         color: var(--color-text-secondary);
         font-size: var(--font-size-md);
+    }
+}
+
+// Overshoot comes from the spring tokens, so only the starting scale is
+// declared; the animation ends on the element's own value.
+@keyframes ave-color-picker-swatch-pop {
+    from {
+        scale: 1.08;
     }
 }
