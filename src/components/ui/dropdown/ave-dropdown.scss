@@ -83,8 +83,55 @@
 .ave-dropdown__menu {
     --dropdown-max-height: 50vh;
 
-    // How far the panel travels on its way out of the trigger.
-    --dropdown-reveal-distance: var(--space-1);
+    // How far the panel travels on its way out of the trigger. Eight pixels is
+    // the smallest travel that still lets the overshoot below read as weight
+    // instead of a wobble.
+    --dropdown-reveal-distance: var(--space-2);
+
+    --dropdown-enter-duration: 300ms;
+    --dropdown-leave-duration: 260ms;
+
+    // Entering is a damped spring: the first peak reaches 1.17, so the panel
+    // throws itself about 1.4px past its resting spot, sinks back and settles.
+    // Written out as samples because the curve leaves [0, 1] and no
+    // cubic-bezier can express that.
+    --ease-dropdown-enter: linear(
+        0,
+        0.0567,
+        0.1976,
+        0.3829,
+        0.5795,
+        0.7631,
+        0.9179,
+        1.0357,
+        1.1149,
+        1.1584,
+        1.1721,
+        1.1634,
+        1.1397,
+        1.108,
+        1.0742,
+        1.0424,
+        1.0154,
+        0.9948,
+        0.9808,
+        0.973,
+        0.9704,
+        0.9717,
+        0.9757,
+        0.9811,
+        1
+    );
+
+    // Leaving is a wind-up: the panel first gives way *against* the travel
+    // (-0.3 of the way, roughly 2.4px back towards the trigger), then carries
+    // through to the offset it hides at.
+    --ease-dropdown-leave: linear(0, -0.3 18%, -0.06 34%, 0.24 50%, 0.6 68%, 0.86 84%, 1);
+
+    // The opacity holds while the panel winds up, then fades over the exit.
+    // Like every easing here this describes *progress*, not opacity: it stays
+    // at 0 (fully opaque) until the wind-up is over, then runs to 1.
+    --ease-dropdown-fade: linear(0, 0 28%, 0.4 60%, 1);
 
     position: fixed;
     z-index: var(--z-index-floating);
@@ -95,9 +142,11 @@
 
     // Same idiom as `AveTooltip`: the panel is already at its natural height on
     // the first frame and only its opacity and offset change, so the reveal
-    // costs no layout. `visibility` is not animated but delayed by the exit's
-    // own length, which lets the fade finish and still takes the closed panel
-    // out of hit testing and the a11y tree.
+    // costs no layout. Both directions are timed on `translate`; the curves
+    // carry the character — the enter overshoots, the exit winds up first.
+    // `visibility` is not animated but delayed by the exit's own length, which
+    // lets the wind-up play and still takes the closed panel out of hit testing
+    // and the a11y tree.
     opacity: 0;
     visibility: hidden;
     translate: 0 var(--dropdown-reveal-offset);
@@ -106,9 +155,9 @@
     pointer-events: none;
 
     transition:
-        opacity var(--duration-fast) var(--ease-standard),
-        translate var(--duration-fast) var(--ease-standard),
-        visibility 0s linear var(--duration-fast);
+        opacity var(--dropdown-leave-duration) var(--ease-dropdown-fade),
+        translate var(--dropdown-leave-duration) var(--ease-dropdown-leave),
+        visibility 0s linear var(--dropdown-leave-duration);
 
     &[data-placement="bottom"] {
         // Starts a touch above its resting spot and drops into it.
@@ -125,11 +174,11 @@
         visibility: visible;
         translate: 0 0;
 
-        // Entering decelerates and starts at once; only the exit waits out the
-        // fade before `visibility` takes the panel away.
+        // Entering starts at once and is only about the travel; the fade is
+        // short so the overshoot stays the thing the eye reads.
         transition:
-            opacity var(--duration-fast) var(--ease-out),
-            translate var(--duration-fast) var(--ease-out),
+            opacity 160ms var(--ease-out),
+            translate var(--dropdown-enter-duration) var(--ease-dropdown-enter),
             visibility 0s linear 0s;
 
         pointer-events: auto;
@@ -145,6 +194,8 @@
 }
 
 .ave-dropdown__list {
+    position: relative;
+
     display: flex;
     flex-direction: column;
 
@@ -152,7 +203,40 @@
     padding: var(--space-2);
 }
 
+/* The row background is decoupled from the rows themselves: one band that
+   travels between them, instead of a colour that blinks on each option. It is
+   decorative — out of hit testing, out of the a11y tree. */
+.ave-dropdown__highlight {
+    position: absolute;
+    top: 0;
+    right: var(--space-2);
+    left: var(--space-2);
+
+    border-radius: var(--radius-sm);
+    background: var(--color-brand-subtle);
+    pointer-events: none;
+
+    opacity: 0;
+    transition:
+        translate var(--duration-micro) var(--ease-standard),
+        opacity var(--duration-micro) var(--ease-out);
+
+    &[data-visible="true"] {
+        opacity: 1;
+    }
+
+    // Reappearing — first hover without a selection, or a fresh open — must
+    // land in place and only fade; dropping the slide here keeps the band from
+    // sweeping in from whatever row it last sat on.
+    &[data-instant="true"] {
+        transition: opacity var(--duration-micro) var(--ease-out);
+    }
+}
+
 .ave-dropdown__option {
+    position: relative;
+    z-index: 1;
+
     padding: var(--space-2) var(--space-3);
 
     border-radius: var(--radius-sm);
@@ -160,13 +244,7 @@
     font-size: var(--font-size-md);
     line-height: var(--line-height-base);
 
-    transition:
-        color var(--duration-base) var(--ease-standard),
-        background var(--duration-base) var(--ease-standard);
-
-    &:hover {
-        background: var(--color-brand-subtle);
-    }
+    transition: color var(--duration-base) var(--ease-standard);
 
     & + & {
         margin-top: var(--space-1);
@@ -175,12 +253,10 @@
     &[aria-selected="true"] {
         font-weight: 600;
         color: var(--color-brand);
-        background: var(--color-brand-subtle);
     }
 
     &[data-disabled="true"] {
         color: var(--color-text-placeholder);
-        background: none;
         cursor: not-allowed;
     }
 

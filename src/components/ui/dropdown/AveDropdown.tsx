@@ -106,6 +106,9 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
     const inputRef = useRef<HTMLInputElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    /** Tracks the open transition so the highlight is seeded only on opening. */
+    const wasOpenRef = useRef(false);
     const listId = useId();
 
     const [open, setOpen] = useState(false);
@@ -116,6 +119,13 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
     const [query, setQuery] = useState("");
     const [searching, setSearching] = useState(false);
     const [activeIndex, setActiveIndex] = useState(-1);
+    /** Row the moving highlight sits on; `-1` keeps it hidden. */
+    const [highlightIndex, setHighlightIndex] = useState(-1);
+    /** Measured box of that row, in list coordinates. */
+    const [highlightBox, setHighlightBox] = useState<{ top: number; height: number }>();
+    const [highlightVisible, setHighlightVisible] = useState(false);
+    /** Suppresses the slide for the frame the highlight reappears. */
+    const [highlightInstant, setHighlightInstant] = useState(false);
 
     const currentValue = value ?? innerValue;
     const selected = options.find((option) => option.value === currentValue);
@@ -158,6 +168,8 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
         setSearching(false);
         setQuery("");
         setActiveIndex(-1);
+        setHighlightIndex(-1);
+        setHighlightVisible(false);
     }, []);
 
     const selectOption = useCallback(
@@ -182,8 +194,11 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
                 if (!filtered[next].disabled) break;
             }
             setActiveIndex(next);
+            // The keyboard moves the same band the pointer does.
+            if (highlightIndex < 0) setHighlightInstant(true);
+            setHighlightIndex(next);
         },
-        [activeIndex, filtered],
+        [activeIndex, filtered, highlightIndex],
     );
 
     /**
@@ -249,6 +264,62 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
             document.removeEventListener("scroll", onViewportChange, true);
         };
     }, [filtered.length, measure, open]);
+
+    // Opening puts the highlight back on the selected row (or hides it when
+    // nothing is selected); closing forgets where it was, so every open starts
+    // from the committed value rather than from the last thing hovered.
+    useLayoutEffect(() => {
+        if (!open) {
+            wasOpenRef.current = false;
+            setHighlightIndex(-1);
+            setHighlightVisible(false);
+            return;
+        }
+
+        if (wasOpenRef.current) return;
+        wasOpenRef.current = true;
+
+        setHighlightVisible(false);
+        setHighlightInstant(true);
+        setHighlightIndex(
+            search === "" ? filtered.findIndex((option) => option.value === currentValue) : -1,
+        );
+    }, [currentValue, filtered, open, search]);
+
+    // The list is the scroll content, so the row's own box already is the
+    // highlight's box: no viewport maths, and the band scrolls with the rows.
+    useLayoutEffect(() => {
+        const list = listRef.current;
+        if (!open || list === null || highlightIndex < 0) {
+            setHighlightVisible(false);
+            return;
+        }
+
+        const option = list.querySelector<HTMLElement>(`[data-index="${highlightIndex}"]`);
+        if (option === null) {
+            setHighlightVisible(false);
+            return;
+        }
+
+        setHighlightBox({ top: option.offsetTop, height: option.offsetHeight });
+        setHighlightVisible(true);
+    }, [filtered.length, highlightIndex, open]);
+
+    // Reappearing must fade in place, not slide in from the row it last sat
+    // on: keep the slide off for the frame that moves it, then allow it again.
+    useEffect(() => {
+        if (!highlightInstant) return;
+
+        let second = 0;
+        const first = requestAnimationFrame(() => {
+            second = requestAnimationFrame(() => setHighlightInstant(false));
+        });
+
+        return () => {
+            cancelAnimationFrame(first);
+            cancelAnimationFrame(second);
+        };
+    }, [highlightInstant]);
 
     useEffect(() => {
         if (!open) return;
@@ -347,6 +418,10 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
         setQuery(event.target.value);
         setSearching(true);
         setActiveIndex(0);
+        // While the list is being filtered the rows move under the band, so it
+        // steps aside until the pointer (or an arrow key) picks a row again.
+        setHighlightIndex(-1);
+        setHighlightVisible(false);
         if (!open) setOpen(true);
     };
 
@@ -419,11 +494,26 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
                     <div ref={contentRef} className={"ave-dropdown__content"}>
                         <AveScrollContainer horizontal={false} fade={true}>
                             <div
+                                ref={listRef}
                                 className={"ave-dropdown__list"}
                                 id={listId}
                                 role={"listbox"}
                                 aria-labelledby={undefined}
                             >
+                                <div
+                                    className={"ave-dropdown__highlight"}
+                                    data-visible={highlightVisible}
+                                    data-instant={highlightInstant || undefined}
+                                    style={
+                                        highlightBox === undefined
+                                            ? undefined
+                                            : {
+                                                  translate: `0 ${highlightBox.top}px`,
+                                                  height: highlightBox.height,
+                                              }
+                                    }
+                                    aria-hidden={true}
+                                />
                                 {filtered.map((option, index) => (
                                     <div
                                         key={option.value}
@@ -434,6 +524,11 @@ const AveDropdown = forwardRef<HTMLInputElement, AveDropdownProps>(function AveD
                                         aria-disabled={option.disabled || undefined}
                                         data-index={index}
                                         data-disabled={option.disabled || undefined}
+                                        onPointerEnter={() => {
+                                            if (option.disabled) return;
+                                            if (highlightIndex < 0) setHighlightInstant(true);
+                                            setHighlightIndex(index);
+                                        }}
                                         onClick={() => selectOption(option)}
                                     >
                                         {option.label}
