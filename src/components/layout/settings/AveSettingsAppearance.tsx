@@ -23,6 +23,7 @@ import {
     applyColorOverrides,
     colorModeOf,
     DEFAULT_BACKGROUND_BLUR,
+    findSettingsColor,
     previewColor,
     resolveColorValue,
     SETTINGS_COLORS,
@@ -581,6 +582,43 @@ function BackgroundImageOpacity() {
 }
 
 /**
+ * Preview of the interface text colours.
+ *
+ * The primary colour is the editable seed; the other rows follow the same
+ * `color-mix` ratios the stylesheet derives the real tokens with, so a single
+ * inline variable keeps the whole hierarchy in sync and both modes stay
+ * accurate without duplicating palette values here.
+ */
+function FontColorPreview({ mode, color }: { mode: ColorMode; color: string }) {
+    return (
+        <div
+            className={"appearance__font-preview"}
+            data-mode={mode}
+            style={{ "--preview-text-primary": color } as CSSProperties}
+        >
+            <p className={"appearance__font-line appearance__font-line--primary"}>
+                <AveText tKey={"ave.settings.appearance.font.preview.primary"} canSelect={false} />
+            </p>
+            <p className={"appearance__font-line appearance__font-line--secondary"}>
+                <AveText
+                    tKey={"ave.settings.appearance.font.preview.secondary"}
+                    canSelect={false}
+                />
+            </p>
+            <p className={"appearance__font-line appearance__font-line--placeholder"}>
+                <AveText
+                    tKey={"ave.settings.appearance.font.preview.placeholder"}
+                    canSelect={false}
+                />
+            </p>
+            <p className={"appearance__font-line appearance__font-line--disabled"}>
+                <AveText tKey={"ave.settings.appearance.font.preview.disabled"} canSelect={false} />
+            </p>
+        </div>
+    );
+}
+
+/**
  * The "Appearance" settings tab.
  *
  * Three theme modes are offered on top of two stored flags: `follow_system_theme`
@@ -598,6 +636,9 @@ function AveSettingsAppearance() {
     /** Asset URL of the configured picture; `null` when none is set or resolvable. */
     const backgroundUrl = useBackgroundImageUrl();
     const hasBackgroundImage = (config?.background_image ?? "") !== "";
+
+    /** The text colour row is listed in its own panel, not with the accents. */
+    const textColor = findSettingsColor("text");
 
     const mode =
         config?.follow_system_theme === true ? "auto" : config?.is_dark === true ? "dark" : "light";
@@ -767,6 +808,30 @@ function AveSettingsAppearance() {
                     }
                 />
             </AveSettingsPanel>
+            {textColor === undefined ? null : (
+                <AveSettingsPanel heading={<AveText tKey={"ave.settings.appearance.font"} />}>
+                    <AveSettingsOption
+                        heading={<AveText tKey={textColor.labelKey} />}
+                        subheading={<AveText tKey={textColor.descriptionKey} />}
+                        control={
+                            <ColorOverrideControl
+                                color={textColor}
+                                mode={colorMode}
+                                onPreview={setColorDraft}
+                            />
+                        }
+                        expanded={true}
+                    >
+                        <FontColorPreview
+                            mode={colorMode}
+                            color={
+                                colorDrafts[textColor.id] ??
+                                resolveColorValue(config, textColor.id, colorMode)
+                            }
+                        />
+                    </AveSettingsOption>
+                </AveSettingsPanel>
+            )}
             <AveSettingsResetPanel
                 section={"appearance"}
                 descriptionKey={"ave.settings.appearance.reset.current-description"}

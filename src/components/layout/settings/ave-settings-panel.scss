@@ -116,6 +116,77 @@
                 }
             }
 
+            /// Font preview: the body-text seed on the mode's surface, with the
+            /// secondary, placeholder and disabled rows mixed exactly like the
+            /// stylesheet derives them — including each mode's own ratios, which
+            /// differ because the dark tokens are tuned for contrast on a dark
+            /// surface.
+            .appearance__font-preview {
+                --preview-surface: rgb(var(--palette-neutral-0));
+                --preview-text-primary: rgb(var(--palette-neutral-900));
+                --preview-secondary-mix: 66%;
+                --preview-placeholder-mix: 66%;
+                --preview-disabled-mix: 38%;
+
+                --preview-text-secondary: color-mix(
+                    in oklab,
+                    var(--preview-text-primary) var(--preview-secondary-mix),
+                    var(--preview-surface)
+                );
+                --preview-text-placeholder: color-mix(
+                    in oklab,
+                    var(--preview-text-primary) var(--preview-placeholder-mix),
+                    var(--preview-surface)
+                );
+                --preview-text-disabled: color-mix(
+                    in oklab,
+                    var(--preview-text-primary) var(--preview-disabled-mix),
+                    var(--preview-surface)
+                );
+
+                height: 96px;
+                display: flex;
+                flex-direction: row;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-evenly;
+                gap: var(--space-3);
+
+                margin-top: var(--space-2);
+                padding: var(--space-3);
+
+                background: var(--preview-surface);
+                border-radius: var(--radius-md);
+
+                &[data-mode="dark"] {
+                    --preview-surface: rgb(var(--palette-neutral-975));
+                    --preview-secondary-mix: 61%;
+                    --preview-placeholder-mix: 58%;
+                    --preview-disabled-mix: 56%;
+                }
+
+                .appearance__font-line {
+                    margin: 0;
+                    font-size: var(--font-size-lg);
+
+                    &--primary .ave-text {
+                        color: var(--preview-text-primary);
+                    }
+
+                    &--secondary .ave-text {
+                        color: var(--preview-text-secondary);
+                    }
+
+                    &--placeholder .ave-text {
+                        color: var(--preview-text-placeholder);
+                    }
+
+                    &--disabled .ave-text {
+                        color: var(--preview-text-disabled);
+                    }
+                }
+            }
+
             /// Crop preview: the whole picture, with the window frame on top and
             /// the overflow outside it dimmed. The stage size and the frame offset
             /// are inline (they follow the picture and the focus point).

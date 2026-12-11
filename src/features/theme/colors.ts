@@ -18,7 +18,7 @@ import { resolveTheme } from "@/features/theme/theme.ts";
 export type ColorMode = "light" | "dark";
 
 /** Settings panel a colour row is listed under. */
-export type SettingsColorGroup = "colors" | "background";
+export type SettingsColorGroup = "colors" | "font" | "background";
 
 /**
  * Registry of the interface colours exposed in the settings panel.
@@ -75,6 +75,19 @@ export const SETTINGS_COLORS: readonly SettingsColor[] = [
         dark: "rgb(64, 145, 255)",
         allowAlpha: false,
         preview: true,
+    },
+    {
+        id: "text",
+        cssVar: "--color-text-primary",
+        group: "font",
+        labelKey: "ave.settings.appearance.font.color",
+        descriptionKey: "ave.settings.appearance.font.color.description",
+        // `--palette-neutral-900` / `-100`; the derived secondary, placeholder
+        // and disabled shades follow from `color-mix`, so this seed is enough.
+        light: "rgb(44, 44, 46)",
+        dark: "rgb(245, 245, 245)",
+        allowAlpha: false,
+        preview: false,
     },
     {
         id: "canvas",
