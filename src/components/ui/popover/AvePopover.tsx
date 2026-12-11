@@ -590,13 +590,16 @@ const AvePopover = Object.assign(
         // comes from the anchor's measured box and has to follow that box whenever
         // the page or an ancestor scrolls; the layout effect keeps the coordinates
         // in the same commit as the open state, so the first paint is already right.
-        // A portalled panel needs them even while closed: it has left the root's
-        // layout, and it must stay where it was so the exit transition plays there
-        // instead of at the page corner.
+        //
+        // The coordinates also outlive `isOpen`: clearing them on close would drop
+        // the inline placement and leave the panel at the stylesheet's static spot,
+        // so the exit transition would play somewhere else (or, after a fixed
+        // panel loses its coordinates, above the window) instead of collapsing in
+        // place. Only a panel whose placement the stylesheet owns is reset.
         useLayoutEffect(() => {
             const needsCoordinates = portal || strategy === "fixed";
 
-            if (!needsCoordinates || (!isOpen && !portal)) {
+            if (!needsCoordinates) {
                 setPanelStyle(void 0);
                 setResolvedPlacement(void 0);
                 return;
@@ -633,8 +636,8 @@ const AvePopover = Object.assign(
 
             update();
 
-            // A closed portalled panel only needed its resting coordinates once; it
-            // has nothing to follow until it opens again.
+            // A closed panel only needed its resting coordinates once; it has
+            // nothing to follow until it opens again.
             if (!isOpen) return;
 
             window.addEventListener("resize", update);
