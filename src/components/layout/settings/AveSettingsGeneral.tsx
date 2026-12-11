@@ -18,6 +18,7 @@ import { useConfigStore } from "@/stores/config.ts";
 import { notification } from "@/stores/notification.ts";
 import { configApi } from "@api/config.ts";
 import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
+import { normalizeFontFamily } from "@/features/theme/fonts.ts";
 import { saveConfig } from "@/features/settings/configSettings.ts";
 import { log } from "@/log/log.ts";
 
@@ -28,6 +29,8 @@ type StartupWorkspace = "empty" | "last" | "path";
 const DEFAULT_STARTUP_WORKSPACE: StartupWorkspace = "empty";
 const DEFAULT_NOTIFICATION_SECONDS = 3;
 const DEFAULT_HISTORY_LIMIT = 5;
+/** Mirrors `--font-family-sans` in `src/styles/index.scss`. */
+const DEFAULT_INTERFACE_FONT = "Poppins, Source Han Sans CN";
 
 function isStartupWorkspace(value: string | undefined): value is StartupWorkspace {
     return value === "empty" || value === "last" || value === "path";
@@ -70,6 +73,41 @@ function AveSettingsGeneral() {
     // otherwise render an empty trigger with no option selected.
     const language =
         storedLanguage !== undefined && isLangCode(storedLanguage) ? storedLanguage : DEFAULT_LANG;
+
+    const storedFontFamily = normalizeFontFamily(config?.font_family ?? "");
+    // The field shows the effective stack, like the editor page's font field;
+    // an empty configuration therefore starts on the stylesheet default.
+    const [fontFamily, setFontFamily] = useState(storedFontFamily || DEFAULT_INTERFACE_FONT);
+
+    useEffect(() => {
+        setFontFamily(storedFontFamily || DEFAULT_INTERFACE_FONT);
+    }, [storedFontFamily]);
+
+    /**
+     * Persists the interface font on blur / Enter. An empty field would wipe the
+     * whole stack, so it reverts to the stored value instead.
+     */
+    async function commitFontFamily(): Promise<void> {
+        const next = normalizeFontFamily(fontFamily);
+
+        // An empty field would wipe the stack; fall back to the effective value.
+        if (next === "") {
+            setFontFamily(storedFontFamily || DEFAULT_INTERFACE_FONT);
+            return;
+        }
+
+        // The field starts on the stylesheet default, so an untouched field must
+        // not pin that default into the configuration.
+        const untouchedDefault = storedFontFamily === "" && next === DEFAULT_INTERFACE_FONT;
+        if (next === storedFontFamily || untouchedDefault) {
+            setFontFamily(next);
+            return;
+        }
+
+        if (!(await saveConfig({ font_family: next }))) {
+            setFontFamily(storedFontFamily || DEFAULT_INTERFACE_FONT);
+        }
+    }
 
     const options: AveDropdownOption[] = SUPPORTED_LANGS.map((code) => ({
         value: code,
@@ -277,6 +315,21 @@ function AveSettingsGeneral() {
                             onChange={(value) =>
                                 void saveConfig({ workspace_history_limit: value })
                             }
+                        />
+                    }
+                />
+            </AveSettingsPanel>
+            <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.font"} />}>
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.general.font.family"} />}
+                    subheading={<AveText tKey={"ave.settings.general.font.family.description"} />}
+                    control={
+                        <AveInput
+                            value={fontFamily}
+                            placeholder={t("ave.settings.general.font.family-placeholder")}
+                            onChange={(event) => setFontFamily(event.currentTarget.value)}
+                            onBlur={() => void commitFontFamily()}
+                            onEnter={() => void commitFontFamily()}
                         />
                     }
                 />

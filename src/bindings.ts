@@ -77,11 +77,11 @@ export const commands = {
 	 *  configuration.
 	 * 
 	 *  "One page" means the fields the corresponding panel writes: the general page
-	 *  owns the language, startup workspace, notification duration and history
-	 *  limit; key mapping owns [`crate::config::KeymapConfig`]; appearance owns the
-	 *  theme fields, [`crate::config::ColorOverrides`] and the background blur (never
-	 *  `is_maximized`, which is window state, not a preference); the editor page owns
-	 *  [`crate::config::EditorConfig`].
+	 *  owns the language, startup workspace, notification duration, history limit and
+	 *  the interface font; key mapping owns [`crate::config::KeymapConfig`];
+	 *  appearance owns the theme fields, [`crate::config::ColorOverrides`] and the
+	 *  background blur (never `is_maximized`, which is window state, not a
+	 *  preference); the editor page owns [`crate::config::EditorConfig`].
 	 * 
 	 *  # Errors
 	 *  Returns [`AppError::Validation`] for a section name outside
@@ -501,6 +501,11 @@ export type AppConfig = {
 	workspace_history_limit?: number,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean,
+	/**
+	 *  Interface font family applied to `--font-family-sans`. Empty keeps
+	 *  the stylesheet default (Poppins with a CJK fallback).
+	 */
+	font_family?: string,
 	/**  Custom colours, stored separately for each theme mode. */
 	colors?: ColorOverrides,
 	/**
@@ -627,6 +632,11 @@ export type ConfigPatch_Deserialize = {
 	workspace_history_limit?: number | null,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean | null,
+	/**
+	 *  Interface font family applied to `--font-family-sans`. Empty keeps
+	 *  the stylesheet default (Poppins with a CJK fallback).
+	 */
+	font_family?: string | null,
 	/**  Custom colours, stored separately for each theme mode. */
 	colors?: ColorOverrides | null,
 	/**
@@ -694,6 +704,11 @@ export type ConfigPatch_Serialize = {
 	workspace_history_limit?: number | null,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean | null,
+	/**
+	 *  Interface font family applied to `--font-family-sans`. Empty keeps
+	 *  the stylesheet default (Poppins with a CJK fallback).
+	 */
+	font_family?: string | null,
 	/**  Custom colours, stored separately for each theme mode. */
 	colors?: ColorOverrides | null,
 	/**

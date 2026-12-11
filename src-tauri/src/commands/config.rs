@@ -180,11 +180,11 @@ const RESETTABLE_SECTIONS: [&str; 4] = ["general", "key-mapping", "appearance", 
 /// configuration.
 ///
 /// "One page" means the fields the corresponding panel writes: the general page
-/// owns the language, startup workspace, notification duration and history
-/// limit; key mapping owns [`crate::config::KeymapConfig`]; appearance owns the
-/// theme fields, [`crate::config::ColorOverrides`] and the background blur (never
-/// `is_maximized`, which is window state, not a preference); the editor page owns
-/// [`crate::config::EditorConfig`].
+/// owns the language, startup workspace, notification duration, history limit and
+/// the interface font; key mapping owns [`crate::config::KeymapConfig`];
+/// appearance owns the theme fields, [`crate::config::ColorOverrides`] and the
+/// background blur (never `is_maximized`, which is window state, not a
+/// preference); the editor page owns [`crate::config::EditorConfig`].
 ///
 /// # Errors
 /// Returns [`AppError::Validation`] for a section name outside
@@ -222,6 +222,7 @@ pub fn reset_config_section(
             next.startup_workspace_path = defaults.startup_workspace_path;
             next.notification_duration_seconds = defaults.notification_duration_seconds;
             next.workspace_history_limit = defaults.workspace_history_limit;
+            next.font_family = defaults.font_family;
         }
         "key-mapping" => next.keymap = defaults.keymap,
         "appearance" => {

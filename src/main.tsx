@@ -8,6 +8,7 @@ import { useConfigStore } from "@/stores/config.ts";
 import { setDefaultDurationResolver } from "@/stores/notification.ts";
 import { applyTheme, resolveTheme } from "@features/theme/theme.ts";
 import { applyColorOverrides } from "@features/theme/colors.ts";
+import { applyFontFamily } from "@features/theme/fonts.ts";
 import { log } from "@/log/log.ts";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -35,6 +36,8 @@ if (config !== null) {
     // Colours are stored per mode; the active mode's overrides have to be on
     // `<html>` before the first paint for the same reason as the theme itself.
     applyColorOverrides(config);
+    // The interface font is the same kind of first-paint decision.
+    applyFontFamily(config);
 }
 
 // Notifications raised without an explicit countdown follow the configured

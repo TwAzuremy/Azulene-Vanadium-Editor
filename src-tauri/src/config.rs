@@ -282,6 +282,10 @@ config_pair! {
         /// Whether the light/dark theme follows the operating system.
         follow_system_theme: bool = false;
 
+        /// Interface font family applied to `--font-family-sans`. Empty keeps
+        /// the stylesheet default (Poppins with a CJK fallback).
+        font_family: String = String::new();
+
         /// Custom colours, stored separately for each theme mode.
         colors: ColorOverrides = ColorOverrides::default();
 

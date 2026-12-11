@@ -20,6 +20,7 @@ import {
     watchSystemTheme,
 } from "@/features/theme/theme.ts";
 import { applyColorOverrides } from "@/features/theme/colors.ts";
+import { applyFontFamily } from "@/features/theme/fonts.ts";
 import { backgroundImageStyle, useBackgroundImageUrl } from "@/features/theme/background.ts";
 import { flushAll, hasDirtyDocuments } from "@features/editor/session.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
@@ -64,6 +65,7 @@ function App() {
 
         applyTheme(resolveTheme(config));
         applyColorOverrides(config);
+        applyFontFamily(config);
     }, [config]);
 
     /**
