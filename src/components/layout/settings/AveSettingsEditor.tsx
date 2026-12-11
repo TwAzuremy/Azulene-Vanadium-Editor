@@ -4,6 +4,7 @@ import AveText from "@ui/text/AveText.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
+import AveFontPreview from "@layout/settings/AveFontPreview.tsx";
 import AveSwitch from "@ui/switch/AveSwitch.tsx";
 import AveNumberInput from "@ui/input/AveNumberInput.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
@@ -269,7 +270,15 @@ function AveSettingsEditor() {
                             onChange={(value) => void saveEditor({ fontSize: value })}
                         />
                     }
-                />
+                    expanded={true}
+                >
+                    {/* The preview sits under the size row because it depends on
+                        both settings: the family draft above and the saved size. */}
+                    <AveFontPreview
+                        family={fontFamily}
+                        fontSize={editor?.fontSize ?? DEFAULT_FONT_SIZE}
+                    />
+                </AveSettingsOption>
             </AveSettingsPanel>
             <AveSettingsResetPanel
                 section={"editor"}

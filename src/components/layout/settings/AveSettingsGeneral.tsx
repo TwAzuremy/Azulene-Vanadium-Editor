@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
+import AveFontPreview from "@layout/settings/AveFontPreview.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveDropdown, { type AveDropdownOption } from "@ui/dropdown/AveDropdown.tsx";
 import AveSegmented from "@ui/segmented/AveSegmented.tsx";
@@ -332,7 +333,10 @@ function AveSettingsGeneral() {
                             onEnter={() => void commitFontFamily()}
                         />
                     }
-                />
+                    expanded={true}
+                >
+                    <AveFontPreview family={fontFamily} />
+                </AveSettingsOption>
             </AveSettingsPanel>
             <AveSettingsResetPanel
                 section={"general"}
