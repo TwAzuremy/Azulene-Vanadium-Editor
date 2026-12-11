@@ -56,8 +56,18 @@
         // created" rather than "a tab appeared".
         transition:
             transform var(--duration-fast) var(--ease-standard),
+            rotate var(--duration-fast) var(--ease-out),
             scale var(--spring-touch-duration) var(--spring-touch),
             opacity var(--duration-fast) var(--ease-enter);
+
+        // Just dropped: the tab takes over the lean the drag copy carried and
+        // straightens out in place. The transition is held off for the frame it
+        // is painted on, so the tab starts at the angle instead of turning into
+        // it; releasing the attribute then eases it back to level.
+        &[data-landed="true"] {
+            rotate: var(--motion-tilt);
+            transition: none;
+        }
 
         // A closing tab shrinks in place first; the bar keeps it one exit
         // duration so the remaining tabs do not snap left underneath it.
@@ -162,12 +172,16 @@
 
 // Portaled to the body, so it cannot nest under `.ave-file-file-tab`; it copies the
 // box of the tab it stands in for.
+//
+// Position and tilt are split on purpose: the drag writes `translate` every
+// frame, while `rotate` is left to the transition, so lifting the tab and
+// letting it go can animate the angle without the follow loop resetting it.
 .ave-file-tab-bar__ghost {
     position: fixed;
     top: 0;
     left: 0;
 
-    display: none;
+    display: flex;
     align-items: center;
     gap: var(--space-2);
 
@@ -185,12 +199,25 @@
     user-select: none;
 
     pointer-events: none;
-    will-change: transform;
+    will-change: translate, rotate;
     z-index: var(--z-index-tooltip);
 
-    // Stays mounted so a drag can place it before the first frame.
+    rotate: 0deg;
+    visibility: hidden;
+    opacity: 0;
+
+    // Stays mounted so a drag can place it before the first frame; carried, it
+    // leans counter-clockwise. Nothing transitions on the way out: the copy is
+    // gone the moment the tab lands, which straightens out and carries the tilt
+    // instead of leaving a ghost over the bar.
     &[data-dragging="true"] {
-        display: flex;
+        rotate: var(--motion-tilt);
+        visibility: visible;
+        opacity: 1;
+
+        transition:
+            rotate var(--duration-fast) var(--ease-out),
+            opacity var(--duration-press) var(--ease-out);
     }
 }
 

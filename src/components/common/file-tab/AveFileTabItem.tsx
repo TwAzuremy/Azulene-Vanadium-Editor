@@ -18,6 +18,13 @@ type AveFileTabItemProps = {
     dragging?: boolean;
 
     /**
+     * Whether this tab has just been dropped; rendered as `data-landed`. It
+     * paints leaning for a frame and then straightens out in place, so the tilt
+     * the drag copy carried is handed over instead of fading away with it.
+     */
+    landed?: boolean;
+
+    /**
      * Whether this tab is playing its close shrink; rendered as `data-closing`.
      * The tab is still in the store while this is set, so it keeps its slot.
      */
@@ -61,6 +68,7 @@ function AveFileTabItem({
     name,
     active = false,
     dragging = false,
+    landed = false,
     closing = false,
     onSelect,
     onClose,
@@ -92,6 +100,7 @@ function AveFileTabItem({
             data-context-menu={"enable"}
             data-active={String(active)}
             data-dragging={dragging ? "true" : void 0}
+            data-landed={landed ? "true" : void 0}
             data-closing={closing ? "true" : void 0}
             title={tabId}
             onClick={() => onSelect?.(tabId)}

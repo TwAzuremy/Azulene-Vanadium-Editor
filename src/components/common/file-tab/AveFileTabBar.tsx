@@ -36,7 +36,7 @@ function AveFileTabBar() {
     /** The copy of the dragged tab; the drag owns its position. */
     const ghostRef = useRef<HTMLDivElement>(null);
 
-    const { draggingId, gapIndex, onPointerDown } = useFileTabReorder({
+    const { draggingId, gapIndex, landedId, onPointerDown } = useFileTabReorder({
         listRef,
         onMove: moveFileTab,
         ghostRef,
@@ -193,6 +193,7 @@ function AveFileTabBar() {
                         name={tab.name}
                         active={tab.id === activeTabId}
                         dragging={tab.id === draggingId}
+                        landed={tab.id === landedId}
                         closing={closingIds.has(tab.id)}
                         onPointerDown={onPointerDown}
                         onSelect={selectTab}

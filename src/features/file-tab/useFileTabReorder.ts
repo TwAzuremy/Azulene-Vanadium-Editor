@@ -102,6 +102,9 @@ type FileTabReorder = {
     /** Slot the dragged tab occupies, or `null` while it has no slot. */
     gapIndex: number | null;
 
+    /** Tab that was just dropped and is settling back to level, if any. */
+    landedId: string | null;
+
     /** Records a press on a tab; the drag starts once it travels far enough. */
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
 };
@@ -137,6 +140,12 @@ export function useFileTabReorder({
 
     const [draggingId, setDraggingId] = useState<string | null>(null);
     const [gapIndex, setGapIndex] = useState<number | null>(null);
+    /**
+     * The tab that has just landed. It paints leaning for a frame or two, then
+     * `landedId` is released and the tab straightens out in place — the tilt
+     * the copy carried is handed over instead of fading out with it.
+     */
+    const [landedId, setLandedId] = useState<string | null>(null);
 
     /** The state above, for the listeners that were bound before it changed. */
     const dragging = useRef<string | null>(null);
@@ -276,9 +285,11 @@ export function useFileTabReorder({
         const ghost = ghostRef.current;
 
         if (ghost !== null && dragging.current !== null) {
-            ghost.style.transform = `translate3d(${point.current.x - grab.current.x}px, ${
+            // Only the position is written here; the tilt lives in the
+            // stylesheet so its transition survives this loop.
+            ghost.style.translate = `${point.current.x - grab.current.x}px ${
                 point.current.y - grab.current.y
-            }px, 0)`;
+            }px`;
         }
 
         if (first === null) return;
@@ -340,9 +351,11 @@ export function useFileTabReorder({
             if (dragging.current === null || ghost === null) return;
 
             frame.current = requestAnimationFrame(() => tick.current());
-            ghost.style.transform = `translate3d(${point.current.x - grab.current.x}px, ${
+            // Only the position is written here; the tilt lives in the
+            // stylesheet so its transition survives this loop.
+            ghost.style.translate = `${point.current.x - grab.current.x}px ${
                 point.current.y - grab.current.y
-            }px, 0)`;
+            }px`;
         };
 
         frame.current = requestAnimationFrame(() => tick.current());
@@ -418,6 +431,13 @@ export function useFileTabReorder({
             candidate.current = null;
             setDraggingId(null);
             setGapIndex(null);
+            setLandedId(id);
+
+            // Let the tab paint leaning first; the release then animates the
+            // straightening instead of the copy lingering over the bar.
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => setLandedId(null));
+            });
 
             if (commit && index !== null) onMoveRef.current(id, index);
 
@@ -592,5 +612,5 @@ export function useFileTabReorder({
         };
     }, [begin, finish, listRef, openSlot, slotAt, stopDwell, stopGhost]);
 
-    return { draggingId, gapIndex, onPointerDown };
+    return { draggingId, gapIndex, landedId, onPointerDown };
 }
