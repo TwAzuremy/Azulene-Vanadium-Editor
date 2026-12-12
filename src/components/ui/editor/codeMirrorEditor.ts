@@ -2,7 +2,14 @@ import { basicSetup } from "codemirror";
 import { indentLess } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
-import { drawSelection, EditorView, keymap, lineNumbers } from "@codemirror/view";
+import {
+    drawSelection,
+    EditorView,
+    keymap,
+    lineNumbers,
+    ViewPlugin,
+    type ViewUpdate,
+} from "@codemirror/view";
 import { search } from "@codemirror/search";
 import {
     closeSearchPanel,
@@ -10,6 +17,7 @@ import {
     isSearchPanelOpen,
     openSearchPanel,
 } from "./codeMirrorSearchPanel.tsx";
+import { cancelSearchScroll, scrollToMatchSmoothly } from "./codeMirrorSmoothScroll.ts";
 import { getRuntime, peekRuntime } from "@features/editor/docRuntime.ts";
 import { useCaretStore } from "@/stores/caret.ts";
 import { useConfigStore } from "@/stores/config.ts";
@@ -94,6 +102,74 @@ function insertIndent(view: EditorView): boolean {
     view.dispatch(state.replaceSelection(unit));
     return true;
 }
+
+/**
+ * Lets the last line scroll up to the middle of the editor viewport.
+ *
+ * The pane scrolls through the surrounding `.ave-scroll-container__viewport`,
+ * not through CodeMirror's own scroller, so the extra room has to be padding on
+ * the content box rather than `scrollPastEnd()`. Half a viewport is reserved
+ * only once the document already fills it: a short file would otherwise grow a
+ * scrollbar just to show blank space below its last line.
+ */
+const trailingViewportSpace = ViewPlugin.fromClass(
+    class {
+        private readonly host: HTMLElement | null;
+        private readonly observer: ResizeObserver;
+        private frame = 0;
+        private padding = -1;
+
+        constructor(readonly view: EditorView) {
+            this.host = view.dom.closest<HTMLElement>(".ave-scroll-container__viewport");
+
+            this.observer = new ResizeObserver(() => this.schedule());
+            this.observer.observe(this.host ?? view.scrollDOM);
+            this.observer.observe(view.contentDOM);
+
+            this.schedule();
+        }
+
+        update(update: ViewUpdate) {
+            // The observer covers resizes and reflow; only a document change can
+            // alter the natural height without either, so scroll events need no
+            // forced layout read.
+            if (update.docChanged) this.schedule();
+        }
+
+        private schedule() {
+            if (this.frame !== 0) return;
+
+            this.frame = requestAnimationFrame(() => {
+                this.frame = 0;
+                this.apply();
+            });
+        }
+
+        private apply() {
+            const host = this.host;
+            if (host === null) return;
+
+            const viewport = host.clientHeight;
+
+            // Subtract the padding this plugin owns before measuring, so a
+            // second pass sees the document instead of its own extra space.
+            const natural = this.view.contentDOM.offsetHeight - Math.max(this.padding, 0);
+            const padding = natural >= viewport ? Math.round(viewport / 2) : 0;
+
+            if (padding === this.padding) return;
+
+            this.padding = padding;
+            this.view.contentDOM.style.paddingBottom = padding === 0 ? "" : `${padding}px`;
+        }
+
+        destroy() {
+            if (this.frame !== 0) cancelAnimationFrame(this.frame);
+
+            this.observer.disconnect();
+            this.view.contentDOM.style.paddingBottom = "";
+        }
+    },
+);
 
 /**
  * Mounts a CodeMirror 6 view and implements the tab-switching cache.
@@ -222,7 +298,15 @@ export function mountCodeMirrorEditor(
                   ),
                   indentCompartment.of(indentUnit.of(display.indent)),
                   tabSizeCompartment.of(EditorState.tabSize.of(display.tabSize)),
-                  search({ top: false, createPanel: createAveSearchPanel }),
+                  // Matches jump with an eased scroll instead of CodeMirror's
+                  // instant one; the plugin cancels it when the user scrolls.
+                  search({
+                      top: false,
+                      createPanel: createAveSearchPanel,
+                      scrollToMatch: scrollToMatchSmoothly,
+                  }),
+                  cancelSearchScroll,
+                  trailingViewportSpace,
                   EditorState.readOnly.of(readOnly),
                   EditorView.editable.of(!readOnly),
               ]
