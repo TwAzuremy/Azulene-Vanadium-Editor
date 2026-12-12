@@ -24,12 +24,22 @@ export const CONTEXT_MENU_ATTRIBUTE = "data-context-menu";
 /** The only {@link CONTEXT_MENU_ATTRIBUTE} value that enables the menu. */
 export const CONTEXT_MENU_ENABLE_VALUE = "enable";
 
+/** Attribute value that excludes an element (and its subtree) from the menu. */
+export const CONTEXT_MENU_DISABLE_VALUE = "disable";
+
 /**
  * Selector for the nearest element that enabled the menu. `closest()` walks
  * ancestors, so the attribute on `body` / `html` enables it everywhere while an
  * element deeper in the tree still works as a local opt-in.
  */
 export const CONTEXT_MENU_ENABLE_SELECTOR = `[${CONTEXT_MENU_ATTRIBUTE}="${CONTEXT_MENU_ENABLE_VALUE}"]`;
+
+/**
+ * Selector for an element that opts its subtree out. It wins over any enabling
+ * ancestor, so an interactive surface hosted inside an enabled area (for
+ * example the editor's search panel) can keep the menu away.
+ */
+export const CONTEXT_MENU_DISABLE_SELECTOR = `[${CONTEXT_MENU_ATTRIBUTE}="${CONTEXT_MENU_DISABLE_VALUE}"]`;
 
 /** Class of the rendered menu root; also used to recognise events inside it. */
 export const CONTEXT_MENU_CLASS = "ave-context-menu";

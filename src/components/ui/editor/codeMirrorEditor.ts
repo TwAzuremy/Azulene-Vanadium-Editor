@@ -3,6 +3,13 @@ import { indentLess } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { search } from "@codemirror/search";
+import {
+    closeSearchPanel,
+    createAveSearchPanel,
+    isSearchPanelOpen,
+    openSearchPanel,
+} from "./codeMirrorSearchPanel.tsx";
 import { getRuntime, peekRuntime } from "@features/editor/docRuntime.ts";
 import { useCaretStore } from "@/stores/caret.ts";
 import { useConfigStore } from "@/stores/config.ts";
@@ -215,6 +222,7 @@ export function mountCodeMirrorEditor(
                   ),
                   indentCompartment.of(indentUnit.of(display.indent)),
                   tabSizeCompartment.of(EditorState.tabSize.of(display.tabSize)),
+                  search({ top: false, createPanel: createAveSearchPanel }),
                   EditorState.readOnly.of(readOnly),
                   EditorView.editable.of(!readOnly),
               ]
@@ -433,6 +441,13 @@ export function mountCodeMirrorEditor(
         getScroll,
         setScroll,
         focus: () => view.focus(),
+        openFind: () => {
+            openSearchPanel(view);
+        },
+        closeFind: () => {
+            closeSearchPanel(view);
+        },
+        isFindOpen: () => isSearchPanelOpen(view),
         getCursor: () => {
             const range = view.state.selection.main;
             const line = view.state.doc.lineAt(range.head);

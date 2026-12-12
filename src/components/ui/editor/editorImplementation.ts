@@ -108,6 +108,15 @@ export type AveEditorHandle = {
 
     focus: () => void;
 
+    /** Opens the find/replace panel and focuses its search field. */
+    openFind: () => void;
+
+    /** Closes the find/replace panel and returns focus to the editor. */
+    closeFind: () => void;
+
+    /** Whether the find/replace panel is currently open. */
+    isFindOpen: () => boolean;
+
     getCursor: () => CursorPosition | null;
 
     isFocused: () => boolean;

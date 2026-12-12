@@ -1,7 +1,7 @@
 import type { KeymapConfig } from "@/bindings.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { useFileTabStore } from "@/stores/fileTab.ts";
-import { closeDocument, saveActiveDocument } from "@features/editor/session.ts";
+import { closeDocument, saveActiveDocument, toggleFind } from "@features/editor/session.ts";
 
 /**
  * Modifier `KeyboardEvent.code` values. A binding stores these as ordinary
@@ -143,6 +143,14 @@ export function installShortcuts(): () => void {
         if (event.defaultPrevented) return;
 
         const keymap: KeymapConfig | undefined = useConfigStore.getState().config?.keymap;
+
+        if (matchesBinding(event, keymap?.find)) {
+            if (event.repeat) return;
+
+            consume(event);
+            toggleFind();
+            return;
+        }
 
         if (matchesBinding(event, keymap?.save)) {
             consume(event);

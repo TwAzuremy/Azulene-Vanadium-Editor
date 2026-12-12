@@ -34,6 +34,7 @@ export const DEFAULT_KEYMAP: Required<KeymapConfig> = {
     closeTab: ["ControlLeft", "KeyW"],
     nextTab: ["ControlLeft", "Tab"],
     previousTab: ["ControlLeft", "ShiftLeft", "Tab"],
+    find: ["ControlLeft", "KeyF"],
 };
 
 /**

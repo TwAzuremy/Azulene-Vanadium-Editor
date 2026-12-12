@@ -1,0 +1,220 @@
+// Find/replace widget. CodeMirror renders it into `.cm-panels-bottom`, a strip
+// that normally takes a full-width band out of the layout. Here the strip is
+// collapsed to a zero-height overlay pinned to the bottom of the visible editor
+// and the panel itself becomes a floating card, so it reads as a toolbar over
+// the text instead of a block of its own.
+//
+// Selectors are prefixed with `.cm-editor` to outrank CodeMirror's own
+// `.cm-panels` rules, which are injected after this stylesheet at runtime.
+.cm-editor .cm-panels-bottom {
+    position: sticky;
+    bottom: calc(var(--space-4) * 2);
+    z-index: var(--z-index-popover);
+    display: flex;
+    justify-content: center;
+    height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+
+    // Still the positioning context: the card is pinned to the strip's bottom
+    // edge and grows upward as the replace row expands.
+    .cm-panel {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        justify-content: center;
+        padding: 0;
+        border: 0;
+        background: none;
+        pointer-events: none;
+    }
+}
+
+.ave-search-panel {
+    width: min(40rem, 100% - 2 * var(--space-3));
+    padding: var(--space-2) var(--space-3);
+    pointer-events: auto;
+    background: var(--color-surface);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-overlay);
+
+    // Mounts a little below its resting place and rises into it through the
+    // token layer's spring (a hair of overshoot), the way the other panels pop.
+    // Closing is the plain opposite: fade out while sliding straight down, no
+    // bounce — see `requestClose` for why the panel closes itself.
+    opacity: 0;
+    translate: 0 var(--motion-distance-md);
+    scale: 0.98;
+    transition:
+        opacity var(--duration-overlay) var(--ease-enter),
+        translate var(--spring-touch-duration) var(--spring-touch),
+        scale var(--spring-touch-duration) var(--spring-touch);
+
+    &[data-entered="true"] {
+        opacity: 1;
+        translate: 0 0;
+        scale: 1;
+    }
+
+    &[data-closing="true"] {
+        opacity: 0;
+        translate: 0 var(--motion-distance-md);
+        transition:
+            opacity var(--duration-overlay) var(--ease-exit),
+            translate var(--duration-overlay) var(--ease-exit);
+    }
+
+    &__body {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        min-width: 0;
+    }
+
+    &__search {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+
+        // Every row owns its spacing through the gap above, so the inputs must
+        // not add their own vertical margin.
+        .ave-input__container {
+            margin: 0;
+        }
+    }
+
+    &__field {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    &__result {
+        margin-left: var(--space-2);
+
+        flex: 0 0 auto;
+        font-size: var(--font-size-sm);
+        color: var(--color-text-secondary);
+        white-space: nowrap;
+    }
+
+    &__nav {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+    }
+
+    &__nav-button,
+    &__toggle,
+    &__options,
+    &__close {
+        flex: 0 0 auto;
+    }
+
+    // The down chevron turns into an up chevron while the replace row is open.
+    &__toggle-icon {
+        display: inline-flex;
+        transition: transform var(--duration-base) var(--ease-out);
+
+        &--open {
+            transform: rotate(180deg);
+        }
+    }
+
+    &__close {
+        --button-hover-color: var(--color-error);
+    }
+
+    // The row stays mounted so the transition has a target; `0fr` collapses it
+    // to zero height, `1fr` expands it to its content height.
+    &__replace {
+        padding-left: calc(var(--size-component-sm) + var(--space-2));
+
+        display: grid;
+        grid-template-rows: 0fr;
+        transition:
+            grid-template-rows var(--duration-base) var(--ease-out),
+            margin var(--duration-base) var(--ease-out);
+    }
+
+    &[data-replace-open="true"] &__replace {
+        grid-template-rows: 1fr;
+        margin-top: var(--space-2);
+    }
+
+    &__replace-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 0;
+        overflow: hidden;
+
+        .ave-input__container {
+            margin: 0;
+        }
+    }
+
+    &__action {
+        flex: 0 0 auto;
+    }
+
+    // Clicking a navigation arrow plays a one-shot jump: up lifts, down drops.
+    &__nav-icon {
+        display: inline-flex;
+
+        &--up {
+            animation: ave-search-panel-jump-up var(--duration-base) var(--ease-out);
+        }
+
+        &--down {
+            animation: ave-search-panel-jump-down var(--duration-base) var(--ease-out);
+        }
+    }
+}
+
+// The options popover mirrors the explorer search options popover: the same
+// 16px corners with an inset padding, and the corner facing the trigger squared
+// off. The panel is portalled to `body`, so the class is applied to both the
+// popover root and the portalled trigger: the root owns the anchor distance the
+// root reads when positioning, the trigger owns the radius it paints, and the
+// two-class selectors outrank the defaults of each.
+.ave-popover.ave-search-panel__options-popover {
+    // Literal rather than `calc(var(--space-3) + var(--space-2))`: the portalled
+    // strategy reads this value with `parseFloat`, which does not evaluate
+    // `calc()` and would silently fall back to the default gap.
+    --popover-distance: 8px;
+}
+
+.ave-popover__trigger.ave-search-panel__options-popover {
+    --popover-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 0;
+
+    .ave-checkbox-group {
+        padding: var(--space-2) var(--space-3);
+    }
+}
+
+@keyframes ave-search-panel-jump-up {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    45% {
+        transform: translateY(-0.25rem);
+    }
+}
+
+@keyframes ave-search-panel-jump-down {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    45% {
+        transform: translateY(0.25rem);
+    }
+}

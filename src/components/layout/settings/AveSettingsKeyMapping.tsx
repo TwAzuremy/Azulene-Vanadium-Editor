@@ -31,6 +31,11 @@ const SHORTCUT_ROWS: {
     },
     { field: "nextTab", headingKey: "ave.settings.key-mapping.next-tab" },
     { field: "previousTab", headingKey: "ave.settings.key-mapping.previous-tab" },
+    {
+        field: "find",
+        headingKey: "ave.settings.key-mapping.find",
+        descriptionKey: "ave.settings.key-mapping.find.description",
+    },
 ];
 
 /**

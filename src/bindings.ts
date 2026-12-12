@@ -871,6 +871,8 @@ export type KeymapConfig = {
 	nextTab?: string[],
 	/**  Activate the previous tab. */
 	previousTab?: string[],
+	/**  Open or close the in-editor search panel. */
+	find?: string[],
 };
 
 /**  A window of whole lines from a large file. */

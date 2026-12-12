@@ -118,6 +118,9 @@ pub struct KeymapConfig {
 
     /// Activate the previous tab.
     pub previous_tab: Vec<String>,
+
+    /// Open or close the in-editor search panel.
+    pub find: Vec<String>,
 }
 
 impl Default for KeymapConfig {
@@ -127,6 +130,7 @@ impl Default for KeymapConfig {
             close_tab: vec!["ControlLeft".into(), "KeyW".into()],
             next_tab: vec!["ControlLeft".into(), "Tab".into()],
             previous_tab: vec!["ControlLeft".into(), "ShiftLeft".into(), "Tab".into()],
+            find: vec!["ControlLeft".into(), "KeyF".into()],
         }
     }
 }

@@ -3,6 +3,7 @@ import "./ave-context-menu.scss";
 import { combinedClassName } from "@lib/dom/className.ts";
 import {
     CONTEXT_MENU_CLASS,
+    CONTEXT_MENU_DISABLE_SELECTOR,
     CONTEXT_MENU_ENABLE_SELECTOR,
     resolveContextMenuProvider,
     useContextMenuStore,
@@ -125,6 +126,14 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
                 // A right-click inside the menu belongs to the menu itself (a
                 // nested submenu included): never re-target or dismiss.
                 if (origin.closest(`.${CONTEXT_MENU_CLASS}`)) return;
+
+                // An explicit opt-out wins over any enabling ancestor: the
+                // surface still sits inside the editor, but its own controls
+                // must not summon the editor menu.
+                if (origin.closest(CONTEXT_MENU_DISABLE_SELECTOR)) {
+                    close();
+                    return;
+                }
 
                 const enabled = origin.closest(CONTEXT_MENU_ENABLE_SELECTOR);
 

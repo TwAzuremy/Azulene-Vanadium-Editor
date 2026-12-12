@@ -799,3 +799,21 @@ export function requestEditorFocus(): void {
     pendingFocusPath = activePath;
     focusActiveDocument();
 }
+
+/**
+ * Opens or closes the find/replace panel of the active document (Ctrl+F).
+ *
+ * The shortcut lives on the window rather than in the editor keymap so it also
+ * works while the panel itself has focus, and so it can be rebound in settings.
+ * Large-mode documents keep the shortcut inert: they have no editor state, and
+ * their viewer does not provide search.
+ */
+export function toggleFind(): void {
+    if (activePath === null || handle === null) return;
+
+    const meta = docs()[activePath];
+    if (meta === undefined || meta.phase !== "ready" || meta.mode !== "editor") return;
+
+    if (handle.isFindOpen()) handle.closeFind();
+    else handle.openFind();
+}
