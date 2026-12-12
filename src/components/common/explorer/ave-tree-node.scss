@@ -17,18 +17,12 @@
         transition: background var(--duration-base) var(--ease-standard);
     }
 
-    // The name is a text field only while renaming; otherwise it behaves as a
-    // label that never intercepts the pointer.
+    // The name has two forms: a display span that keeps both ends visible
+    // (`file-name…css`) and, while renaming or creating, an input that shows
+    // the real value. Both share the same box in the row.
     &__name {
-        appearance: none;
-        border: none;
-        outline: none;
-        box-shadow: none;
-        background: none;
-
-        @include mx.ellipsis;
-
         flex: 1;
+        min-width: 0;
         height: var(--line-height-base);
         margin-left: var(--space-2);
 
@@ -37,14 +31,28 @@
         transition: color var(--duration-base) var(--ease-standard);
         cursor: default;
 
-        &:not([readonly]) {
-            cursor: text;
-            user-select: text;
+        &--display {
+            @include mx.ellipsis($position: middle);
         }
 
-        &[readonly] {
-            pointer-events: none;
-            user-select: none;
+        &--input {
+            @include mx.ellipsis;
+
+            appearance: none;
+            border: none;
+            outline: none;
+            box-shadow: none;
+            background: none;
+
+            &:not([readonly]) {
+                cursor: text;
+                user-select: text;
+            }
+
+            &[readonly] {
+                pointer-events: none;
+                user-select: none;
+            }
         }
     }
 

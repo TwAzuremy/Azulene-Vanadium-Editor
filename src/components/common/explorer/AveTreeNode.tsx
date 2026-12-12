@@ -21,6 +21,37 @@ import "./ave-tree-node.scss";
  */
 const WARNING_INTERVAL = 800;
 
+/**
+ * Splits a name into the three parts the middle-ellipsis layout needs: the
+ * head that gives up width, the last word that must stay readable, and the
+ * extension that must never be cut, so a clipped name reads
+ * `azulene-vanadium-…component.css`. The split lands on a word boundary
+ * whenever the name has one, and falls back to a character split otherwise.
+ */
+function splitNameForMiddle(name: string): [string, string, string] {
+    const points = Array.from(name);
+
+    if (points.length < 2) return ["", name, ""];
+
+    // The extension is the last dot suffix, unless the dot opens the name
+    // (".gitignore") or the suffix is too long to be a file type.
+    const lastDot = name.lastIndexOf(".");
+    const hasExtension = lastDot > 0 && name.length - lastDot <= 10;
+    const base = hasExtension ? name.slice(0, lastDot) : name;
+    const extension = hasExtension ? name.slice(lastDot) : "";
+
+    const word = /[^.\-_\s]*$/.exec(base)?.[0] ?? "";
+    const head = base.slice(0, base.length - word.length);
+
+    if (head.length > 0) return [head, word, extension];
+
+    // A single word leaves nothing to shrink: split it at 60% instead so the
+    // ellipsis still lands inside the name.
+    const cut = Math.ceil(points.length * 0.6);
+
+    return [points.slice(0, cut).join(""), points.slice(cut).join(""), ""];
+}
+
 type AveTreeNodeProps = {
     node: FileEntry;
     /** Nesting level, used to indent the row. */
@@ -114,6 +145,10 @@ const AveTreeNode = memo(function AveTreeNode({
     // scroll mounts many rows per frame; skipping the lazy wrapper per row
     // keeps that mount cheap.
     const Icon = node.isFolder ? (isExpanded ? FolderOpenIcon : FolderCloseIcon) : FileIcon;
+
+    // The display form keeps the end of the name: split here, let CSS shrink
+    // the head. Only while editing does the field show the whole value.
+    const [nameHead, nameWord, nameExtension] = splitNameForMiddle(node.name);
 
     const { t } = useTranslation();
     const [draft, setDraft] = useState(node.name);
@@ -352,25 +387,28 @@ const AveTreeNode = memo(function AveTreeNode({
                 }
             >
                 <Icon className={"ave-icon ave-icon__size--small"} />
-                <input
-                    ref={inputRef}
-                    type={"text"}
-                    className={"ave-tree-node__name"}
-                    value={editing ? draft : node.name}
-                    readOnly={!editing}
-                    // Never a tab stop: the field is a label unless the row is
-                    // being renamed, and edit mode focuses it programmatically.
-                    tabIndex={-1}
-                    spellCheck={false}
-                    autoComplete={"off"}
-                    onClick={(event) => {
-                        if (editing) event.stopPropagation();
-                    }}
-                    onKeyDown={editing ? handleKeyDown : void 0}
-                    onPaste={editing ? handlePaste : void 0}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                />
+                {editing ? (
+                    <input
+                        ref={inputRef}
+                        type={"text"}
+                        className={"ave-tree-node__name ave-tree-node__name--input"}
+                        value={draft}
+                        // Never a tab stop: edit mode focuses it programmatically.
+                        tabIndex={-1}
+                        spellCheck={false}
+                        autoComplete={"off"}
+                        onKeyDown={handleKeyDown}
+                        onPaste={handlePaste}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                    />
+                ) : (
+                    <span className={"ave-tree-node__name ave-tree-node__name--display"}>
+                        <span>{nameHead}</span>
+                        <span>{nameWord}</span>
+                        <span>{nameExtension}</span>
+                    </span>
+                )}
             </div>
         </div>
     );

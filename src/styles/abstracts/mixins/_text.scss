@@ -1,5 +1,17 @@
 /// Text exceeds the ellipsis
 ///
+/// `$position` chooses where the ellipsis appears:
+///   - `end` (default): the text clips at its end — the usual one-line rule.
+///   - `middle`: the element becomes a flex row. Its first child shrinks and
+///     ellipsizes, every following child keeps its width, so a clipped name
+///     reads `file-name…component.css`. CSS can only ellipsize one edge of a
+///     text run, so the caller has to split the text into those children — a
+///     single element cannot keep both ends. Single line only.
+///
+/// `middle` contract: the first child is the free-width part (give it the
+/// name's head), the remaining children are the part that must survive (the
+/// last word and the extension). Three children work as `head | word | .ext`.
+///
 /// Note:
 ///   1. Multiline relies on `-webkit-box`, which can override the element's original display.
 ///      Pay attention to layout changes if it was originally inline-block or flex.
@@ -9,23 +21,45 @@
 ///      every word at the line edge instead — that is what mixed Chinese and English text
 ///      sometimes needs, but it also splits ordinary words (`you` → `yo` / `u`) on narrow lines.
 ///   4. The standard `line-clamp` property isn't actually working yet, it's kept for future compatibility.
-@mixin ellipsis($lines: 1, $break-all: false) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-
-    @if $lines == 1 {
+@mixin ellipsis($lines: 1, $break-all: false, $position: end) {
+    @if $position == middle {
+        display: flex;
+        align-items: center;
+        overflow: hidden;
         white-space: nowrap;
-    } @else {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: $lines;
-        line-clamp: $lines;
 
-        @if $break-all {
-            word-break: break-all;
-        } @else {
-            word-break: normal;
-            overflow-wrap: break-word;
+        // Only the head gives up width; everything after it stays whole.
+        > :first-child {
+            flex: 0 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
+
+        > :not(:first-child) {
+            flex: 0 0 auto;
+            white-space: nowrap;
+        }
+    } @else if $position == end {
+        overflow: hidden;
+        text-overflow: ellipsis;
+
+        @if $lines == 1 {
+            white-space: nowrap;
+        } @else {
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: $lines;
+            line-clamp: $lines;
+
+            @if $break-all {
+                word-break: break-all;
+            } @else {
+                word-break: normal;
+                overflow-wrap: break-word;
+            }
+        }
+    } @else {
+        @error "ellipsis(): $position must be `end` or `middle`, got `#{$position}`.";
     }
 }
