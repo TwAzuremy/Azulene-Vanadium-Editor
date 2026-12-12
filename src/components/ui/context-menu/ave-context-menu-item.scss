@@ -1,7 +1,11 @@
+@use "@styles/abstracts/_mixins" as mx;
+
 .ave-context-menu__item {
     --menu-item-color: var(--color-text-secondary);
     --menu-item-color-hover: var(--color-brand-strong);
-    --menu-item-bg-hover: var(--color-brand-subtle);
+    // Not painted by the row: the surface's band reads it so a row can tint the
+    // moving highlight (the danger row does).
+    --moving-highlight-bg: var(--color-brand-subtle);
 
     display: flex;
     align-items: center;
@@ -12,7 +16,6 @@
     border-radius: 8px;
     padding: 0 var(--space-2);
 
-    transition: background var(--duration-base) var(--ease-standard);
     cursor: pointer;
 
     > .ave-text {
@@ -34,10 +37,10 @@
 
     // The open dropdown is a descendant of the row, so `:hover` also covers the
     // panel; `>` keeps the highlight out of the rows nested inside it.
+    // The background is the surface's moving band, not the row's; only the
+    // foreground changes here, so the band can slide between rows.
     &:hover:not([data-disabled="true"]),
     &[data-hover="true"] {
-        background: var(--menu-item-bg-hover);
-
         > .ave-text,
         > .ave-icon,
         > .ave-context-menu__item-icon .ave-icon {
@@ -66,6 +69,12 @@
     min-width: var(--size-icon-sm);
 }
 
+// The surface's hover background: one band per menu surface, moved between rows
+// by `useMovingHighlight`.
+.ave-context-menu__highlight {
+    @include mx.moving-highlight(8px);
+}
+
 .ave-context-submenu {
     position: relative;
 
@@ -73,6 +82,10 @@
         position: absolute;
         display: flex;
         flex-direction: column;
+
+        // The panel is its own surface: the band below must stay inside it even
+        // while `z-index` is auto (closed), so it cannot slip behind the menu.
+        isolation: isolate;
 
         top: 0;
         left: calc(100% + var(--space-1));

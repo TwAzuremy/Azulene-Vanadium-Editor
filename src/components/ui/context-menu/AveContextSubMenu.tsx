@@ -5,6 +5,8 @@ import { combinedClassName } from "@lib/dom/className.ts";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import AveContextMenuItem from "./AveContextMenuItem.tsx";
+import { CONTEXT_MENU_ROW, CONTEXT_MENU_SURFACE } from "./contextMenuSurface.ts";
+import { useMovingHighlight } from "@lib/dom/useMovingHighlight.ts";
 import {
     ContextMenuLevelContext,
     useContextMenuLevel,
@@ -91,6 +93,21 @@ const AveContextSubMenu = forwardRef<HTMLDivElement, AveContextSubMenuProps>(
 
         const closeChildLevel = childLevel.close;
 
+        // Its own band: the panel is a separate surface from the menu it hangs
+        // from, so the parent's highlight stays on this row while the pointer
+        // moves through the panel's rows.
+        const highlight = useMovingHighlight({
+            rowSelector: CONTEXT_MENU_ROW,
+            surfaceAttribute: CONTEXT_MENU_SURFACE,
+        });
+        const hideHighlight = highlight.hide;
+
+        // A closed panel keeps its content mounted for the fade; the band must
+        // not stay lit on a row nobody is pointing at.
+        useEffect(() => {
+            if (!open) hideHighlight();
+        }, [open, hideHighlight]);
+
         // The panel is only hidden, not unmounted, so its own level would keep
         // remembering a nested dropdown and show it again the next time this
         // panel opens. Reset it as soon as the panel goes away.
@@ -128,7 +145,22 @@ const AveContextSubMenu = forwardRef<HTMLDivElement, AveContextSubMenuProps>(
                 }}
             >
                 <ContextMenuLevelContext.Provider value={childLevel}>
-                    <div className={"ave-context-submenu__container"}>{children}</div>
+                    <div
+                        ref={highlight.surfaceRef}
+                        className={"ave-context-submenu__container"}
+                        {...{ [CONTEXT_MENU_SURFACE]: "" }}
+                    >
+                        {/*
+                         * The panel's own moving highlight; see
+                         * {@link useMovingHighlight} for why it is one band.
+                         */}
+                        <div
+                            ref={highlight.highlightRef}
+                            className={"ave-context-menu__highlight"}
+                            aria-hidden={true}
+                        />
+                        {children}
+                    </div>
                 </ContextMenuLevelContext.Provider>
             </AveContextMenuItem>
         );

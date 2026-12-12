@@ -1,0 +1,42 @@
+/// The moving hover background shared by menus and lists.
+///
+/// One absolutely positioned band per surface is moved between rows by
+/// `useMovingHighlight`; rows paint no background of their own, so the
+/// highlight slides instead of cross-fading. The band must be a child of the
+/// surface and the surface must establish a stacking context — `z-index: -1`
+/// puts the band under the rows' content but above the surface's own fill.
+///
+/// @param {Length} $radius - Corner radius, matching the rows it sits behind.
+/// @param {Color} $background - Default fill. A row may retint the band by
+///   declaring `--moving-highlight-bg`; the hook copies it onto the band.
+@mixin moving-highlight($radius: 8px, $background: var(--color-brand-subtle)) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+
+    width: 0;
+    height: 0;
+
+    border-radius: $radius;
+    background: var(--moving-highlight-bg, $background);
+
+    pointer-events: none;
+    opacity: 0;
+
+    transition:
+        translate var(--duration-micro) var(--ease-standard),
+        height var(--duration-micro) var(--ease-standard),
+        background-color var(--duration-fast) var(--ease-standard),
+        opacity var(--duration-micro) var(--ease-out);
+
+    &[data-visible="true"] {
+        opacity: 1;
+    }
+
+    // First row after the surface appears: land on it and only fade, rather
+    // than sliding in from the row the band last sat on.
+    &[data-instant="true"] {
+        transition: opacity var(--duration-micro) var(--ease-out);
+    }
+}

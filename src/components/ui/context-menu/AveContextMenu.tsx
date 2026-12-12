@@ -8,6 +8,8 @@ import {
     useContextMenuStore,
 } from "@/stores/contextMenu.ts";
 import { ContextMenuLevelContext, useContextMenuLevelValue } from "./contextMenuLevel.ts";
+import { CONTEXT_MENU_ROW, CONTEXT_MENU_SURFACE } from "./contextMenuSurface.ts";
+import { useMovingHighlight } from "@lib/dom/useMovingHighlight.ts";
 
 /**
  * Props of {@link AveContextMenu}. Native `<div>` attributes are forwarded to
@@ -53,6 +55,17 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
 
         const menuRef = useRef<HTMLDivElement | null>(null);
         const [offset, setOffset] = useState({ x, y });
+        const highlight = useMovingHighlight({
+            rowSelector: CONTEXT_MENU_ROW,
+            surfaceAttribute: CONTEXT_MENU_SURFACE,
+        });
+        const hideHighlight = highlight.hide;
+
+        // A closed menu keeps its content mounted for the exit fade; the band
+        // must not stay lit on a row nobody is pointing at.
+        useEffect(() => {
+            if (!show) hideHighlight();
+        }, [show, hideHighlight]);
 
         // Deps are the store values, not just `content`: a render function may
         // close over the target it was resolved for, so it has to be re-invoked
@@ -170,12 +183,14 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
                 {...props}
                 ref={(node) => {
                     menuRef.current = node;
+                    highlight.surfaceRef.current = node;
 
                     if (typeof ref === "function") ref(node);
                     else if (ref !== null) ref.current = node;
                 }}
                 className={combinedClassName(CONTEXT_MENU_CLASS, className)}
                 data-show={show}
+                {...{ [CONTEXT_MENU_SURFACE]: "" }}
                 // A hidden menu keeps its last content mounted for the exit
                 // fade. `pointer-events: none` on the root is not enough: a
                 // descendant may re-enable it (the submenu panel does), and a
@@ -188,6 +203,17 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
                 // the right-click and the viewport clamp.
                 style={{ left: offset.x, top: offset.y, ...style }}
             >
+                {/*
+                 * One band for the whole surface: rows do not paint their own
+                 * hover background, so it can slide between them. It sits under
+                 * the rows' content, which is why it is `z-index: -1` inside the
+                 * menu's own stacking context.
+                 */}
+                <div
+                    ref={highlight.highlightRef}
+                    className={"ave-context-menu__highlight"}
+                    aria-hidden={true}
+                />
                 <React.Fragment key={id}>
                     <ContextMenuLevelContext.Provider value={level}>
                         {rendered}

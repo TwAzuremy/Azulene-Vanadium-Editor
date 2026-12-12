@@ -6,6 +6,7 @@ import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import HistoryEmpTyIll from "@illustrations/history-empty.svg?react";
+import { useMovingHighlight } from "@lib/dom/useMovingHighlight.ts";
 import type { WorkspaceHistoryEntry } from "@/types/explorer/workspace.ts";
 
 type AveWorkspaceHistoryProps = {
@@ -27,6 +28,10 @@ type AveWorkspaceHistoryProps = {
  * it; the history itself lives in the explorer (see `useWorkspaceHistory`).
  */
 function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryProps) {
+    // The list moves one hover background between its entries instead of each
+    // entry fading its own in and out.
+    const highlight = useMovingHighlight({ rowSelector: ".ave-workspace-history__item" });
+
     return (
         <AvePopover placement={"right"} alignment={"start"}>
             <AvePopover.Content>
@@ -53,7 +58,17 @@ function AveWorkspaceHistory({ history, onOpen, onClear }: AveWorkspaceHistoryPr
                         />
                     </header>
                     <AveDivider />
-                    <div className={"ave-workspace-history__list"}>
+                    <div className={"ave-workspace-history__list"} ref={highlight.surfaceRef}>
+                        {/*
+                         * One band for the whole list: entries do not paint
+                         * their own hover background, so it can slide between
+                         * them.
+                         */}
+                        <div
+                            ref={highlight.highlightRef}
+                            className={"ave-workspace-history__highlight"}
+                            aria-hidden={true}
+                        />
                         {history.length === 0 ? (
                             <div className={"ave-workspace-history__empty"}>
                                 <HistoryEmpTyIll className="ave-workspace-history__empty-icon" />

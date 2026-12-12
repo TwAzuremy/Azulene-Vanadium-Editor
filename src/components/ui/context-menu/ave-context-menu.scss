@@ -31,7 +31,9 @@
 
     z-index: var(--z-index-context-menu);
 
-    > * {
+    // Content wrapper only: the highlight band is a direct child too, and the
+    // padding and column layout would stretch it.
+    > :not(.ave-context-menu__highlight) {
         display: flex;
         flex-direction: column;
 
