@@ -3,6 +3,14 @@
 .ave-file-list {
     flex: 1;
 
+    /// Rows are dragged on pointer events, not on `dragstart`, so a text
+    /// selection would otherwise start on the pressed row and paint a band of
+    /// names across the list while the drag travels. Selecting the text has no
+    /// use here (the context menu copies the name and the path), and the inline
+    /// rename input opts back in: `ave-tree-node.scss` sets `user-select: text`
+    /// on it.
+    user-select: none;
+
     .ave-scroll-container__content {
         position: relative;
         height: 100%;
