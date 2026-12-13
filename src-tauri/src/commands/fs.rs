@@ -11,6 +11,7 @@ use serde::Serialize;
 use tauri_plugin_log::log;
 
 use crate::error::AppError;
+use crate::utils::hidden;
 
 /// One direct child of a directory.
 ///
@@ -27,6 +28,10 @@ pub struct FileEntry {
 
     /// `true` for directories. Symlinks are resolved to their target.
     pub is_folder: bool,
+
+    /// Whether the platform hides the entry: the Windows hidden attribute, or a
+    /// name that starts with a dot on the platforms where that means hidden.
+    pub is_hidden: bool,
 
     /// Extension without the leading dot; empty for directories and files
     /// without an extension.
@@ -133,6 +138,7 @@ fn list_dir_blocking(path: String) -> Result<Vec<FileEntry>, AppError> {
             }
         };
 
+        let name = entry.file_name().to_string_lossy().into_owned();
         let is_folder = meta.is_dir();
         let ext = if is_folder {
             String::new()
@@ -144,7 +150,8 @@ fn list_dir_blocking(path: String) -> Result<Vec<FileEntry>, AppError> {
         };
 
         entries.push(FileEntry {
-            name: entry.file_name().to_string_lossy().into_owned(),
+            is_hidden: hidden::is_hidden_entry(&name, &meta),
+            name,
             is_folder,
             ext,
             path: entry_path.to_string_lossy().into_owned(),

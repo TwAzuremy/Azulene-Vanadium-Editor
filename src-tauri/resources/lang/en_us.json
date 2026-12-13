@@ -114,6 +114,8 @@
     "ave.settings.general.workspace": "Workspace",
     "ave.settings.general.workspace.history-limit": "Recent workspaces",
     "ave.settings.general.workspace.history-limit.description": "How many workspaces the history keeps. 0 stops recording new ones.",
+    "ave.settings.general.workspace.show-hidden": "Show hidden files",
+    "ave.settings.general.workspace.show-hidden.description": "Show entries the platform marks as hidden in the explorer and in search results.",
     "ave.settings.general.workspace.everything": "Everything search",
     "ave.settings.general.workspace.everything.description": "Use the Everything index while its client is running; otherwise the built-in search is used.",
     "ave.settings.general.workspace.everything.status-running": "Everything is running",

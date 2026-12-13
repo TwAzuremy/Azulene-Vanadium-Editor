@@ -223,6 +223,7 @@ pub fn reset_config_section(
             next.restore_open_files = defaults.restore_open_files;
             next.notification_duration_seconds = defaults.notification_duration_seconds;
             next.workspace_history_limit = defaults.workspace_history_limit;
+            next.show_hidden_files = defaults.show_hidden_files;
             next.everything_enabled = defaults.everything_enabled;
             next.font_family = defaults.font_family;
         }

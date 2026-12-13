@@ -9,6 +9,7 @@ use tauri_plugin_log::log;
 use crate::error::AppError;
 use crate::search_exclusions::SearchExclusions;
 use crate::utils::everything::{EverythingState, EverythingStatus};
+use crate::utils::hidden;
 use crate::utils::layered_fs::FsState;
 use crate::utils::native_search;
 use crate::utils::search::SearchOptions;
@@ -59,13 +60,18 @@ pub struct SearchRequest {
 /// One file returned by a search.
 ///
 /// Carries the name next to the path: the list renders the name, and deriving
-/// it in the frontend would cost one IPC round trip per match.
+/// it in the frontend would cost one IPC round trip per match. The hidden flag
+/// travels along for the same reason — the list dims a hidden file and the
+/// frontend cannot read the attribute from a path.
 #[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchMatch {
     /// Absolute path of the file.
     pub path: String,
     /// File name without its parent path.
     pub name: String,
+    /// Whether the platform hides the file (see [`crate::utils::hidden`]).
+    pub is_hidden: bool,
 }
 
 /// Reports whether the Everything client is available for searches.
@@ -177,6 +183,7 @@ fn to_match(path: PathBuf) -> SearchMatch {
         .unwrap_or_default();
 
     SearchMatch {
+        is_hidden: hidden::is_hidden(&path),
         path: path.to_string_lossy().into_owned(),
         name,
     }

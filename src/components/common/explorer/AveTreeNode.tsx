@@ -373,6 +373,7 @@ const AveTreeNode = memo(function AveTreeNode({
             data-cut={cut || void 0}
             data-dragging={dragging || void 0}
             data-drop-target={dropTarget || void 0}
+            data-hidden={node.isHidden || void 0}
         >
             <div
                 className={`ave-tree-node__${node.isFolder ? "folder" : "file"}`}

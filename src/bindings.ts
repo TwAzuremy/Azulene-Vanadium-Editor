@@ -144,6 +144,11 @@ export const commands = {
 	/**  `true` for directories. Symlinks are resolved to their target. */
 	isFolder: boolean,
 	/**
+	 *  Whether the platform hides the entry: the Windows hidden attribute, or a
+	 *  name that starts with a dot on the platforms where that means hidden.
+	 */
+	isHidden: boolean,
+	/**
 	 *  Extension without the leading dot; empty for directories and files
 	 *  without an extension.
 	 */
@@ -516,6 +521,12 @@ export type AppConfig = {
 	 */
 	workspace_history_limit?: number,
 	/**
+	 *  Whether the explorer and the search results list entries the platform
+	 *  marks as hidden. Turning this off only filters the views; nothing is
+	 *  deleted from disk.
+	 */
+	show_hidden_files?: boolean,
+	/**
 	 *  Whether file search may use the Everything client. `false` forces
 	 *  the built-in walk, which needs no external program and honours the
 	 *  same ignore rules but is slower on large trees.
@@ -658,6 +669,12 @@ export type ConfigPatch_Deserialize = {
 	 */
 	workspace_history_limit?: number | null,
 	/**
+	 *  Whether the explorer and the search results list entries the platform
+	 *  marks as hidden. Turning this off only filters the views; nothing is
+	 *  deleted from disk.
+	 */
+	show_hidden_files?: boolean | null,
+	/**
 	 *  Whether file search may use the Everything client. `false` forces
 	 *  the built-in walk, which needs no external program and honours the
 	 *  same ignore rules but is slower on large trees.
@@ -740,6 +757,12 @@ export type ConfigPatch_Serialize = {
 	 *  recording new workspaces.
 	 */
 	workspace_history_limit?: number | null,
+	/**
+	 *  Whether the explorer and the search results list entries the platform
+	 *  marks as hidden. Turning this off only filters the views; nothing is
+	 *  deleted from disk.
+	 */
+	show_hidden_files?: boolean | null,
 	/**
 	 *  Whether file search may use the Everything client. `false` forces
 	 *  the built-in walk, which needs no external program and honours the
@@ -1015,13 +1038,17 @@ export type SearchBackend = "everything" | "native";
  *  One file returned by a search.
  * 
  *  Carries the name next to the path: the list renders the name, and deriving
- *  it in the frontend would cost one IPC round trip per match.
+ *  it in the frontend would cost one IPC round trip per match. The hidden flag
+ *  travels along for the same reason — the list dims a hidden file and the
+ *  frontend cannot read the attribute from a path.
  */
 export type SearchMatch = {
 	/**  Absolute path of the file. */
 	path: string,
 	/**  File name without its parent path. */
 	name: string,
+	/**  Whether the platform hides the file (see [`crate::utils::hidden`]). */
+	isHidden: boolean,
 };
 
 /**

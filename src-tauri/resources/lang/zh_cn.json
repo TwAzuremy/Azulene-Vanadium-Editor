@@ -114,6 +114,8 @@
     "ave.settings.general.workspace": "工作区",
     "ave.settings.general.workspace.history-limit": "最近工作区数量",
     "ave.settings.general.workspace.history-limit.description": "历史列表保留的条数，默认 5；设置为 0 则不再保存后续打开的工作区。",
+    "ave.settings.general.workspace.show-hidden": "显示隐藏文件",
+    "ave.settings.general.workspace.show-hidden.description": "在资源管理器与搜索结果中显示被系统标记为隐藏的条目。",
     "ave.settings.general.workspace.everything": "Everything 搜索",
     "ave.settings.general.workspace.everything.description": "Everything 客户端运行时使用其索引搜索，否则回退到内置搜索。",
     "ave.settings.general.workspace.everything.status-running": "Everything 已启动",

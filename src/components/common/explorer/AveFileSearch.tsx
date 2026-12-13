@@ -122,13 +122,15 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
                     elapsed,
                 );
 
-                // The backend reports the path and the file name; `ext` and `size`
-                // stay unknown — the list renders neither.
+                // The backend reports the path, the name and whether the platform
+                // hides the file; `ext` and `size` stay unknown — the list renders
+                // neither.
                 onResults(
                     matches.map((match) => ({
                         path: match.path,
                         name: match.name,
                         isFolder: false,
+                        isHidden: match.isHidden,
                         ext: "",
                         size: 0,
                     })),

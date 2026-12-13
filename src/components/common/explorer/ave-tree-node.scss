@@ -17,6 +17,17 @@
         transition: background var(--duration-base) var(--ease-standard);
     }
 
+    // A hidden entry — the Windows hidden attribute, or a leading dot elsewhere —
+    // recedes next to the visible files. The colour goes on the row, not on the
+    // name, so the name keeps inheriting and follows the row's hover colour.
+    // `:where()` keeps this rule at (0, 2, 0), the weight of the hover and active
+    // rules below, so those still repaint the row.
+    &:where([data-hidden="true"]) &__folder,
+    &:where([data-hidden="true"]) &__file {
+        color: var(--color-text-secondary);
+        opacity: 0.8;
+    }
+
     // The name has two forms: a display span that keeps both ends visible
     // (`file-name…css`) and, while renaming or creating, an input that shows
     // the real value. Both share the same box in the row.
@@ -70,7 +81,8 @@
     }
 
     // A cut or dragged entry is on its way elsewhere. Colouring the name keeps
-    // the row's hover and active colours intact.
+    // the row's hover and active colours intact, and outranks the inherited
+    // hidden dim because a pending move outranks a hidden entry.
     &[data-cut="true"] &__name,
     &[data-dragging="true"] &__name {
         color: var(--color-text-placeholder);

@@ -6,6 +6,12 @@ export interface FileEntry {
     /** Folders always report a size of `0`. */
     isFolder: boolean;
 
+    /**
+     * Whether the platform hides the entry: the Windows hidden attribute, or a
+     * name that starts with a dot on the platforms where that means hidden.
+     */
+    isHidden: boolean;
+
     /** Extension without the dot; empty for folders and extension-less files. */
     ext: string;
 

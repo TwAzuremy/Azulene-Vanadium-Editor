@@ -53,6 +53,9 @@ const AveExplorer = () => {
     const [searchResults, setSearchResults] = useState<FileEntry[] | null>(null);
     const { history, remember, clear } = useWorkspaceHistory();
     const openFileTab = useFileTabStore((state) => state.openFileTab);
+    // Filtered at render time rather than when a listing is cached, so toggling
+    // the setting updates the tree without re-listing every open folder.
+    const showHidden = useConfigStore((state) => state.config?.show_hidden_files !== false);
 
     // A pending creation adds a draft row to the tree before anything exists on
     // disk; the row's editor commits the name to the backend.
@@ -83,8 +86,12 @@ const AveExplorer = () => {
     const rows = useMemo(() => {
         const tree =
             searchResults === null
-                ? flattenTree(workspace?.entries ?? [], folders)
-                : searchResults.map((node) => ({ node, depth: 0 }));
+                ? flattenTree(workspace?.entries ?? [], folders, 0, [], (entry) =>
+                      showHidden ? true : !entry.isHidden,
+                  )
+                : searchResults
+                      .filter((node) => showHidden || !node.isHidden)
+                      .map((node) => ({ node, depth: 0 }));
 
         if (draft === null) return tree;
 
@@ -93,6 +100,7 @@ const AveExplorer = () => {
         const draftNode: FileEntry = {
             name: "",
             isFolder: draft.kind === "folder",
+            isHidden: false,
             ext: "",
             path: draft.path,
             size: 0,
@@ -145,7 +153,7 @@ const AveExplorer = () => {
         const draftRow = { node: draftNode, depth: siblingDepth };
 
         return [...tree.slice(0, insertAt), draftRow, ...tree.slice(insertAt)];
-    }, [draft, folders, searchResults, workspace]);
+    }, [draft, folders, searchResults, showHidden, workspace]);
 
     /**
      * Opens the directory at `path` and records it in the history.

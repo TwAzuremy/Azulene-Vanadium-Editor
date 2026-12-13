@@ -350,6 +350,20 @@ function AveSettingsGeneral() {
                         />
                     }
                 />
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.general.workspace.show-hidden"} />}
+                    subheading={
+                        <AveText tKey={"ave.settings.general.workspace.show-hidden.description"} />
+                    }
+                    control={
+                        <AveSwitch
+                            checked={config?.show_hidden_files !== false}
+                            onCheckedChange={(checked) => {
+                                void saveConfig({ show_hidden_files: checked });
+                            }}
+                        />
+                    }
+                />
                 {everythingAvailable && (
                     <AveSettingsOption
                         heading={<AveText tKey={"ave.settings.general.workspace.everything"} />}
