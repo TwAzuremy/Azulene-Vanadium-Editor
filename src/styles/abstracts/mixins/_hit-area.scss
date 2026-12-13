@@ -5,7 +5,7 @@
 /// item, so the strip between two controls belongs to both instead of neither.
 ///
 /// `gap` is layout only: the space it opens belongs to no neighbour, so a
-/// pointer landing in it hits the container â€?nothing highlights, nothing
+/// pointer landing in it hits the container â€” nothing highlights, nothing
 /// responds, and every gap in a row of controls becomes a small dead zone.
 /// Padding would fill the same pixels but moves the item and drags its
 /// background across the strip. This mixin instead places one absolutely
@@ -13,7 +13,7 @@
 /// areas meet exactly on the gap's midline, and the layout does not move at all.
 ///
 /// The strip paints *below* the item's own content, not above it. An item can
-/// hold a control of its own â€?the close button inside a file tab â€?and a strip
+/// hold a control of its own â€” the close button inside a file tab â€” and a strip
 /// painted over the item's box would swallow every click inside it. `z-index:
 /// -1` inside an isolated stacking context puts the strip under the item's
 /// children and above the backgrounds around it, so the only pixels it answers
