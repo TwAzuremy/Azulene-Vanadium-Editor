@@ -24,6 +24,7 @@ import type { FsChanged } from "@type/explorer/fs.ts";
 import type { EditorConfig } from "@/bindings.ts";
 import type {
     AveEditorHandle,
+    CursorPosition,
     DocumentSnapshot,
     SlotOptions,
 } from "@ui/editor/editorImplementation.ts";
@@ -62,6 +63,15 @@ if (typeof window !== "undefined") {
 const slotOptions = new Map<string, SlotOptions>();
 const timers = new Map<string, TimerEntry>();
 const loading = new Map<string, Promise<void>>();
+
+/**
+ * Carets restored from a workspace session, keyed by path.
+ *
+ * Applied when the document activates and dropped afterwards: a tab that is
+ * restored in the background keeps its caret until the user opens it, even if
+ * it is not the workspace's active tab.
+ */
+const pendingCarets = new Map<string, CursorPosition>();
 
 /**
  * Consecutive failed writes per path.
@@ -132,6 +142,11 @@ export function attachEditorHandle(next: AveEditorHandle | null): void {
     for (const [, runtime] of runtimeEntries()) runtime.slot = null;
 
     if (activePath !== null) activateNow(activePath);
+}
+
+/** Registers a caret to apply once `path` becomes active. */
+export function restoreCursor(path: string, cursor: CursorPosition): void {
+    pendingCarets.set(path, cursor);
 }
 
 /** Called from the tab effect: flushes the previous document, then shows `path`. */
@@ -479,6 +494,12 @@ function activateNow(path: string): void {
     }
 
     handle.trimCache(settings.stateCacheCount ?? 5, settings.stateCacheBytes ?? 128 * 1024 * 1024);
+
+    const pending = pendingCarets.get(path);
+    if (pending !== undefined) {
+        pendingCarets.delete(path);
+        handle.setCursor(pending);
+    }
 }
 
 /**

@@ -106,6 +106,12 @@ export type AveEditorHandle = {
 
     setScroll: (scroll: ScrollPosition) => void;
 
+    /**
+     * Places the caret, clamped to the document, and scrolls it into view.
+     * Used when a workspace session restores the caret of a file.
+     */
+    setCursor: (cursor: CursorPosition) => void;
+
     focus: () => void;
 
     /** Opens the find/replace panel and focuses its search field. */

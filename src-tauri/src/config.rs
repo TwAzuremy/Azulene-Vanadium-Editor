@@ -282,6 +282,10 @@ config_pair! {
         /// Workspace directory loaded when `startup_workspace` is `"path"`.
         startup_workspace_path: String = String::new();
 
+        /// Keep the open tabs and caret positions of each workspace, so opening
+        /// a workspace again restores its files. `false` stops recording.
+        restore_open_files: bool = true;
+
         /// Seconds a notification stays visible when the caller passes none.
         notification_duration_seconds: u32 = 3;
 

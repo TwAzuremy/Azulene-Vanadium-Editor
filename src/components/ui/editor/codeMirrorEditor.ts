@@ -524,6 +524,19 @@ export function mountCodeMirrorEditor(
         },
         getScroll,
         setScroll,
+        setCursor: (cursor) => {
+            const doc = view.state.doc;
+            const line = doc.line(Math.min(Math.max(Math.trunc(cursor.line), 1), doc.lines));
+            const offset = Math.min(
+                line.from + Math.max(Math.trunc(cursor.column) - 1, 0),
+                line.to,
+            );
+
+            view.dispatch({
+                selection: { anchor: offset },
+                effects: EditorView.scrollIntoView(offset, { y: "center" }),
+            });
+        },
         focus: () => view.focus(),
         openFind: () => {
             openSearchPanel(view);

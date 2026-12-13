@@ -23,6 +23,10 @@ import { applyColorOverrides } from "@/features/theme/colors.ts";
 import { applyFontFamily } from "@/features/theme/fonts.ts";
 import { backgroundImageStyle, useBackgroundImageUrl } from "@/features/theme/background.ts";
 import { flushAll, hasDirtyDocuments } from "@features/editor/session.ts";
+import {
+    finalizeWorkspaceSessions,
+    installWorkspaceSessionRecorder,
+} from "@features/workspace/workspaceSession.ts";
 import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import { log } from "@/log/log.ts";
 
@@ -48,6 +52,10 @@ function App() {
     }, [configError, t]);
 
     useEffect(() => installShortcuts(), []);
+
+    // Tabs and carets of the open workspace follow the user between visits;
+    // the recorder debounces, so typing never writes to localStorage directly.
+    useEffect(() => installWorkspaceSessionRecorder(), []);
 
     /**
      * Mirrors the configuration's theme onto `<html>`. Runs after the settings
@@ -156,6 +164,10 @@ function App() {
                     closing = false;
                     return;
                 }
+
+                // Only the workspace that is open survives the run; the visits
+                // in between were temporary and must not come back.
+                finalizeWorkspaceSessions();
 
                 await window.destroy();
             })

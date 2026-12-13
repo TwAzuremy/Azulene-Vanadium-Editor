@@ -477,6 +477,9 @@ export const commands = {
 	 *  Unlike a search, this never scans the index: it checks the client process,
 	 *  its IPC window and the SDK's own status, reusing a 2 s cache. `force` skips
 	 *  the cache so the settings page can offer an explicit refresh.
+	 * 
+	 *  Kept `async` for the same reason as [`search_files`]: the probe waits on the
+	 *  SDK mutex a running search holds, so it must not block the main thread.
 	 */
 	everythingStatus: (force: boolean) => typedError<EverythingStatus, AppError>(__TAURI_INVOKE("everything_status", { force })),
 };
@@ -500,6 +503,11 @@ export type AppConfig = {
 	startup_workspace?: string,
 	/**  Workspace directory loaded when `startup_workspace` is `"path"`. */
 	startup_workspace_path?: string,
+	/**
+	 *  Keep the open tabs and caret positions of each workspace, so opening
+	 *  a workspace again restores its files. `false` stops recording.
+	 */
+	restore_open_files?: boolean,
 	/**  Seconds a notification stays visible when the caller passes none. */
 	notification_duration_seconds?: number,
 	/**
@@ -637,6 +645,11 @@ export type ConfigPatch_Deserialize = {
 	startup_workspace?: string | null,
 	/**  Workspace directory loaded when `startup_workspace` is `"path"`. */
 	startup_workspace_path?: string | null,
+	/**
+	 *  Keep the open tabs and caret positions of each workspace, so opening
+	 *  a workspace again restores its files. `false` stops recording.
+	 */
+	restore_open_files?: boolean | null,
 	/**  Seconds a notification stays visible when the caller passes none. */
 	notification_duration_seconds?: number | null,
 	/**
@@ -715,6 +728,11 @@ export type ConfigPatch_Serialize = {
 	startup_workspace?: string | null,
 	/**  Workspace directory loaded when `startup_workspace` is `"path"`. */
 	startup_workspace_path?: string | null,
+	/**
+	 *  Keep the open tabs and caret positions of each workspace, so opening
+	 *  a workspace again restores its files. `false` stops recording.
+	 */
+	restore_open_files?: boolean | null,
 	/**  Seconds a notification stays visible when the caller passes none. */
 	notification_duration_seconds?: number | null,
 	/**

@@ -24,6 +24,7 @@ import { normalizeFontFamily } from "@/features/theme/fonts.ts";
 import { saveConfig } from "@/features/settings/configSettings.ts";
 import { useEverythingStatus } from "@/hooks/useEverythingStatus.ts";
 import { isWindowsPlatform } from "@/lib/platform.ts";
+import { pruneWorkspaceSessions } from "@/features/workspace/workspaceSession.ts";
 import { log } from "@/log/log.ts";
 
 /** Startup modes accepted by `AppConfig.startup_workspace`. */
@@ -290,6 +291,24 @@ function AveSettingsGeneral() {
                         }
                     />
                 ) : null}
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.general.startup.restore-files"} />}
+                    subheading={
+                        <AveText tKey={"ave.settings.general.startup.restore-files.description"} />
+                    }
+                    control={
+                        <AveSwitch
+                            checked={config?.restore_open_files !== false}
+                            onCheckedChange={(checked) => {
+                                void saveConfig({ restore_open_files: checked });
+
+                                // Turning the feature off must not leave the
+                                // recorded tabs behind for a later re-enable.
+                                if (!checked) pruneWorkspaceSessions(null);
+                            }}
+                        />
+                    }
+                />
             </AveSettingsPanel>
             <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.notifications"} />}>
                 <AveSettingsOption

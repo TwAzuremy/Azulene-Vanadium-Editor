@@ -20,6 +20,12 @@ import { useConfigStore } from "@/stores/config.ts";
 import { useDebounceFn } from "@/hooks/useDebounceFn.ts";
 import { useFileTabStore } from "@/stores/fileTab.ts";
 import { closeAllDocuments } from "@features/editor/session.ts";
+import {
+    applyWorkspaceSession,
+    captureWorkspaceSession,
+    pruneWorkspaceSessions,
+    readWorkspaceSession,
+} from "@features/workspace/workspaceSession.ts";
 import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { useCreateStore } from "@/stores/create.ts";
 import AveFileSearch from "@/components/common/explorer/AveFileSearch.tsx";
@@ -167,6 +173,14 @@ const AveExplorer = () => {
         // Read the committed workspace before replacing it: the render closure
         // may be older than a workspace opened since it was captured.
         const previous = useWorkspaceStore.getState().workspace;
+        const switching = previous === null || !isSamePath(previous.path, path);
+
+        // Capture before the store changes: once the new workspace is committed
+        // the tab list already describes the new one. Reading the session to
+        // restore happens here too, before any debounced recorder write can
+        // replace it with this workspace's still-empty tab list.
+        const restored = switching ? readWorkspaceSession(path) : null;
+        if (switching && previous !== null) captureWorkspaceSession(previous.path, previous.name);
 
         // Commit name and entries together, so a failed listing never leaves
         // the header pointing at a workspace whose files are not shown.
@@ -175,10 +189,13 @@ const AveExplorer = () => {
         // Tabs belong to the workspace that opened them: switching drops them
         // instead of leaving the bar and the breadcrumb on paths the new
         // workspace does not list. Re-opening the same folder keeps them.
-        if (previous === null || !isSamePath(previous.path, path)) {
+        if (switching) {
             // Closing through the session saves dirty buffers first; the tab
-            // store alone would drop them.
-            void closeAllDocuments();
+            // store alone would drop them. Await so a restore below cannot be
+            // undone by the close of the previous workspace's tabs.
+            await closeAllDocuments();
+
+            if (restored !== null) await applyWorkspaceSession(restored);
         }
 
         // A new workspace starts collapsed, at the top of the list.
@@ -252,6 +269,10 @@ const AveExplorer = () => {
             log.debug("No startup workspace to open for mode:", mode);
             return;
         }
+
+        // A fixed startup path is the only workspace worth keeping, so the
+        // temporary visits of the previous run are dropped before it opens.
+        if (mode === "path") pruneWorkspaceSessions(path);
 
         log.debug("Opening the startup workspace:", path);
         void getWorkspaceFileList(path);

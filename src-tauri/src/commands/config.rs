@@ -220,6 +220,7 @@ pub fn reset_config_section(
             next.language = defaults.language;
             next.startup_workspace = defaults.startup_workspace;
             next.startup_workspace_path = defaults.startup_workspace_path;
+            next.restore_open_files = defaults.restore_open_files;
             next.notification_duration_seconds = defaults.notification_duration_seconds;
             next.workspace_history_limit = defaults.workspace_history_limit;
             next.everything_enabled = defaults.everything_enabled;
