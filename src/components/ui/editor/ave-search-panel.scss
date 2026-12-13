@@ -97,9 +97,12 @@
         margin-left: var(--space-2);
 
         flex: 0 0 auto;
+        font-family: var(--font-family-sans), sans-serif;
         font-size: var(--font-size-sm);
         color: var(--color-text-secondary);
         white-space: nowrap;
+
+        user-select: none;
     }
 
     &__nav {
@@ -110,9 +113,27 @@
 
     &__nav-button,
     &__toggle,
-    &__options,
+    &__option,
     &__close {
         flex: 0 0 auto;
+    }
+
+    // The three match toggles sit in one group; the active one is tinted the
+    // brand colour so the state reads without a tooltip.
+    &__options {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: var(--space-1);
+    }
+
+    &__option[data-active="true"] {
+        background-color: var(--color-brand-subtle);
+        --button-hover-color: var(--color-brand);
+
+        .ave-icon {
+            color: var(--color-brand);
+        }
     }
 
     // The down chevron turns into an up chevron while the replace row is open.
@@ -173,27 +194,6 @@
         &--down {
             animation: ave-search-panel-jump-down var(--duration-base) var(--ease-out);
         }
-    }
-}
-
-// The options popover mirrors the explorer search options popover: the same
-// 16px corners with an inset padding, and the corner facing the trigger squared
-// off. The panel is portalled to `body`, so the class is applied to both the
-// popover root and the portalled trigger: the root owns the anchor distance the
-// root reads when positioning, the trigger owns the radius it paints, and the
-// two-class selectors outrank the defaults of each.
-.ave-popover.ave-search-panel__options-popover {
-    // Literal rather than `calc(var(--space-3) + var(--space-2))`: the portalled
-    // strategy reads this value with `parseFloat`, which does not evaluate
-    // `calc()` and would silently fall back to the default gap.
-    --popover-distance: 8px;
-}
-
-.ave-popover__trigger.ave-search-panel__options-popover {
-    --popover-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 0;
-
-    .ave-checkbox-group {
-        padding: var(--space-2) var(--space-3);
     }
 }
 

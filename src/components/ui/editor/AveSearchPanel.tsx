@@ -3,14 +3,11 @@ import { combinedClassName } from "@lib/dom/className.ts";
 import { getCssVar } from "@lib/dom/css.ts";
 import { useEntered } from "@lib/dom/motion.ts";
 import { stringToMilliseconds } from "@lib/convert/time.ts";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import AveButton from "@ui/button/AveButton.tsx";
-import AveCheckbox from "@ui/checkbox/AveCheckbox.tsx";
-import type { AveCheckboxValue } from "@ui/checkbox/AveCheckbox.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
-import AvePopover from "@ui/popover/AvePopover.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import AveTooltip from "@ui/tooltip/AveTooltip.tsx";
 
@@ -197,24 +194,6 @@ function AveSearchPanel({ adapter, className }: AveSearchPanelProps) {
         [adapter],
     );
 
-    const options = useMemo(() => {
-        const selected: AveCheckboxValue[] = [];
-
-        if (query.caseSensitive) selected.push("caseSensitive");
-        if (query.wholeWord) selected.push("wholeWord");
-        if (query.regexp) selected.push("regexp");
-
-        return selected;
-    }, [query.caseSensitive, query.regexp, query.wholeWord]);
-
-    function onOptionsChange(value: AveCheckboxValue[]): void {
-        apply({
-            caseSensitive: value.includes("caseSensitive"),
-            wholeWord: value.includes("wholeWord"),
-            regexp: value.includes("regexp"),
-        });
-    }
-
     function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
         if (event.key === "Escape") {
             event.preventDefault();
@@ -285,43 +264,50 @@ function AveSearchPanel({ adapter, className }: AveSearchPanelProps) {
                         })}
                     </span>
 
-                    <AvePopover
-                        className={"ave-search-panel__options-popover"}
-                        placement={"top"}
-                        alignment={"start"}
-                        portal={true}
-                    >
-                        <AvePopover.Content>
-                            <AveTooltip
-                                tip={<AveText tKey={"ave.search.options"} />}
-                                placement={"top"}
-                            >
-                                <AveButton
-                                    className={"ave-search-panel__options"}
-                                    size={"small"}
-                                    variant={"transparent"}
-                                    aria-label={t("ave.search.options")}
-                                    icon={<AveIcon name={"sliders"} size={"small"} />}
-                                />
-                            </AveTooltip>
-                        </AvePopover.Content>
-                        <AvePopover.Trigger
-                            className={"ave-search-panel__options-popover"}
-                            data-context-menu={"disable"}
+                    <span className={"ave-search-panel__options"}>
+                        <AveTooltip
+                            tip={<AveText tKey={"ave.search.match-case"} />}
+                            placement={"top"}
                         >
-                            <AveCheckbox.Group value={options} onChange={onOptionsChange}>
-                                <AveCheckbox value={"caseSensitive"}>
-                                    <AveText tKey={"ave.search.match-case"} />
-                                </AveCheckbox>
-                                <AveCheckbox value={"wholeWord"}>
-                                    <AveText tKey={"ave.search.whole-word"} />
-                                </AveCheckbox>
-                                <AveCheckbox value={"regexp"}>
-                                    <AveText tKey={"ave.search.regex"} />
-                                </AveCheckbox>
-                            </AveCheckbox.Group>
-                        </AvePopover.Trigger>
-                    </AvePopover>
+                            <AveButton
+                                className={"ave-search-panel__option"}
+                                size={"small"}
+                                variant={"transparent"}
+                                aria-label={t("ave.search.match-case")}
+                                aria-pressed={query.caseSensitive}
+                                data-active={String(query.caseSensitive)}
+                                icon={<AveIcon name={"case"} size={"small"} />}
+                                onClick={() => apply({ caseSensitive: !query.caseSensitive })}
+                            />
+                        </AveTooltip>
+                        <AveTooltip
+                            tip={<AveText tKey={"ave.search.whole-word"} />}
+                            placement={"top"}
+                        >
+                            <AveButton
+                                className={"ave-search-panel__option"}
+                                size={"small"}
+                                variant={"transparent"}
+                                aria-label={t("ave.search.whole-word")}
+                                aria-pressed={query.wholeWord}
+                                data-active={String(query.wholeWord)}
+                                icon={<AveIcon name={"whole"} size={"small"} />}
+                                onClick={() => apply({ wholeWord: !query.wholeWord })}
+                            />
+                        </AveTooltip>
+                        <AveTooltip tip={<AveText tKey={"ave.search.regex"} />} placement={"top"}>
+                            <AveButton
+                                className={"ave-search-panel__option"}
+                                size={"small"}
+                                variant={"transparent"}
+                                aria-label={t("ave.search.regex")}
+                                aria-pressed={query.regexp}
+                                data-active={String(query.regexp)}
+                                icon={<AveIcon name={"regex"} size={"small"} />}
+                                onClick={() => apply({ regexp: !query.regexp })}
+                            />
+                        </AveTooltip>
+                    </span>
 
                     <span className={"ave-search-panel__nav"}>
                         <AveTooltip
