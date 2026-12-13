@@ -221,12 +221,15 @@ function AveFileSearch({ workspacePath, onResults }: AveFileSearchProps) {
                 <AvePopover.Trigger>
                     <AveCheckbox.Group value={searchOptions} onChange={onOptionsChange}>
                         <AveCheckbox value={"matchCase"}>
+                            <AveIcon name={"case"} size={"small"} />
                             <AveText tKey={"ave.explorer.search-options.match-case"} />
                         </AveCheckbox>
                         <AveCheckbox value={"matchWholeWord"}>
+                            <AveIcon name={"whole"} size={"small"} />
                             <AveText tKey={"ave.explorer.search-options.whole-word"} />
                         </AveCheckbox>
                         <AveCheckbox value={"useRegex"}>
+                            <AveIcon name={"regex"} size={"small"} />
                             <AveText tKey={"ave.explorer.search-options.regex"} />
                         </AveCheckbox>
                     </AveCheckbox.Group>
