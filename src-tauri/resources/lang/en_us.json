@@ -213,6 +213,8 @@
     "ave.settings.editor.font.family": "Editor font family",
     "ave.settings.editor.font.family-placeholder": "JetBrains Mono, Source Han Sans CN",
     "ave.settings.editor.font.size": "Editor font size (px)",
+    "ave.settings.editor.font.ligatures": "Ligatures",
+    "ave.settings.editor.font.ligatures.description": "Only fonts that ship them, like JetBrains Mono or Fira Code, show a difference.",
     "ave.settings.editor.reset.current-description": "Reset autosave, cache, display and font options.",
     "ave.settings.about.title": "About",
     "ave.settings.about.author.description": "Developer of Azulene Vanadium",

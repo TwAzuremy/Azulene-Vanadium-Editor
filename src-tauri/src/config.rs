@@ -219,6 +219,11 @@ pub struct EditorConfig {
 
     /// Editor font size in CSS pixels.
     pub font_size: u32,
+
+    /// Whether the editor font may draw ligatures (e.g. `<=`, `!=` as one
+    /// glyph). Only fonts that ship them — JetBrains Mono, Fira Code — show a
+    /// difference; the CSS toggles `liga` and `calt` so both designs react.
+    pub ligatures: bool,
 }
 
 impl Default for EditorConfig {
@@ -248,6 +253,7 @@ impl Default for EditorConfig {
             tab_size: 4,
             font_family: String::from("JetBrains Mono, Source Han Sans CN"),
             font_size: 14,
+            ligatures: true,
         }
     }
 }

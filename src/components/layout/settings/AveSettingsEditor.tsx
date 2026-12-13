@@ -5,6 +5,7 @@ import AveSettingsOption from "@layout/settings/AveSettingsOption.tsx";
 import AveSettingsPanel from "@layout/settings/AveSettingsPanel.tsx";
 import AveSettingsResetPanel from "@layout/settings/AveSettingsResetPanel.tsx";
 import AveFontPreview from "@layout/settings/AveFontPreview.tsx";
+import AveLigaturePreview from "@layout/settings/AveLigaturePreview.tsx";
 import AveSwitch from "@ui/switch/AveSwitch.tsx";
 import AveNumberInput from "@ui/input/AveNumberInput.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
@@ -277,6 +278,23 @@ function AveSettingsEditor() {
                     <AveFontPreview
                         family={fontFamily}
                         fontSize={editor?.fontSize ?? DEFAULT_FONT_SIZE}
+                    />
+                </AveSettingsOption>
+                <AveSettingsOption
+                    heading={<AveText tKey={"ave.settings.editor.font.ligatures"} />}
+                    subheading={<AveText tKey={"ave.settings.editor.font.ligatures.description"} />}
+                    control={
+                        <AveSwitch
+                            checked={editor?.ligatures !== false}
+                            onCheckedChange={(checked) => void saveEditor({ ligatures: checked })}
+                        />
+                    }
+                    expanded={true}
+                >
+                    <AveLigaturePreview
+                        family={fontFamily}
+                        fontSize={editor?.fontSize ?? DEFAULT_FONT_SIZE}
+                        ligatures={editor?.ligatures !== false}
                     />
                 </AveSettingsOption>
             </AveSettingsPanel>

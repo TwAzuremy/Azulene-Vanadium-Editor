@@ -112,6 +112,7 @@ function AveEditor({
             className={combinedClassName("ave-editor", className)}
             data-context-menu={"enable"}
             data-line-numbers={String(display?.lineNumbers !== false)}
+            data-ligatures={String(display?.ligatures !== false)}
             style={
                 {
                     // Undefined values are dropped by React, so the stylesheet

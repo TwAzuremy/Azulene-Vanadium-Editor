@@ -213,6 +213,8 @@
     "ave.settings.editor.font.family": "编辑器字体系列",
     "ave.settings.editor.font.family-placeholder": "JetBrains Mono, Source Han Sans CN",
     "ave.settings.editor.font.size": "编辑器字体大小 (px)",
+    "ave.settings.editor.font.ligatures": "启用连字",
+    "ave.settings.editor.font.ligatures.description": "仅自带连字的字体（如 JetBrains Mono、Fira Code）会看出区别。",
     "ave.settings.editor.reset.current-description": "重置自动保存、缓存、显示与字体等选项。",
     "ave.settings.about.title": "关于",
     "ave.settings.about.author.description": "Azulene Vanadium 的开发者",

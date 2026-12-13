@@ -804,6 +804,12 @@ export type EditorConfig = {
 	fontFamily?: string,
 	/**  Editor font size in CSS pixels. */
 	fontSize?: number,
+	/**
+	 *  Whether the editor font may draw ligatures (e.g. `<=`, `!=` as one
+	 *  glyph). Only fonts that ship them — JetBrains Mono, Fira Code — show a
+	 *  difference; the CSS toggles `liga` and `calt` so both designs react.
+	 */
+	ligatures?: boolean,
 };
 
 /**

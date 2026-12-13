@@ -117,4 +117,14 @@
     &[data-line-numbers="false"] .cm-editor .cm-gutters {
         display: none;
     }
+
+    // Programming fonts ligate through `liga` (Fira Code) or `calt` (JetBrains
+    // Mono), so disabling the setting has to switch both features off; the
+    // browser default stays untouched when ligatures are enabled.
+    &[data-ligatures="false"] .cm-editor .cm-content {
+        font-variant-ligatures: none;
+        font-feature-settings:
+            "liga" 0,
+            "calt" 0;
+    }
 }
