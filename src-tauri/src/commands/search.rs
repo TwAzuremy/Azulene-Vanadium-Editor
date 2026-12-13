@@ -8,7 +8,7 @@ use tauri_plugin_log::log;
 
 use crate::error::AppError;
 use crate::search_exclusions::SearchExclusions;
-use crate::utils::everything::EverythingState;
+use crate::utils::everything::{EverythingState, EverythingStatus};
 use crate::utils::layered_fs::FsState;
 use crate::utils::native_search;
 use crate::utils::search::SearchOptions;
@@ -66,6 +66,23 @@ pub struct SearchMatch {
     pub path: String,
     /// File name without its parent path.
     pub name: String,
+}
+
+/// Reports whether the Everything client is available for searches.
+///
+/// Unlike a search, this never scans the index: it checks the client process,
+/// its IPC window and the SDK's own status, reusing a 2 s cache. `force` skips
+/// the cache so the settings page can offer an explicit refresh.
+///
+/// Kept `async` for the same reason as [`search_files`]: the probe waits on the
+/// SDK mutex a running search holds, so it must not block the main thread.
+#[tauri::command]
+#[specta::specta]
+pub async fn everything_status(
+    state: tauri::State<'_, EverythingState>,
+    force: bool,
+) -> Result<EverythingStatus, AppError> {
+    Ok(state.status(force))
 }
 
 /// Searches `request.folder` recursively for files matching the query.

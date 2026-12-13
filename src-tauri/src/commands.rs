@@ -57,6 +57,7 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         watch::watch_workspace,
         watch::unwatch_workspace,
         search::search_files,
+        search::everything_status,
     ])
 }
 

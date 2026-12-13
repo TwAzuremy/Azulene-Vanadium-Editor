@@ -471,6 +471,14 @@ export const commands = {
 	 *  query.
 	 */
 	searchFiles: (request: SearchRequest) => typedError<SearchMatch[], AppError>(__TAURI_INVOKE("search_files", { request })),
+	/**
+	 *  Reports whether the Everything client is available for searches.
+	 * 
+	 *  Unlike a search, this never scans the index: it checks the client process,
+	 *  its IPC window and the SDK's own status, reusing a 2 s cache. `force` skips
+	 *  the cache so the settings page can offer an explicit refresh.
+	 */
+	everythingStatus: (force: boolean) => typedError<EverythingStatus, AppError>(__TAURI_INVOKE("everything_status", { force })),
 };
 
 /* Types */
@@ -499,6 +507,12 @@ export type AppConfig = {
 	 *  recording new workspaces.
 	 */
 	workspace_history_limit?: number,
+	/**
+	 *  Whether file search may use the Everything client. `false` forces
+	 *  the built-in walk, which needs no external program and honours the
+	 *  same ignore rules but is slower on large trees.
+	 */
+	everything_enabled?: boolean,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean,
 	/**
@@ -630,6 +644,12 @@ export type ConfigPatch_Deserialize = {
 	 *  recording new workspaces.
 	 */
 	workspace_history_limit?: number | null,
+	/**
+	 *  Whether file search may use the Everything client. `false` forces
+	 *  the built-in walk, which needs no external program and honours the
+	 *  same ignore rules but is slower on large trees.
+	 */
+	everything_enabled?: boolean | null,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean | null,
 	/**
@@ -702,6 +722,12 @@ export type ConfigPatch_Serialize = {
 	 *  recording new workspaces.
 	 */
 	workspace_history_limit?: number | null,
+	/**
+	 *  Whether file search may use the Everything client. `false` forces
+	 *  the built-in walk, which needs no external program and honours the
+	 *  same ignore rules but is slower on large trees.
+	 */
+	everything_enabled?: boolean | null,
 	/**  Whether the light/dark theme follows the operating system. */
 	follow_system_theme?: boolean | null,
 	/**
@@ -823,6 +849,38 @@ export type Encoding = "utf8" | "utf8Bom" | "utf16Le" | "utf16Be" | "unknown";
  *  LF in the editor and warns before saving.
  */
 export type Eol = "lf" | "crlf" | "mixed";
+
+/**  Result of one Everything availability probe. */
+export type EverythingStatus = {
+	/**  Classified state; the UI explains the difference between the failure kinds. */
+	kind: EverythingStatusKind,
+	/**  Whether a search can be sent right now (`running` or `indexing`). */
+	usable: boolean,
+	/**  Whether the index finished loading; meaningful only while `usable`. */
+	dbLoaded: boolean,
+	/**  Short reason for a non-ready state, for the tooltip under the indicator. */
+	detail: string | null,
+	/**
+	 *  Probe duration, shown as "checked in N ms" in debug builds. `f64`
+	 *  because Specta cannot export 64-bit integers to TypeScript.
+	 */
+	elapsedMs: number | null,
+	/**  Unix milliseconds of the probe, so the UI can tell how fresh it is. */
+	checkedAtMs: number | null,
+};
+
+/**  Availability of the Everything client, as the settings page reports it. */
+export type EverythingStatusKind = 
+/**  No client process is running (or this platform has no Everything). */
+"notRunning" | 
+/**  The process exists but its IPC endpoint has not appeared yet. */
+"starting" | 
+/**  IPC answers, but the index is still loading: searches work on partial data. */
+"indexing" | 
+/**  Process, IPC and index are all ready. */
+"running" | 
+/**  The process is visible but IPC is refused (elevation or another session). */
+"unreachable";
 
 /**  What [`stat_file`] learned without transferring the document. */
 export type FileMeta = {

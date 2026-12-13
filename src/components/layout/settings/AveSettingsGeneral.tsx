@@ -12,6 +12,7 @@ import AveNumberInput from "@ui/input/AveNumberInput.tsx";
 import AveInput from "@ui/input/AveInput.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
+import AveSwitch from "@ui/switch/AveSwitch.tsx";
 import { useConfirmDialog } from "@ui/confirm-dialog/useConfirmDialog.tsx";
 import { DEFAULT_LANG, isLangCode, SUPPORTED_LANGS } from "@/i18n/langs.ts";
 import { switchLang } from "@/i18n/index.ts";
@@ -21,6 +22,8 @@ import { configApi } from "@api/config.ts";
 import { applyTheme, resolveTheme } from "@/features/theme/theme.ts";
 import { normalizeFontFamily } from "@/features/theme/fonts.ts";
 import { saveConfig } from "@/features/settings/configSettings.ts";
+import { useEverythingStatus } from "@/hooks/useEverythingStatus.ts";
+import { isWindowsPlatform } from "@/lib/platform.ts";
 import { log } from "@/log/log.ts";
 
 /** Startup modes accepted by `AppConfig.startup_workspace`. */
@@ -62,6 +65,15 @@ function AveSettingsGeneral() {
 
     const [pathDraft, setPathDraft] = useState(config?.startup_workspace_path ?? "");
     const storedPath = config?.startup_workspace_path ?? "";
+
+    // Everything ships only for Windows, so the option is hidden and never
+    // probed elsewhere.
+    const everythingAvailable = isWindowsPlatform();
+
+    // Probed once when this page mounts; the backend caches the answer for two
+    // seconds, so switching tabs does not start a probe storm.
+    const { status: everythingStatus, refresh: refreshEverything } =
+        useEverythingStatus(everythingAvailable);
 
     // Imported configurations (reset, manual edit) must replace an unfinished
     // draft, otherwise the field would keep advertising a discarded path.
@@ -319,6 +331,41 @@ function AveSettingsGeneral() {
                         />
                     }
                 />
+                {everythingAvailable && (
+                    <AveSettingsOption
+                        heading={<AveText tKey={"ave.settings.general.workspace.everything"} />}
+                        subheading={
+                            <AveText
+                                tKey={"ave.settings.general.workspace.everything.description"}
+                            />
+                        }
+                        control={
+                            <AveSwitch
+                                checked={config?.everything_enabled !== false}
+                                onCheckedChange={(checked) => {
+                                    void saveConfig({ everything_enabled: checked });
+                                    // A fresh check is cheap only while the page needs it.
+                                    if (checked) void refreshEverything(true);
+                                }}
+                            />
+                        }
+                        expanded={true}
+                    >
+                        <p
+                            className={"everything-status"}
+                            data-running={String(everythingStatus?.usable === true)}
+                        >
+                            <AveText
+                                tKey={
+                                    everythingStatus?.usable === true
+                                        ? "ave.settings.general.workspace.everything.status-running"
+                                        : "ave.settings.general.workspace.everything.status-stopped"
+                                }
+                            />
+                            <span className={"everything-status__dot"} aria-hidden={"true"} />
+                        </p>
+                    </AveSettingsOption>
+                )}
             </AveSettingsPanel>
             <AveSettingsPanel heading={<AveText tKey={"ave.settings.general.font"} />}>
                 <AveSettingsOption

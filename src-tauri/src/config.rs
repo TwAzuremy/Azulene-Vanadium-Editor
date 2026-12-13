@@ -289,6 +289,11 @@ config_pair! {
         /// recording new workspaces.
         workspace_history_limit: u32 = 5;
 
+        /// Whether file search may use the Everything client. `false` forces
+        /// the built-in walk, which needs no external program and honours the
+        /// same ignore rules but is slower on large trees.
+        everything_enabled: bool = true;
+
         /// Whether the light/dark theme follows the operating system.
         follow_system_theme: bool = false;
 

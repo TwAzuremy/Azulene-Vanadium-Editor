@@ -2,6 +2,8 @@ import { call } from "@/ipc/client.ts";
 import { IpcError } from "@/ipc/error";
 import { log } from "@/log/log.ts";
 import { commands } from "@/bindings.ts";
+import { useConfigStore } from "@/stores/config.ts";
+import { isWindowsPlatform } from "@/lib/platform.ts";
 import type { SearchMatch, SearchRequest } from "@/bindings.ts";
 
 /**
@@ -21,8 +23,17 @@ export const searchApi = {
      * fast.
      */
     async find(request: SearchRequest): Promise<SearchMatch[]> {
-        if (request.backend !== void 0) {
-            return call(() => commands.searchFiles(request));
+        // An explicit backend always wins (the native retry below sets it).
+        // Without a Windows Everything client, or with the setting disabled,
+        // searching goes straight to the built-in walk instead of paying a
+        // failed IPC round trip on every query.
+        const everythingEnabled =
+            isWindowsPlatform() && useConfigStore.getState().config?.everything_enabled !== false;
+        const backend: SearchRequest["backend"] =
+            request.backend ?? (everythingEnabled ? void 0 : "native");
+
+        if (backend !== void 0) {
+            return call(() => commands.searchFiles({ ...request, backend }));
         }
 
         try {

@@ -222,6 +222,7 @@ pub fn reset_config_section(
             next.startup_workspace_path = defaults.startup_workspace_path;
             next.notification_duration_seconds = defaults.notification_duration_seconds;
             next.workspace_history_limit = defaults.workspace_history_limit;
+            next.everything_enabled = defaults.everything_enabled;
             next.font_family = defaults.font_family;
         }
         "key-mapping" => next.keymap = defaults.keymap,

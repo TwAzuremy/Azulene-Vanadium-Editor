@@ -28,10 +28,13 @@
 //! [`MAX_RESULTS`], so paging continues until enough unignored matches are
 //! collected.
 
+use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use libloading::Library;
+use serde::{Deserialize, Serialize};
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_log::log;
@@ -72,6 +75,7 @@ type SetBool = unsafe extern "system" fn(i32);
 type SetU32 = unsafe extern "system" fn(u32);
 type Query = unsafe extern "system" fn(i32) -> i32;
 type GetU32 = unsafe extern "system" fn() -> u32;
+type GetBool = unsafe extern "system" fn() -> i32;
 type GetResultFullPath = unsafe extern "system" fn(u32, *mut u16, u32) -> u32;
 type GetResultFileName = unsafe extern "system" fn(u32) -> *const u16;
 type IsFolderResult = unsafe extern "system" fn(u32) -> i32;
@@ -100,6 +104,7 @@ struct Everything {
     is_folder_result: IsFolderResult,
     get_last_error: GetU32,
     reset: unsafe extern "system" fn(),
+    is_db_loaded: GetBool,
 }
 
 impl Everything {
@@ -133,8 +138,24 @@ impl Everything {
                 is_folder_result: load_symbol(&library, b"Everything_IsFolderResult\0")?,
                 get_last_error: load_symbol(&library, b"Everything_GetLastError\0")?,
                 reset: load_symbol(&library, b"Everything_Reset\0")?,
+                is_db_loaded: load_symbol(&library, b"Everything_IsDBLoaded\0")?,
                 _library: library,
             })
+        }
+    }
+
+    /// Asks the client whether it answers IPC and whether its index is loaded.
+    ///
+    /// Only side-effect-free calls are used: `Everything_Reset` clears local
+    /// state and `Everything_IsDBLoaded` is a status read, so a probe never
+    /// starts a query or disturbs a search that follows.
+    fn probe(&self) -> (bool, u32) {
+        // SAFETY: every pointer was resolved from the SDK and the caller holds
+        // the process-wide search mutex, so no query can interleave.
+        unsafe {
+            (self.reset)();
+            let loaded = (self.is_db_loaded)() != 0;
+            (loaded, (self.get_last_error)())
         }
     }
 
@@ -393,6 +414,44 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// How long a probe result is reused before another probe is allowed.
+const PROBE_TTL: Duration = Duration::from_secs(2);
+
+/// Availability of the Everything client, as the settings page reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum EverythingStatusKind {
+    /// No client process is running (or this platform has no Everything).
+    NotRunning,
+    /// The process exists but its IPC endpoint has not appeared yet.
+    Starting,
+    /// IPC answers, but the index is still loading: searches work on partial data.
+    Indexing,
+    /// Process, IPC and index are all ready.
+    Running,
+    /// The process is visible but IPC is refused (elevation or another session).
+    Unreachable,
+}
+
+/// Result of one Everything availability probe.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EverythingStatus {
+    /// Classified state; the UI explains the difference between the failure kinds.
+    pub kind: EverythingStatusKind,
+    /// Whether a search can be sent right now (`running` or `indexing`).
+    pub usable: bool,
+    /// Whether the index finished loading; meaningful only while `usable`.
+    pub db_loaded: bool,
+    /// Short reason for a non-ready state, for the tooltip under the indicator.
+    pub detail: Option<String>,
+    /// Probe duration, shown as "checked in N ms" in debug builds. `f64`
+    /// because Specta cannot export 64-bit integers to TypeScript.
+    pub elapsed_ms: f64,
+    /// Unix milliseconds of the probe, so the UI can tell how fresh it is.
+    pub checked_at_ms: f64,
+}
+
 /// Managed state for the Everything integration.
 ///
 /// Holds the resolved DLL path and lazily loads the SDK on the first search, so
@@ -403,6 +462,10 @@ fn wide(value: &str) -> Vec<u16> {
 pub struct EverythingState {
     dll: Option<PathBuf>,
     client: Mutex<Option<Everything>>,
+    /// Last probe and when it ran; searched before touching the system again.
+    probe_cache: Mutex<Option<(Instant, EverythingStatus)>>,
+    /// Single-flight gate: concurrent probes wait for the first one's answer.
+    probe_gate: Mutex<()>,
 }
 
 impl EverythingState {
@@ -420,7 +483,125 @@ impl EverythingState {
         Self {
             dll,
             client: Mutex::new(None),
+            probe_cache: Mutex::new(None),
+            probe_gate: Mutex::new(()),
         }
+    }
+
+    /// Reports whether the Everything client can answer searches right now.
+    ///
+    /// The probe is cached for [`PROBE_TTL`], so opening the settings page or
+    /// toggling a switch costs one cheap check at most; `force` bypasses the
+    /// cache for an explicit refresh. Concurrent probes share one result: the
+    /// SDK state is process-global, so probes must not overlap a search either.
+    pub fn status(&self, force: bool) -> EverythingStatus {
+        if !force {
+            if let Some(status) = self.cached_status() {
+                return status;
+            }
+        }
+
+        let _gate = self
+            .probe_gate
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        // The waiter that arrives while another probe is running reads that
+        // probe's fresh result instead of probing a second time.
+        if !force {
+            if let Some(status) = self.cached_status() {
+                return status;
+            }
+        }
+
+        let status = self.probe_uncached();
+        log::debug!(
+            "Everything probe: {:?}, usable = {}, db loaded = {}, {} ms",
+            status.kind,
+            status.usable,
+            status.db_loaded,
+            status.elapsed_ms
+        );
+
+        *self
+            .probe_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((Instant::now(), status.clone()));
+
+        status
+    }
+
+    fn cached_status(&self) -> Option<EverythingStatus> {
+        let cache = self
+            .probe_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        cache
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < PROBE_TTL)
+            .map(|(_, status)| status.clone())
+    }
+
+    fn probe_uncached(&self) -> EverythingStatus {
+        let started = Instant::now();
+        let status = self.classify();
+        let elapsed_ms = started.elapsed().as_millis() as f64;
+
+        EverythingStatus {
+            elapsed_ms,
+            checked_at_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_millis() as f64)
+                .unwrap_or(0.0),
+            ..status
+        }
+    }
+
+    fn classify(&self) -> EverythingStatus {
+        if !client_process_running() {
+            return not_ready(EverythingStatusKind::NotRunning, "process", false);
+        }
+
+        if !ipc_window_present() {
+            return not_ready(EverythingStatusKind::Starting, "window", false);
+        }
+
+        let Some((db_loaded, error)) = self.sdk_probe() else {
+            return not_ready(EverythingStatusKind::Unreachable, "dll", false);
+        };
+
+        match error {
+            // 0: the client answered; the index may still be loading.
+            0 if db_loaded => ready(EverythingStatusKind::Running, true),
+            0 => ready(EverythingStatusKind::Indexing, false),
+            // 2 (EVERYTHING_ERROR_IPC): the process exists but has not opened IPC.
+            ERROR_IPC => not_ready(EverythingStatusKind::Starting, "ipc", false),
+            // 5 (EVERYTHING_ERROR_ACCESS_DENIED): elevated or another session.
+            _ => not_ready(EverythingStatusKind::Unreachable, "ipc", false),
+        }
+    }
+
+    /// Loads the SDK if needed and reads its status; `None` when the DLL is absent.
+    fn sdk_probe(&self) -> Option<(bool, u32)> {
+        let mut client = self
+            .client
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if client.is_none() {
+            let dll = self.dll.as_deref()?;
+            match Everything::load(dll) {
+                Ok(loaded) => *client = Some(loaded),
+                Err(error) => {
+                    log::warn!("cannot load the Everything SDK for a status probe: {error}");
+                    return None;
+                }
+            }
+        }
+
+        let (db_loaded, error) = client.as_ref()?.probe();
+        Some((db_loaded, error))
     }
 
     /// Searches `folder` recursively and returns the matching files.
@@ -476,6 +657,101 @@ impl EverythingState {
 
         result
     }
+}
+
+/// Builds a ready status: `running` and `indexing` are both usable.
+fn ready(kind: EverythingStatusKind, db_loaded: bool) -> EverythingStatus {
+    EverythingStatus {
+        kind,
+        usable: true,
+        db_loaded,
+        detail: None,
+        elapsed_ms: 0.0,
+        checked_at_ms: 0.0,
+    }
+}
+
+/// Builds a not-yet-usable status with a short machine-readable reason.
+fn not_ready(kind: EverythingStatusKind, detail: &str, db_loaded: bool) -> EverythingStatus {
+    EverythingStatus {
+        kind,
+        usable: false,
+        db_loaded,
+        detail: Some(detail.to_owned()),
+        elapsed_ms: 0.0,
+        checked_at_ms: 0.0,
+    }
+}
+
+/// Whether an `Everything.exe` process is visible to a process snapshot.
+#[cfg(windows)]
+fn client_process_running() -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+
+    // SAFETY: the snapshot handle is closed before returning on every path.
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return false;
+        };
+
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+
+        let mut found = false;
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                let name: Vec<u16> = entry
+                    .szExeFile
+                    .iter()
+                    .take_while(|unit| **unit != 0)
+                    .copied()
+                    .collect();
+
+                if String::from_utf16_lossy(&name).eq_ignore_ascii_case("everything.exe") {
+                    found = true;
+                    break;
+                }
+
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+
+        let _ = CloseHandle(snapshot);
+        found
+    }
+}
+
+#[cfg(not(windows))]
+fn client_process_running() -> bool {
+    false
+}
+
+/// Whether the Everything taskbar-notification window exists.
+///
+/// The window is the IPC endpoint, and it survives minimising to the tray; a
+/// missing window means the SDK call would have nothing to answer it.
+#[cfg(windows)]
+fn ipc_window_present() -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+
+    let class = wide("EVERYTHING_TASKBAR_NOTIFICATION");
+
+    // SAFETY: `class` is a NUL-terminated UTF-16 string that outlives the call.
+    unsafe { FindWindowW(PCWSTR::from_raw(class.as_ptr()), PCWSTR::null()).is_ok() }
+}
+
+#[cfg(not(windows))]
+fn ipc_window_present() -> bool {
+    false
 }
 
 /// Resolves `Everything64.dll` from the bundle, falling back to the source tree.
