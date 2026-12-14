@@ -43,6 +43,11 @@ specta-typescript = "0.0.12"
 tauri-plugin-log = "2"
 chrono = "0.4.45"
 tauri-plugin-dialog = "2"
+# Text encodings beyond the UTF family: `encoding_rs` converts for save, and
+# `chardetng` guesses legacy single-byte/multi-byte encodings when a file is
+# not valid UTF-8.
+encoding_rs = "0.8"
+chardetng = "1.0"
 # Everything SDK: no import library ships with the DLL, so it is loaded at
 # runtime; `regex` powers the whole-word and regex matching modes.
 libloading = "0.9.0"

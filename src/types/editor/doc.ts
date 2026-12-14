@@ -45,6 +45,8 @@ export type DocMeta = {
     size: number;
     mtimeMs: number | null;
     encoding: Encoding;
+    /** Canonical detected encoding name, including encodings outside the list. */
+    encodingLabel: string;
     eol: Eol;
     hasBom: boolean;
 
@@ -90,6 +92,7 @@ export function metaFromProbe(
         size: stat.size,
         mtimeMs: stat.mtimeMs,
         encoding: stat.encoding,
+        encodingLabel: stat.encodingLabel,
         eol: stat.eol,
         hasBom: stat.hasBom,
         mode,

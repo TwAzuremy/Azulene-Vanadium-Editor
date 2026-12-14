@@ -1,0 +1,111 @@
+.ave-file-encoding {
+    // The panel opens upward and is right-aligned to the footer trigger: the
+    // bottom-right corner (the one pointing at the anchor) is squared off.
+    --popover-radius: var(--radius-md) var(--radius-md) 0 var(--radius-md);
+
+    flex: none;
+
+    &__trigger {
+        display: inline-flex;
+        align-items: center;
+
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: none;
+
+        color: var(--color-text-secondary);
+        font: inherit;
+        font-size: var(--font-size-sm);
+        line-height: var(--line-height-base);
+
+        cursor: pointer;
+
+        transition: color var(--duration-fast) var(--ease-out);
+
+        &:hover:not(:disabled) {
+            color: var(--color-brand);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-brand);
+            outline-offset: 2px;
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            color: var(--color-text-placeholder);
+        }
+    }
+
+    &__menu {
+        min-width: 12rem;
+    }
+
+    &__scroll {
+        .ave-scroll-container__viewport {
+            max-height: min(24rem, 60vh);
+        }
+    }
+
+    &__list {
+        display: flex;
+        flex-direction: column;
+
+        padding: var(--space-2);
+    }
+
+    &__other {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: var(--space-2);
+        padding-bottom: var(--space-2);
+        border-bottom: 1px solid var(--color-border-subtle);
+    }
+
+    &__other-label {
+        padding: var(--space-1) var(--space-3);
+        color: var(--color-text-tertiary);
+        font-size: var(--font-size-sm);
+        line-height: var(--line-height-base);
+    }
+}
+
+.ave-file-encoding__option {
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--font-size-md);
+    line-height: var(--line-height-base);
+    text-align: left;
+    white-space: nowrap;
+
+    cursor: pointer;
+    user-select: none;
+
+    transition:
+        background var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
+
+    & + & {
+        margin-top: var(--space-1);
+    }
+
+    &:hover:not(:disabled) {
+        background: var(--color-brand-subtle);
+    }
+
+    &[data-active="true"] {
+        color: var(--color-brand);
+        font-weight: 600;
+    }
+
+    &:disabled {
+        color: var(--color-text-placeholder);
+        cursor: not-allowed;
+    }
+}

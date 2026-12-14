@@ -17,11 +17,17 @@ import {
     setRuntimeScroll,
 } from "./docRuntime.ts";
 import { decideTier, refineForLongestLine } from "./tiers.ts";
-import { decodeFile, detectIndentStyle, longestLine, normalizeEol } from "./codec.ts";
+import {
+    canonicalEncodingLabel,
+    decodeFile,
+    detectIndentStyle,
+    longestLine,
+    normalizeEol,
+} from "./codec.ts";
 import { saveDocument, type SaveOutcome } from "@features/autosave/saveDocument.ts";
 import type { DocMeta } from "@type/editor/doc.ts";
 import type { FsChanged } from "@type/explorer/fs.ts";
-import type { EditorConfig, Eol } from "@/bindings.ts";
+import type { EditorConfig, Encoding, Eol } from "@/bindings.ts";
 import type {
     AveEditorHandle,
     CursorPosition,
@@ -215,6 +221,37 @@ export function setDocumentEol(path: string, eol: Exclude<Eol, "mixed">): void {
     noteEdit(path);
 }
 
+/**
+ * Changes the encoding used when the document is next written.
+ *
+ * The in-memory text is already decoded as JS strings, so switching the target
+ * encoding only changes the on-disk form. The UTF variants keep their BOM
+ * convention; legacy and ASCII encodings never write a BOM.
+ */
+export function setDocumentEncoding(
+    path: string,
+    encoding: Exclude<Encoding, "other" | "unknown">,
+): void {
+    const meta = docs()[path];
+    if (meta === undefined || meta.phase !== "ready" || meta.mode !== "editor" || meta.readOnly)
+        return;
+    if (meta.encoding === encoding) return;
+
+    const hasBom =
+        encoding === "utf8Bom" ||
+        encoding === "utf16Le" ||
+        encoding === "utf16Be" ||
+        encoding === "utf32Le" ||
+        encoding === "utf32Be";
+
+    patch(path, {
+        encoding,
+        encodingLabel: canonicalEncodingLabel(encoding),
+        hasBom,
+    });
+    noteEdit(path);
+}
+
 function schedule(path: string): void {
     const settings = config();
     if (settings.autosaveEnabled === false) return;
@@ -374,6 +411,7 @@ function placeholder(path: string, name: string): DocMeta {
         size: 0,
         mtimeMs: null,
         encoding: "utf8",
+        encodingLabel: "UTF-8",
         eol: "lf",
         hasBom: false,
         mode: "editor",
@@ -402,6 +440,7 @@ async function loadDocument(path: string, name: string): Promise<void> {
                 size: probe.size,
                 mtimeMs: probe.mtimeMs,
                 encoding: probe.encoding,
+                encodingLabel: probe.encodingLabel,
                 eol: probe.eol,
                 hasBom: probe.hasBom,
             });
@@ -419,6 +458,7 @@ async function loadDocument(path: string, name: string): Promise<void> {
                 size: probe.size,
                 mtimeMs: probe.mtimeMs,
                 encoding: probe.encoding,
+                encodingLabel: probe.encodingLabel,
                 eol: probe.eol,
                 hasBom: probe.hasBom,
             });
@@ -433,6 +473,7 @@ async function loadDocument(path: string, name: string): Promise<void> {
                 size: probe.size,
                 mtimeMs: probe.mtimeMs,
                 encoding: probe.encoding,
+                encodingLabel: probe.encodingLabel,
                 eol: probe.eol,
                 hasBom: probe.hasBom,
                 baseStat: { size: probe.size, mtimeMs: probe.mtimeMs, exists: true },
@@ -443,17 +484,17 @@ async function loadDocument(path: string, name: string): Promise<void> {
         }
 
         const bytes = await ioApi.readFileBytes(path);
-        const decoded = await decodeFile(bytes, probe.encoding);
+        const decoded = await decodeFile(bytes, probe.encoding, probe.encodingLabel);
 
         // Closed while the bytes were in flight: nothing should come back.
         if (!docs()[path]) return;
 
         // The editor always holds LF; the file's EOL is restored on save.
         const text = normalizeEol(decoded.text);
-        const { utf16 } = decoded;
+        const { unitBytes } = decoded;
         const refined = refineForLongestLine(decision, longestLine(text));
 
-        setRuntimeText(path, text, utf16);
+        setRuntimeText(path, text, unitBytes);
 
         const runtime = getRuntime(path);
         slotOptions.set(path, {
@@ -470,6 +511,7 @@ async function loadDocument(path: string, name: string): Promise<void> {
             size: bytes.length,
             mtimeMs: probe.mtimeMs,
             encoding: probe.encoding,
+            encodingLabel: probe.encodingLabel,
             eol: probe.eol,
             hasBom: probe.hasBom,
             baseStat: { size: probe.size, mtimeMs: probe.mtimeMs, exists: true },
@@ -655,12 +697,12 @@ export async function reloadDocument(path: string): Promise<void> {
         }
 
         const bytes = await ioApi.readFileBytes(path);
-        const decoded = await decodeFile(bytes, probe.encoding);
+        const decoded = await decodeFile(bytes, probe.encoding, probe.encodingLabel);
         const text = normalizeEol(decoded.text);
-        const { utf16 } = decoded;
+        const { unitBytes } = decoded;
         const decision = refineForLongestLine(decideTier(probe, config()), longestLine(text));
 
-        const runtime = setRuntimeText(path, text, utf16);
+        const runtime = setRuntimeText(path, text, unitBytes);
         slotOptions.set(path, {
             readOnly: decision.readOnly,
             wrap: decision.wrap,
@@ -679,6 +721,7 @@ export async function reloadDocument(path: string): Promise<void> {
             size: bytes.length,
             mtimeMs: probe.mtimeMs,
             encoding: probe.encoding,
+            encodingLabel: probe.encodingLabel,
             eol: probe.eol,
             hasBom: probe.hasBom,
             baseStat: { size: probe.size, mtimeMs: probe.mtimeMs, exists: true },

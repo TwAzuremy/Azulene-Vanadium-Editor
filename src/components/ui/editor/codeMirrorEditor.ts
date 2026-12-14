@@ -228,7 +228,7 @@ export function mountCodeMirrorEditor(
         const runtime = peekRuntime(activePath);
         if (runtime !== undefined) {
             runtime.text = update.state.doc.toString();
-            runtime.bytes = runtime.text.length * (runtime.utf16 ? 2 : 1);
+            runtime.bytes = runtime.text.length * runtime.unitBytes;
         }
     });
 
@@ -357,7 +357,7 @@ export function mountCodeMirrorEditor(
         slots.set(path, {
             state,
             scroll: getRuntime(path).scroll,
-            bytes: text.length * (getRuntime(path).utf16 ? 2 : 1),
+            bytes: text.length * getRuntime(path).unitBytes,
             usedAt: Date.now(),
             options: slotOptions,
         });

@@ -31,9 +31,9 @@ export const IO_CHUNK_BYTES = 512 * 1024;
 /**
  * File I/O used by the editor.
  *
- * `statFile` and the save lifecycle commands are generated bindings; the two
- * commands that move raw bodies are invoked by hand because
- * `tauri::ipc::Response` / `tauri::ipc::Request` are not specta types.
+ * `statFile` and the save lifecycle commands are generated bindings; the raw
+ * commands that move bodies are invoked by hand because `tauri::ipc::Response`
+ * / `tauri::ipc::Request` are not specta types.
  */
 export const ioApi = {
     statFile: (path: string): Promise<FileMeta> => call(() => commands.statFile(path)),

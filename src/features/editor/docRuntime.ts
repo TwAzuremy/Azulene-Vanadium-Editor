@@ -18,8 +18,8 @@ export type DocRuntime = {
     /** Outer scroll position captured when the document was last switched away. */
     scroll: { top: number; left: number } | null;
 
-    /** Whether the text is UTF-16 (affects byte estimates and save encoding). */
-    utf16: boolean;
+    /** Bytes per decoded UTF-16 code unit (1, 2, or 4), for cache estimates. */
+    unitBytes: number;
 
     /** Estimated UTF-8 size of `text`, for the cache budget. */
     bytes: number;
@@ -40,7 +40,7 @@ export function getRuntime(path: string): DocRuntime {
         slot: null,
         text: "",
         scroll: null,
-        utf16: false,
+        unitBytes: 1,
         bytes: 0,
         usedAt: Date.now(),
     };
@@ -70,11 +70,11 @@ export function renameRuntime(from: string, to: string): void {
 }
 
 /** Replaces the document text and bumps its version. */
-export function setRuntimeText(path: string, text: string, utf16: boolean): DocRuntime {
+export function setRuntimeText(path: string, text: string, unitBytes: number): DocRuntime {
     const runtime = getRuntime(path);
     runtime.text = text;
-    runtime.utf16 = utf16;
-    runtime.bytes = text.length * (utf16 ? 2 : 1);
+    runtime.unitBytes = unitBytes;
+    runtime.bytes = text.length * unitBytes;
     runtime.version += 1;
     runtime.usedAt = Date.now();
     return runtime;

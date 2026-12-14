@@ -91,9 +91,9 @@ async function performSave(path: string, request: SaveRequest): Promise<SaveOutc
 
         sessionId = begin.session.sessionId;
 
-        // Chunks are encoded synchronously so offsets stay exact, then written
-        // in order. The queue is bounded by the snapshot itself, which is
-        // already resident as the editor's rope.
+        // Chunks are encoded and written in order. Legacy encodings are
+        // encoded in the backend, so the offset is only known after encoding;
+        // sequencing inside the chain keeps every offset exact.
         let written = 0;
         let chain: Promise<unknown> = Promise.resolve();
         let failed = false;
@@ -102,14 +102,24 @@ async function performSave(path: string, request: SaveRequest): Promise<SaveOutc
         // the high half is carried into the next chunk so UTF-8 encoding
         // does not turn it into U+FFFD.
         let carry = "";
+        let firstChunk = true;
 
         const write = (text: string) => {
-            const bytes = encodeChunk(text, meta.encoding, eol, written === 0 && meta.hasBom);
-            const offset = written;
-            written += bytes.length;
+            const isFirst = firstChunk;
+            firstChunk = false;
 
             chain = chain.then(async () => {
                 if (failed) return;
+
+                const bytes = await encodeChunk(
+                    text,
+                    meta.encoding,
+                    eol,
+                    isFirst && meta.hasBom,
+                    meta.encodingLabel,
+                );
+                const offset = written;
+                written += bytes.length;
 
                 const result = await ioApi.saveChunk(sessionId as string, offset, bytes);
                 if (result.written !== offset + bytes.length) {

@@ -883,7 +883,7 @@ export type EditorConfig = {
  *  How the text is encoded on disk. The frontend decodes with `TextDecoder`,
  *  which accepts these labels directly.
  */
-export type Encoding = "utf8" | "utf8Bom" | "utf16Le" | "utf16Be" | "unknown";
+export type Encoding = "utf8" | "utf8Bom" | "utf16Le" | "utf16Be" | "utf32Le" | "utf32Be" | "ascii" | "iso88591" | "windows1252" | "gb2312" | "gbk" | "big5" | "shiftJis" | "eucKr" | "other" | "unknown";
 
 /**
  *  The dominant line ending. `Mixed` still loads; the frontend normalizes to
@@ -936,6 +936,11 @@ export type FileMeta = {
 	mtimeMs: number | null,
 	isBinary: boolean,
 	encoding: Encoding,
+	/**
+	 *  Canonical label of the detected encoding, including encodings outside
+	 *  the selectable list (`Other`). Used to display and re-encode such files.
+	 */
+	encodingLabel: string,
 	eol: Eol,
 	hasBom: boolean,
 	/**

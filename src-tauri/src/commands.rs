@@ -61,20 +61,21 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
     ])
 }
 
-/// Composes the generated handler with the two raw-body commands that cannot
-/// live in `collect_commands!`.
+/// Composes the generated handler with the raw-body commands that cannot live
+/// in `collect_commands!`.
 ///
 /// `tauri::ipc::Request` / `tauri::ipc::Response` are not specta types, so
-/// `read_file_bytes` and `save_chunk` are registered only at runtime. Both
-/// handlers share the same [`tauri::ipc::Invoke`]: the raw handler is tried
-/// first with the original invoke, and the generated one runs against a clone
-/// when the command is not one of the raw two.
+/// `read_file_bytes`, `encode_chunk` and `save_chunk` are registered only at
+/// runtime. Both handlers share the same [`tauri::ipc::Invoke`]: the raw
+/// handler is tried first with the original invoke, and the generated one runs
+/// against a clone when the command is not one of the raw commands.
 pub fn invoke_handler<R: tauri::Runtime>(
     typed: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     let raw: Box<dyn Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             io::read_file_bytes,
+            io::encode_chunk,
             io::save_chunk
         ]);
 

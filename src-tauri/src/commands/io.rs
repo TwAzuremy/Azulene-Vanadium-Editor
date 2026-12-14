@@ -50,6 +50,17 @@ pub enum Encoding {
     Utf8Bom,
     Utf16Le,
     Utf16Be,
+    Utf32Le,
+    Utf32Be,
+    Ascii,
+    Iso88591,
+    Windows1252,
+    Gb2312,
+    Gbk,
+    Big5,
+    ShiftJis,
+    EucKr,
+    Other,
     Unknown,
 }
 
@@ -81,6 +92,9 @@ pub struct FileMeta {
 
     pub is_binary: bool,
     pub encoding: Encoding,
+    /// Canonical label of the detected encoding, including encodings outside
+    /// the selectable list (`Other`). Used to display and re-encode such files.
+    pub encoding_label: String,
     pub eol: Eol,
     pub has_bom: bool,
 
@@ -371,18 +385,72 @@ fn utf8_prefix_is_valid(bytes: &[u8]) -> bool {
     }
 }
 
-/// Guesses the encoding from a BOM or from the NUL-byte pattern of UTF-16.
-fn detect_encoding(head: &[u8]) -> Encoding {
+/// Returns a paired `(encoding, canonical label)` for a detected charset.
+fn with_label(encoding: Encoding, label: &str) -> (Encoding, String) {
+    (encoding, label.to_string())
+}
+
+/// Detects UTF-32 without a BOM from the zero-byte pattern of its code units.
+fn detect_utf32(head: &[u8]) -> Option<Encoding> {
+    let len = head.len() - head.len() % 4;
+    if len < 16 {
+        return None;
+    }
+
+    let units = len / 4;
+    let mut zeros = [0usize; 4];
+
+    for chunk in head[..len].chunks_exact(4) {
+        for (index, byte) in chunk.iter().enumerate() {
+            if *byte == 0 {
+                zeros[index] += 1;
+            }
+        }
+    }
+
+    let mostly_zero = |a: usize, b: usize| zeros[a] * 4 >= units * 3 && zeros[b] * 4 >= units * 3;
+
+    // A run of NUL bytes alone is binary, not text: require a non-zero
+    // low/high byte pair as well as the zero pattern.
+    if mostly_zero(2, 3) && (zeros[0] < units || zeros[1] < units) {
+        Some(Encoding::Utf32Le)
+    } else if mostly_zero(0, 1) && (zeros[2] < units || zeros[3] < units) {
+        Some(Encoding::Utf32Be)
+    } else {
+        None
+    }
+}
+
+/// Guesses the encoding from a BOM, UTF-16/32 byte patterns, valid UTF-8, or
+/// statistical detection for legacy single-byte and CJK encodings.
+fn detect_encoding(head: &[u8]) -> (Encoding, String) {
     if head.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        return Encoding::Utf8Bom;
+        return with_label(Encoding::Utf8Bom, "UTF-8");
+    }
+
+    // UTF-32 BOMs must be checked before UTF-16: the UTF-32 LE BOM starts with
+    // the UTF-16 LE BOM.
+    if head.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) {
+        return with_label(Encoding::Utf32Le, "UTF-32LE");
+    }
+
+    if head.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
+        return with_label(Encoding::Utf32Be, "UTF-32BE");
     }
 
     if head.starts_with(&[0xFF, 0xFE]) {
-        return Encoding::Utf16Le;
+        return with_label(Encoding::Utf16Le, "UTF-16LE");
     }
 
     if head.starts_with(&[0xFE, 0xFF]) {
-        return Encoding::Utf16Be;
+        return with_label(Encoding::Utf16Be, "UTF-16BE");
+    }
+
+    if let Some(encoding) = detect_utf32(head) {
+        return match encoding {
+            Encoding::Utf32Le => with_label(encoding, "UTF-32LE"),
+            _ => with_label(encoding, "UTF-32BE"),
+        };
     }
 
     let sample = &head[..head.len().min(4096)];
@@ -399,23 +467,43 @@ fn detect_encoding(head: &[u8]) -> Encoding {
             .count();
 
         return if odd_zeros > even_zeros {
-            Encoding::Utf16Le
+            with_label(Encoding::Utf16Le, "UTF-16LE")
         } else {
-            Encoding::Utf16Be
+            with_label(Encoding::Utf16Be, "UTF-16BE")
         };
     }
 
     if utf8_prefix_is_valid(head) {
-        Encoding::Utf8
-    } else {
-        Encoding::Unknown
+        return with_label(Encoding::Utf8, "UTF-8");
     }
+
+    let mut detector =
+        chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+    detector.feed(head, true);
+    let guessed = detector.guess(None, chardetng::Utf8Detection::Deny);
+    let name = guessed.name();
+    let encoding = match name {
+        "UTF-8" => Encoding::Utf8,
+        "UTF-16LE" => Encoding::Utf16Le,
+        "UTF-16BE" => Encoding::Utf16Be,
+        "GBK" => Encoding::Gbk,
+        "Big5" => Encoding::Big5,
+        "Shift_JIS" => Encoding::ShiftJis,
+        "EUC-KR" => Encoding::EucKr,
+        "windows-1252" => Encoding::Windows1252,
+        _ => Encoding::Other,
+    };
+
+    (encoding, name.to_string())
 }
 
-/// Whether the sample looks like binary rather than text. UTF-16 is textual by
-/// construction and is excluded before this runs.
+/// Whether the sample looks like binary rather than text. UTF-16/32 are textual
+/// by construction and are excluded before this runs.
 fn looks_binary(head: &[u8], encoding: Encoding) -> bool {
-    if matches!(encoding, Encoding::Utf16Le | Encoding::Utf16Be) {
+    if matches!(
+        encoding,
+        Encoding::Utf16Le | Encoding::Utf16Be | Encoding::Utf32Le | Encoding::Utf32Be
+    ) {
         return false;
     }
 
@@ -436,6 +524,20 @@ fn looks_binary(head: &[u8], encoding: Encoding) -> bool {
         .count();
 
     noise * 10 > head.len() * 3
+}
+
+fn eol_from_counts(crlf: usize, lf: usize, cr: usize) -> Eol {
+    let styles = [crlf > 0, lf > 0, cr > 0].iter().filter(|seen| **seen).count();
+
+    if styles > 1 {
+        Eol::Mixed
+    } else if crlf > 0 {
+        Eol::Crlf
+    } else if cr > 0 {
+        Eol::Cr
+    } else {
+        Eol::Lf
+    }
 }
 
 /// Counts CRLF, bare LF and bare CR in a sample.
@@ -460,17 +562,76 @@ fn detect_eol(sample: &[u8]) -> Eol {
         index += 1;
     }
 
-    let styles = [crlf > 0, lf > 0, cr > 0].iter().filter(|seen| **seen).count();
+    eol_from_counts(crlf, lf, cr)
+}
 
-    if styles > 1 {
-        Eol::Mixed
-    } else if crlf > 0 {
-        Eol::Crlf
-    } else if cr > 0 {
-        Eol::Cr
-    } else {
-        Eol::Lf
+/// Detects line endings in a UTF-16/UTF-32 head by decoding its code units.
+/// The byte-oriented sample above cannot see these terminators: the high zero
+/// bytes would look like text and the `\n`/`\r` units are two or four bytes wide.
+fn detect_wide_eol(head: &[u8], encoding: Encoding, head_complete: bool) -> Eol {
+    let (unit, little) = match encoding {
+        Encoding::Utf16Le => (2, true),
+        Encoding::Utf16Be => (2, false),
+        Encoding::Utf32Le => (4, true),
+        Encoding::Utf32Be => (4, false),
+        _ => return Eol::Lf,
+    };
+
+    let mut start = 0;
+    let bom: &[u8] = match (unit, little) {
+        (2, true) => &[0xFF, 0xFE],
+        (2, false) => &[0xFE, 0xFF],
+        (4, true) => &[0xFF, 0xFE, 0x00, 0x00],
+        _ => &[0x00, 0x00, 0xFE, 0xFF],
+    };
+    if head.starts_with(bom) {
+        start = unit;
     }
+
+    let mut crlf = 0usize;
+    let mut lf = 0usize;
+    let mut cr = 0usize;
+    let mut pending_cr = false;
+
+    for chunk in head[start..].chunks_exact(unit) {
+        let code = match (unit, little) {
+            (2, true) => u16::from_le_bytes([chunk[0], chunk[1]]) as u32,
+            (2, false) => u16::from_be_bytes([chunk[0], chunk[1]]) as u32,
+            (4, true) => u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]),
+            _ => u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]),
+        };
+
+        match code {
+            0x0A => {
+                if pending_cr {
+                    crlf += 1;
+                    pending_cr = false;
+                } else {
+                    lf += 1;
+                }
+            }
+            0x0D => {
+                if pending_cr {
+                    cr += 1;
+                }
+                pending_cr = true;
+            }
+            _ => {
+                if pending_cr {
+                    cr += 1;
+                    pending_cr = false;
+                }
+            }
+        }
+    }
+
+    // A CR at the cut edge of a truncated head may be completed by an LF the
+    // probe never saw; only a complete sample can trust its trailing CR.
+    if pending_cr && head_complete {
+        cr += 1;
+    }
+
+    eol_from_counts(crlf, lf, cr)
 }
 
 /// Longest line in the sampled bytes, in bytes.
@@ -543,18 +704,26 @@ fn probe_file(path: &Path) -> Result<FileMeta, AppError> {
     let size = metadata.len();
     let (head, tail) = probe_bytes(&mut file, size).map_err(|error| io_error(path, error))?;
 
-    let encoding = detect_encoding(&head);
+    let (encoding, encoding_label) = detect_encoding(&head);
     let is_binary = looks_binary(&head, encoding);
     let has_bom = matches!(
         encoding,
-        Encoding::Utf8Bom | Encoding::Utf16Le | Encoding::Utf16Be
+        Encoding::Utf8Bom
+            | Encoding::Utf16Le
+            | Encoding::Utf16Be
+            | Encoding::Utf32Le
+            | Encoding::Utf32Be
     );
 
-    // UTF-16 line lengths are in code units, and splitting the raw bytes on
+    // UTF-16/32 line lengths are in code units, and splitting the raw bytes on
     // `\n` would mistake the high NUL byte for text. Leave the estimate at 0;
-    // the frontend measures the decoded string.
-    let (eol, max_line_len) = if matches!(encoding, Encoding::Utf16Le | Encoding::Utf16Be) {
-        (Eol::Lf, 0)
+    // the frontend measures the decoded string. Line endings are still read
+    // from the decoded code units so the original EOL is preserved.
+    let (eol, max_line_len) = if matches!(
+        encoding,
+        Encoding::Utf16Le | Encoding::Utf16Be | Encoding::Utf32Le | Encoding::Utf32Be
+    ) {
+        (detect_wide_eol(&head, encoding, size <= PROBE_BYTES), 0)
     } else {
         let sample = eol_sample(&head, &tail, size <= PROBE_BYTES);
         (detect_eol(&sample), sample_max_line_len(&sample))
@@ -566,6 +735,7 @@ fn probe_file(path: &Path) -> Result<FileMeta, AppError> {
         mtime_ms: mtime_ms(&metadata),
         is_binary,
         encoding,
+        encoding_label,
         eol,
         has_bom,
         max_line_len,
@@ -620,6 +790,34 @@ pub async fn read_file_bytes(path: String) -> Result<tauri::ipc::Response, AppEr
     .map_err(|error| AppError::Internal(format!("read task failed: {error}")))??;
 
     Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Encodes one UTF-8 chunk into a legacy encoding for saving.
+///
+/// The body is the raw UTF-8 text (already with the target EOL applied); the
+/// `x-encoding` header carries an `encoding_rs` label. This is invoked only for
+/// encodings the renderer cannot encode itself.
+///
+/// Registration: composed handler in [`crate::commands::invoke_handler`], not
+/// `collect_commands!` — the body/response are raw, not specta types.
+#[tauri::command]
+pub fn encode_chunk(request: Request<'_>) -> Result<tauri::ipc::Response, AppError> {
+    let label = header(&request, "x-encoding")?.to_owned();
+
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::Validation(
+            "encode_chunk expects a raw UTF-8 body".into(),
+        ));
+    };
+
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| AppError::Validation("encode_chunk body must be UTF-8".into()))?;
+
+    let encoding = encoding_rs::Encoding::for_label(label.as_bytes())
+        .ok_or_else(|| AppError::Validation(format!("unknown encoding: {label}")))?;
+    let (encoded, _, _) = encoding.encode(text);
+
+    Ok(tauri::ipc::Response::new(encoded.into_owned()))
 }
 
 /// Starts a save and opens the temporary file.
@@ -1133,11 +1331,31 @@ mod tests {
 
     #[test]
     fn detects_bom_and_utf16_encodings() {
-        assert_eq!(detect_encoding(b"\xEF\xBB\xBFhello"), Encoding::Utf8Bom);
-        assert_eq!(detect_encoding(b"\xFF\xFEh\0i\0"), Encoding::Utf16Le);
-        assert_eq!(detect_encoding(b"\xFE\xFF\0h\0i"), Encoding::Utf16Be);
-        assert_eq!(detect_encoding(b"plain text"), Encoding::Utf8);
-        assert_eq!(detect_encoding(&[0xff, 0xfe, 0x00]), Encoding::Utf16Le);
+        assert_eq!(detect_encoding(b"\xEF\xBB\xBFhello").0, Encoding::Utf8Bom);
+        assert_eq!(detect_encoding(b"\xFF\xFEh\0i\0").0, Encoding::Utf16Le);
+        assert_eq!(detect_encoding(b"\xFE\xFF\0h\0i").0, Encoding::Utf16Be);
+        assert_eq!(detect_encoding(b"plain text").0, Encoding::Utf8);
+        assert_eq!(detect_encoding(&[0xff, 0xfe, 0x00]).0, Encoding::Utf16Le);
+        assert_eq!(
+            detect_encoding(b"\xFF\xFE\0\0h\0\0\0").0,
+            Encoding::Utf32Le
+        );
+        assert_eq!(
+            detect_encoding(b"\0\0\xFE\xFF\0\0\0h").0,
+            Encoding::Utf32Be
+        );
+    }
+
+    #[test]
+    fn detects_legacy_encodings_and_other() {
+        // "中文" in GBK.
+        let gbk = [0xD6, 0xD0, 0xCE, 0xC4];
+        assert_eq!(detect_encoding(&gbk).0, Encoding::Gbk);
+
+        // A Windows-1251 Russian word (not valid UTF-8).
+        let cp1251 = [0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2];
+        assert_eq!(detect_encoding(&cp1251).0, Encoding::Other);
+        assert_eq!(detect_encoding(&cp1251).1, "windows-1251");
     }
 
     #[test]
@@ -1162,6 +1380,15 @@ mod tests {
 
         // The final byte of a complete sample is a real CR.
         assert_eq!(detect_eol(&eol_sample(b"a\r", b"", true)), Eol::Cr);
+    }
+
+    #[test]
+    fn ignores_a_wide_line_ending_split_by_the_probe() {
+        // UTF-16 LE "a\r\nb\r": the trailing CR is cut from its LF past the
+        // probe boundary, so it must not count as a bare CR.
+        let head = b"a\0\r\0\n\0b\0\r\0";
+        assert_eq!(detect_wide_eol(head, Encoding::Utf16Le, false), Eol::Crlf);
+        assert_eq!(detect_wide_eol(head, Encoding::Utf16Le, true), Eol::Mixed);
     }
 
     #[test]
