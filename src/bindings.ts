@@ -889,7 +889,7 @@ export type Encoding = "utf8" | "utf8Bom" | "utf16Le" | "utf16Be" | "unknown";
  *  The dominant line ending. `Mixed` still loads; the frontend normalizes to
  *  LF in the editor and warns before saving.
  */
-export type Eol = "lf" | "crlf" | "mixed";
+export type Eol = "lf" | "crlf" | "cr" | "mixed";
 
 /**  Result of one Everything availability probe. */
 export type EverythingStatus = {

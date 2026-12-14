@@ -154,6 +154,8 @@ async function performSave(path: string, request: SaveRequest): Promise<SaveOutc
         store.patch(path, {
             saveState: stillDirty ? "pending" : "clean",
             savedVersion: snapshot.version,
+            // Mixed input is written as LF; record what actually reached disk.
+            eol,
             baseStat: commit.saved,
             size: commit.saved.size,
             mtimeMs: commit.saved.mtimeMs,

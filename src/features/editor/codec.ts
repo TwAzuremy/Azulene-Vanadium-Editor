@@ -8,7 +8,12 @@ import type { Encoding, Eol } from "@/bindings.ts";
  * The BOM is prepended only to the first chunk.
  */
 export function encodeChunk(text: string, encoding: Encoding, eol: Eol, bom: boolean): Uint8Array {
-    let body = eol === "crlf" ? text.replaceAll("\n", "\r\n") : text;
+    let body =
+        eol === "crlf"
+            ? text.replaceAll("\n", "\r\n")
+            : eol === "cr"
+              ? text.replaceAll("\n", "\r")
+              : text;
 
     if (bom) body = `\uFEFF${body}`;
 

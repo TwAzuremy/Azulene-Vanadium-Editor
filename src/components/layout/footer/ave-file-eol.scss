@@ -1,0 +1,87 @@
+.ave-file-eol {
+    // The panel opens upward and is right-aligned to the footer trigger: the
+    // bottom-right corner (the one pointing at the anchor) is squared off.
+    --popover-radius: var(--radius-md) var(--radius-md) 0 var(--radius-md);
+
+    flex: none;
+
+    &__trigger {
+        display: inline-flex;
+        align-items: center;
+
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: none;
+
+        color: var(--color-text-secondary);
+        font: inherit;
+        font-size: var(--font-size-sm);
+        line-height: var(--line-height-base);
+
+        cursor: pointer;
+
+        transition: color var(--duration-fast) var(--ease-out);
+
+        &:hover:not(:disabled) {
+            color: var(--color-brand);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-brand);
+            outline-offset: 2px;
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            color: var(--color-text-placeholder);
+        }
+    }
+
+    &__menu {
+        display: flex;
+        flex-direction: column;
+
+        min-width: 7rem;
+        padding: var(--space-2);
+    }
+}
+
+.ave-file-eol__option {
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--font-size-md);
+    line-height: var(--line-height-base);
+    text-align: left;
+    white-space: nowrap;
+
+    cursor: pointer;
+    user-select: none;
+
+    transition:
+        background var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
+
+    & + & {
+        margin-top: var(--space-1);
+    }
+
+    &:hover:not(:disabled) {
+        background: var(--color-brand-subtle);
+    }
+
+    &[data-active="true"] {
+        color: var(--color-brand);
+        font-weight: 600;
+    }
+
+    &:disabled {
+        color: var(--color-text-placeholder);
+        cursor: not-allowed;
+    }
+}

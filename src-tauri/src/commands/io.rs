@@ -60,6 +60,7 @@ pub enum Encoding {
 pub enum Eol {
     Lf,
     Crlf,
+    Cr,
     Mixed,
 }
 
@@ -321,6 +322,46 @@ fn probe_bytes(file: &mut File, size: u64) -> std::io::Result<(Vec<u8>, Vec<u8>)
     Ok((head, tail))
 }
 
+/// Joins the head and tail probes into one EOL sample.
+///
+/// The slices are not adjacent in the file, so a line ending split by either
+/// boundary must not be counted: a trailing `\r` at the end of a truncated head
+/// is dropped, and the tail starts on the first complete line it contains.
+fn eol_sample(head: &[u8], tail: &[u8], head_complete: bool) -> Vec<u8> {
+    let mut sample = head.to_vec();
+
+    if !head_complete {
+        if let Some(cut) = sample.iter().rposition(|byte| *byte == b'\n' || *byte == b'\r') {
+            let mut end = cut + 1;
+
+            if sample[cut] == b'\r' && end == sample.len() {
+                end = cut;
+            }
+
+            sample.truncate(end);
+        } else {
+            sample.clear();
+        }
+    }
+
+    if !tail.is_empty() {
+        let skip = tail
+            .iter()
+            .position(|byte| *byte == b'\n' || *byte == b'\r')
+            .map_or(tail.len(), |cut| {
+                if tail[cut] == b'\r' && tail.get(cut + 1) == Some(&b'\n') {
+                    cut + 2
+                } else {
+                    cut + 1
+                }
+            });
+
+        sample.extend_from_slice(&tail[skip..]);
+    }
+
+    sample
+}
+
 /// Whether `bytes` is valid UTF-8, tolerating a multi-byte character cut by the
 /// sample boundary.
 fn utf8_prefix_is_valid(bytes: &[u8]) -> bool {
@@ -425,6 +466,8 @@ fn detect_eol(sample: &[u8]) -> Eol {
         Eol::Mixed
     } else if crlf > 0 {
         Eol::Crlf
+    } else if cr > 0 {
+        Eol::Cr
     } else {
         Eol::Lf
     }
@@ -513,9 +556,7 @@ fn probe_file(path: &Path) -> Result<FileMeta, AppError> {
     let (eol, max_line_len) = if matches!(encoding, Encoding::Utf16Le | Encoding::Utf16Be) {
         (Eol::Lf, 0)
     } else {
-        let mut sample = head.clone();
-        sample.extend_from_slice(&tail);
-
+        let sample = eol_sample(&head, &tail, size <= PROBE_BYTES);
         (detect_eol(&sample), sample_max_line_len(&sample))
     };
 
@@ -1103,8 +1144,24 @@ mod tests {
     fn detects_mixed_line_endings() {
         assert_eq!(detect_eol(b"a\r\nb\r\n"), Eol::Crlf);
         assert_eq!(detect_eol(b"a\nb\n"), Eol::Lf);
+        assert_eq!(detect_eol(b"a\rb\r"), Eol::Cr);
         assert_eq!(detect_eol(b"a\r\nb\n"), Eol::Mixed);
-        assert_eq!(detect_eol(b"a\rb"), Eol::Lf);
+        assert_eq!(detect_eol(b"a\rb\n"), Eol::Mixed);
+    }
+
+    #[test]
+    fn ignores_a_line_ending_split_by_the_probe() {
+        // A truncated head ending in `\r` must not count as a bare CR: the `\n`
+        // that completes it sits past the probe boundary.
+        let sample = eol_sample(b"a\r\nb\r", b"", false);
+        assert_eq!(detect_eol(&sample), Eol::Crlf);
+
+        // A tail starting with the second half of a CRLF must not count as LF.
+        let sample = eol_sample(b"a\r\n", b"\nb\r\n", false);
+        assert_eq!(detect_eol(&sample), Eol::Crlf);
+
+        // The final byte of a complete sample is a real CR.
+        assert_eq!(detect_eol(&eol_sample(b"a\r", b"", true)), Eol::Cr);
     }
 
     #[test]

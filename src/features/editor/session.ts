@@ -21,7 +21,7 @@ import { decodeFile, detectIndentStyle, longestLine, normalizeEol } from "./code
 import { saveDocument, type SaveOutcome } from "@features/autosave/saveDocument.ts";
 import type { DocMeta } from "@type/editor/doc.ts";
 import type { FsChanged } from "@type/explorer/fs.ts";
-import type { EditorConfig } from "@/bindings.ts";
+import type { EditorConfig, Eol } from "@/bindings.ts";
 import type {
     AveEditorHandle,
     CursorPosition,
@@ -196,6 +196,23 @@ export function noteEdit(path: string): void {
     }
 
     schedule(path);
+}
+
+/**
+ * Changes the line ending used when the document is next written.
+ *
+ * The editor always holds LF, so changing the target EOL does not touch the
+ * text buffer. It still marks the document dirty: the file on disk is only
+ * rewritten with the new endings when it is next saved.
+ */
+export function setDocumentEol(path: string, eol: Exclude<Eol, "mixed">): void {
+    const meta = docs()[path];
+    if (meta === undefined || meta.phase !== "ready" || meta.mode !== "editor" || meta.readOnly)
+        return;
+    if (meta.eol === eol) return;
+
+    patch(path, { eol });
+    noteEdit(path);
 }
 
 function schedule(path: string): void {

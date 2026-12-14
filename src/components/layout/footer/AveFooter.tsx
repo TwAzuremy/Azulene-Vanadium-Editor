@@ -6,6 +6,7 @@ import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveDivider from "@ui/divider/AveDivider.tsx";
 import { useCallback, useEffect, useState } from "react";
 import AveBreadcrumb from "@ui/breadcrumb/AveBreadcrumb.tsx";
+import AveFileEol from "@layout/footer/AveFileEol.tsx";
 import AveCursorPosition from "@layout/footer/AveCursorPosition.tsx";
 import AveFileEncoding from "@layout/footer/AveFileEncoding.tsx";
 
@@ -82,6 +83,7 @@ function AveFooter() {
             </AveTooltip>
             <AveDivider direction={"vertical"} />
             <AveBreadcrumb />
+            <AveFileEol />
             <AveFileEncoding />
             <AveCursorPosition />
         </footer>
