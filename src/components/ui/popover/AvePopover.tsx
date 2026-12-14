@@ -303,10 +303,12 @@ const VIEWPORT_MARGIN = 8;
 /**
  * Viewport coordinates for a fixed panel, derived from the anchor's measured box.
  *
- * The panel is pinned numerically on both axes instead of being centred with
- * percentage transforms, so the whole box can be clamped inside the viewport — a
- * wide panel anchored near the edge would otherwise slide past the window edge
- * with no way to pull it back.
+ * The box is clamped inside the viewport — a wide panel anchored near the edge
+ * would otherwise slide past the window edge with no way to pull it back — and
+ * the edge the box grows from is pinned to its clamped position: the leading
+ * edge for `start`, the trailing edge for `end`, and the midpoint via a
+ * percentage transform for `center`. The collapsing grid panel then opens out
+ * of its anchor instead of sliding across it.
  *
  * Sizes come from the panel's scroll box (its natural content size) rather than its
  * border box: while closed, or mid-transition, the border box is collapsed, but the
@@ -347,8 +349,21 @@ function getFixedPanelStyle(
                 : alignment === "center"
                   ? anchor.left + anchor.width / 2 - width / 2
                   : anchor.right - width;
+        const clamped = clamp(aligned, width, window.innerWidth);
 
-        style.left = clamp(aligned, width, window.innerWidth);
+        // Anchor the edge the animation grows out of. The grid track expands
+        // from 0 to its natural size, so pinning `left` for an `end`-aligned
+        // panel would make it grow from its left edge instead of the anchor's
+        // right edge. The center alignment uses a transform so the panel grows
+        // outward from its center rather than its left edge.
+        if (alignment === "start") {
+            style.left = clamped;
+        } else if (alignment === "end") {
+            style.right = window.innerWidth - (clamped + width);
+        } else {
+            style.left = clamped + width / 2;
+            style.transform = "translateX(-50%)";
+        }
 
         return style;
     }
@@ -362,8 +377,16 @@ function getFixedPanelStyle(
             : alignment === "center"
               ? anchor.top + anchor.height / 2 - height / 2
               : anchor.bottom - height;
+    const clamped = clamp(aligned, height, window.innerHeight);
 
-    style.top = clamp(aligned, height, window.innerHeight);
+    if (alignment === "start") {
+        style.top = clamped;
+    } else if (alignment === "end") {
+        style.bottom = window.innerHeight - (clamped + height);
+    } else {
+        style.top = clamped + height / 2;
+        style.transform = "translateY(-50%)";
+    }
 
     return style;
 }
