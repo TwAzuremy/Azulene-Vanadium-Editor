@@ -192,7 +192,7 @@ const AveContextMenu = forwardRef<HTMLDivElement, AveContextMenuProps>(
                 {...props}
                 ref={(node) => {
                     menuRef.current = node;
-                    highlight.surfaceRef.current = node;
+                    highlight.surfaceRef(node);
 
                     if (typeof ref === "function") ref(node);
                     else if (ref !== null) ref.current = node;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type MovingHighlightOptions = {
     /** Rows the band may sit on, as a CSS selector, e.g. `".menu__item"`. */
@@ -14,8 +14,14 @@ export type MovingHighlightOptions = {
 };
 
 export type MovingHighlight = {
-    /** Goes on the element the band is positioned inside. */
-    surfaceRef: React.RefObject<HTMLDivElement | null>;
+    /**
+     * Goes on the element the band is positioned inside.
+     *
+     * A callback ref rather than a ref object: a surface may mount well after
+     * the hook does (a picker that only renders its menu once a document is
+     * ready), and the pointer listeners must follow the node when it appears.
+     */
+    surfaceRef: React.RefCallback<HTMLDivElement>;
 
     /** Goes on the band itself. */
     highlightRef: React.RefObject<HTMLDivElement | null>;
@@ -44,9 +50,13 @@ export function useMovingHighlight({
     rowSelector,
     surfaceAttribute,
 }: MovingHighlightOptions): MovingHighlight {
-    const surfaceRef = useRef<HTMLDivElement | null>(null);
+    const [surface, setSurface] = useState<HTMLDivElement | null>(null);
     const highlightRef = useRef<HTMLDivElement | null>(null);
     const rowRef = useRef<HTMLElement | null>(null);
+
+    const surfaceRef = useCallback((node: HTMLDivElement | null) => {
+        setSurface(node);
+    }, []);
 
     const hide = useCallback(() => {
         const highlight = highlightRef.current;
@@ -57,8 +67,11 @@ export function useMovingHighlight({
     }, []);
 
     useEffect(() => {
-        const surface = surfaceRef.current;
         if (surface === null) return;
+
+        // A freshly mounted surface has no history: its first hover lands in
+        // place instead of sliding in from the surface that just went away.
+        rowRef.current = null;
 
         const place = (row: HTMLElement) => {
             const highlight = highlightRef.current;
@@ -123,7 +136,7 @@ export function useMovingHighlight({
             surface.removeEventListener("pointerover", onPointerOver);
             surface.removeEventListener("pointerleave", onPointerLeave);
         };
-    }, [hide, rowSelector, surfaceAttribute]);
+    }, [hide, rowSelector, surface, surfaceAttribute]);
 
     return { surfaceRef, highlightRef, hide };
 }

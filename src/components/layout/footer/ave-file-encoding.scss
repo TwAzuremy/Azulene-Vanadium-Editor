@@ -1,3 +1,5 @@
+@use "@styles/abstracts/_mixins" as mx;
+
 .ave-file-encoding {
     // The panel opens upward and is right-aligned to the footer trigger: the
     // bottom-right corner (the one pointing at the anchor) is squared off.
@@ -49,10 +51,20 @@
     }
 
     &__list {
+        position: relative;
+        isolation: isolate;
+
         display: flex;
         flex-direction: column;
 
         padding: var(--space-2);
+    }
+
+    // One band for the whole option list, moved between rows by
+    // `useMovingHighlight`; an option paints no background of its own, so the
+    // highlight slides between options instead of cross-fading.
+    &__highlight {
+        @include mx.moving-highlight(var(--radius-sm));
     }
 
     &__other {
@@ -72,6 +84,9 @@
 }
 
 .ave-file-encoding__option {
+    position: relative;
+    z-index: 1;
+
     padding: var(--space-2) var(--space-3);
     border: 0;
     border-radius: var(--radius-sm);
@@ -87,16 +102,10 @@
     cursor: pointer;
     user-select: none;
 
-    transition:
-        background var(--duration-fast) var(--ease-out),
-        color var(--duration-fast) var(--ease-out);
+    transition: color var(--duration-fast) var(--ease-out);
 
     & + & {
         margin-top: var(--space-1);
-    }
-
-    &:hover:not(:disabled) {
-        background: var(--color-brand-subtle);
     }
 
     &[data-active="true"] {

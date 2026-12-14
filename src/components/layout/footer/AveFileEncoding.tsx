@@ -7,6 +7,7 @@ import AveScrollContainer from "@ui/scroll/AveScrollContainer.tsx";
 import { useDocStore } from "@/stores/doc.ts";
 import { useFileTabStore } from "@/stores/fileTab.ts";
 import { setDocumentEncoding } from "@features/editor/session.ts";
+import { useMovingHighlight } from "@lib/dom/useMovingHighlight.ts";
 import type { Encoding } from "@/bindings.ts";
 
 type ListedEncoding = Exclude<Encoding, "other" | "unknown">;
@@ -77,10 +78,20 @@ function AveFileEncoding() {
     });
 
     const [open, setOpen] = useState(false);
+    // The option hover is one band that slides between rows instead of every
+    // row fading its own background; see `useMovingHighlight`.
+    const highlight = useMovingHighlight({ rowSelector: ".ave-file-encoding__option" });
+    const hideHighlight = highlight.hide;
 
     useEffect(() => {
         setOpen(false);
     }, [activePath]);
+
+    // Forget where the band sat when the menu closes, so the next open lands on
+    // the first hovered row instead of sliding in from the old one.
+    useEffect(() => {
+        if (!open) hideHighlight();
+    }, [hideHighlight, open]);
 
     if (encoding === null || activePath === null) return null;
 
@@ -121,7 +132,12 @@ function AveFileEncoding() {
                             horizontal={false}
                             fade={true}
                         >
-                            <div className={"ave-file-encoding__list"}>
+                            <div className={"ave-file-encoding__list"} ref={highlight.surfaceRef}>
+                                <div
+                                    ref={highlight.highlightRef}
+                                    className={"ave-file-encoding__highlight"}
+                                    aria-hidden={true}
+                                />
                                 {!listed && (
                                     <div className={"ave-file-encoding__other"}>
                                         <div
@@ -136,6 +152,7 @@ function AveFileEncoding() {
                                             aria-checked={true}
                                             className={"ave-file-encoding__option"}
                                             data-active={"true"}
+                                            data-disabled={String(!editable)}
                                             disabled={!editable}
                                             onClick={() => setOpen(false)}
                                         >
@@ -151,6 +168,7 @@ function AveFileEncoding() {
                                         aria-checked={encoding === option}
                                         className={"ave-file-encoding__option"}
                                         data-active={String(encoding === option)}
+                                        data-disabled={String(!editable)}
                                         disabled={!editable}
                                         onClick={() => {
                                             setDocumentEncoding(activePath, option);
