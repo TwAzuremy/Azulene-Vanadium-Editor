@@ -25,6 +25,10 @@ import {
     normalizeEol,
 } from "./codec.ts";
 import { saveDocument, type SaveOutcome } from "@features/autosave/saveDocument.ts";
+import {
+    saveConflictDialog,
+    type SaveConflictChoice,
+} from "@ui/confirm-dialog/saveConflictDialog.tsx";
 import type { DocMeta } from "@type/editor/doc.ts";
 import type { FsChanged } from "@type/explorer/fs.ts";
 import type { EditorConfig, Encoding, Eol } from "@/bindings.ts";
@@ -121,6 +125,17 @@ function config(): EditorConfig {
     return useConfigStore.getState().config?.editor ?? {};
 }
 
+function autosaveEnabled(): boolean {
+    return config().autosaveEnabled !== false;
+}
+
+function isWindowActive(): boolean {
+    return (
+        typeof document === "undefined" ||
+        (document.visibilityState === "visible" && document.hasFocus())
+    );
+}
+
 function docs(): Record<string, DocMeta> {
     return useDocStore.getState().docs;
 }
@@ -177,7 +192,9 @@ export function setActiveDocument(path: string | null, name?: string): void {
         }
 
         const snapshot = handle.snapshotOf(previous);
-        if (snapshot !== null && isDirty(previous)) void persistSnapshot(previous, snapshot);
+        if (snapshot !== null && isDirty(previous) && autosaveEnabled()) {
+            void persistSnapshot(previous, snapshot);
+        }
     }
 
     activePath = path;
@@ -188,6 +205,10 @@ export function setActiveDocument(path: string | null, name?: string): void {
     pendingFocusPath = path;
 
     if (path !== null) void ensureDocument(path, name);
+
+    // The newly focused tab gets one sync now; tabs that lost focus are left
+    // untouched until they are activated again.
+    if (path !== null && isWindowActive()) void checkExternal();
 }
 
 /** Bumps the version and schedules an autosave after an edit. */
@@ -268,6 +289,14 @@ function schedule(path: string): void {
         retry: null,
     };
 
+    const run = () => {
+        if (!autosaveEnabled()) {
+            clearTimers(path);
+            return;
+        }
+        void requestSave(path);
+    };
+
     if (entry.debounce !== null) clearTimeout(entry.debounce);
     if (entry.retry !== null) {
         clearTimeout(entry.retry);
@@ -276,14 +305,14 @@ function schedule(path: string): void {
 
     entry.debounce = setTimeout(() => {
         entry.debounce = null;
-        void requestSave(path);
+        run();
     }, debounceMs);
 
     if (entry.maxWait === null) {
         entry.maxWait = setTimeout(
             () => {
                 entry.maxWait = null;
-                void requestSave(path);
+                run();
             },
             Math.max(maxWaitMs, debounceMs + 500),
         );
@@ -339,6 +368,11 @@ export async function requestSave(path: string, retrying = false): Promise<SaveO
 async function persistSnapshot(path: string, snapshot: DocumentSnapshot): Promise<SaveOutcome> {
     const outcome = await saveDocument(path, { snapshot });
 
+    if (outcome === "conflict") {
+        await resolveSaveConflict(path);
+        return outcome;
+    }
+
     if (outcome === "saved" || outcome === "clean") {
         saveAttempts.delete(path);
 
@@ -346,14 +380,19 @@ async function persistSnapshot(path: string, snapshot: DocumentSnapshot): Promis
         // waiting for the debounce, so the tab does not sit dirty.
         const meta = docs()[path];
         const runtime = peekRuntime(path);
-        if (meta !== undefined && runtime !== undefined && runtime.version > meta.savedVersion) {
+        if (
+            autosaveEnabled() &&
+            meta !== undefined &&
+            runtime !== undefined &&
+            runtime.version > meta.savedVersion
+        ) {
             void requestSave(path);
         }
     } else if (outcome === "failed") {
         const attempts = (saveAttempts.get(path) ?? 0) + 1;
         saveAttempts.set(path, attempts);
 
-        if (attempts < 3) {
+        if (autosaveEnabled() && attempts < 3) {
             const entry = timers.get(path) ?? {
                 debounce: null,
                 maxWait: null,
@@ -369,6 +408,56 @@ async function persistSnapshot(path: string, snapshot: DocumentSnapshot): Promis
     }
 
     return outcome;
+}
+
+let conflictDialogQueue: Promise<unknown> = Promise.resolve();
+const conflictPrompts = new Map<string, Promise<void>>();
+
+function promptSaveConflict(): Promise<SaveConflictChoice> {
+    const result = conflictDialogQueue.then(() => saveConflictDialog());
+    conflictDialogQueue = result.then(
+        () => undefined,
+        () => undefined,
+    );
+    return result;
+}
+
+/**
+ * Resolves a save conflict through the modal prompt. Concurrent saves for the
+ * same document share one prompt; different documents are prompted in order
+ * because the dialog store only renders one dialog at a time.
+ */
+async function resolveSaveConflict(path: string): Promise<void> {
+    const existing = conflictPrompts.get(path);
+    if (existing !== undefined) return existing;
+
+    const task = (async () => {
+        try {
+            const choice = await promptSaveConflict();
+
+            if (choice === "reload") {
+                clearTimers(path);
+                saveAttempts.delete(path);
+                await reloadDocument(path);
+            } else if (choice === "overwrite") {
+                saveAttempts.delete(path);
+                await overwriteDocument(path);
+            } else {
+                const meta = docs()[path];
+                if (meta !== undefined) {
+                    patch(path, {
+                        saveState: isDirty(path) ? "pending" : "clean",
+                        error: null,
+                    });
+                }
+            }
+        } finally {
+            conflictPrompts.delete(path);
+        }
+    })();
+
+    conflictPrompts.set(path, task);
+    return task;
 }
 
 /**
@@ -569,13 +658,7 @@ function activateNow(path: string): void {
  */
 export async function closeDocument(path: string): Promise<boolean> {
     if (isDirty(path)) {
-        const settings = config();
-        const timeout = settings.closeWaitMs ?? 3000;
-
-        await Promise.race([
-            requestSave(path),
-            new Promise((resolve) => setTimeout(resolve, timeout)),
-        ]);
+        if (autosaveEnabled()) await requestSave(path);
 
         if (isDirty(path)) {
             const name = docs()[path]?.name ?? path;
@@ -688,6 +771,9 @@ export async function reloadDocument(path: string): Promise<void> {
     const meta = docs()[path];
     if (meta === undefined || meta.mode !== "editor") return;
 
+    clearTimers(path);
+    saveAttempts.delete(path);
+
     try {
         const probe = await ioApi.statFile(path);
 
@@ -743,11 +829,26 @@ export async function overwriteDocument(path: string): Promise<void> {
     const snapshot = handle.snapshotOf(path);
     if (snapshot === null) return;
 
-    await saveDocument(path, { snapshot, force: true });
+    const outcome = await saveDocument(path, { snapshot, force: true });
+    if (outcome === "saved" || outcome === "clean") {
+        saveAttempts.delete(path);
+        const meta = docs()[path];
+        const runtime = peekRuntime(path);
+        if (
+            autosaveEnabled() &&
+            meta !== undefined &&
+            runtime !== undefined &&
+            runtime.version > meta.savedVersion
+        ) {
+            void requestSave(path);
+        }
+    }
 }
 
 /** Saves every dirty document before the app closes. */
 export async function flushAll(): Promise<void> {
+    if (!autosaveEnabled()) return;
+
     const dirty = Object.values(docs()).filter(
         (doc) => doc.mode === "editor" && !doc.readOnly && isDirty(doc.path),
     );
@@ -773,20 +874,74 @@ export function installExternalWatcher(): () => void {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let folders: string[] = [];
+    let checking = false;
+    let recheck = false;
+
+    const clearPending = () => {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+    };
+
+    const runSync = (target?: readonly string[]) => {
+        if (disposed || !isWindowActive()) return;
+        if (checking) {
+            recheck = true;
+            return;
+        }
+
+        checking = true;
+        void checkExternal(target).finally(() => {
+            checking = false;
+            if (recheck) {
+                recheck = false;
+                runSync();
+            }
+        });
+    };
+
+    const scheduleSync = () => {
+        clearPending();
+        if (disposed || !isWindowActive()) return;
+
+        timer = setTimeout(() => {
+            timer = null;
+            runSync(folders);
+        }, 300);
+    };
 
     const unlisten = listen<FsChanged>("fs-changed", (event) => {
         folders = event.payload.folders;
-
-        if (timer !== null) clearTimeout(timer);
-        timer = setTimeout(() => {
-            timer = null;
-            void checkExternal(folders);
-        }, 300);
+        scheduleSync();
     });
+
+    const onBlur = () => {
+        clearPending();
+    };
+
+    const onFocus = () => {
+        clearPending();
+        recheck = false;
+        runSync();
+    };
+
+    const onVisibilityChange = () => {
+        if (document.visibilityState === "hidden") {
+            clearPending();
+        } else if (isWindowActive()) {
+            onFocus();
+        }
+    };
+
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
         disposed = true;
-        if (timer !== null) clearTimeout(timer);
+        clearPending();
+        window.removeEventListener("blur", onBlur);
+        window.removeEventListener("focus", onFocus);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
         void unlisten.then((off) => {
             if (!disposed) off();
             else off();
@@ -794,28 +949,38 @@ export function installExternalWatcher(): () => void {
     };
 }
 
-async function checkExternal(folders: string[]): Promise<void> {
+async function checkExternal(folders?: readonly string[]): Promise<void> {
     for (const meta of Object.values(docs())) {
+        if (meta.path !== activePath) continue;
+        if (!isWindowActive()) return;
         if (meta.phase !== "ready" || meta.mode !== "editor") continue;
-        if (!folders.some((folder) => isPathInside(meta.path, folder))) continue;
+        if (folders !== undefined && !folders.some((folder) => isPathInside(meta.path, folder))) {
+            continue;
+        }
         if (meta.saveState === "writing") continue;
+        if (isDirty(meta.path)) continue;
 
         try {
             const probe = await ioApi.statFile(meta.path);
+            const current = docs()[meta.path];
+            if (
+                current === undefined ||
+                current.path !== activePath ||
+                current.phase !== "ready" ||
+                current.mode !== "editor"
+            ) {
+                continue;
+            }
+            if (!isWindowActive()) return;
+            if (current.saveState === "writing" || isDirty(meta.path)) continue;
+
             const changed =
-                probe.size !== meta.baseStat.size ||
-                Math.abs((probe.mtimeMs ?? 0) - (meta.baseStat.mtimeMs ?? 0)) > 2;
+                probe.size !== current.baseStat.size ||
+                Math.abs((probe.mtimeMs ?? 0) - (current.baseStat.mtimeMs ?? 0)) > 2;
 
             if (!changed) continue;
 
-            if (isDirty(meta.path)) {
-                patch(meta.path, {
-                    saveState: "conflict",
-                    error: i18n.t("ave.save.conflict.title"),
-                });
-            } else {
-                await reloadDocument(meta.path);
-            }
+            await reloadDocument(meta.path);
         } catch {
             // The file may have been deleted between the event and the stat;
             // `reloadDocument` surfaces that on the next attempt.

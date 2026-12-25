@@ -3,6 +3,7 @@ import { memo } from "react";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import { useDocStore } from "@/stores/doc.ts";
+import { useConfigStore } from "@/stores/config.ts";
 
 type AveFileTabItemProps = {
     /** Absolute path of the file the tab stands for; also the drag's handle. */
@@ -75,6 +76,9 @@ function AveFileTabItem({
     onPointerDown,
 }: AveFileTabItemProps) {
     const meta = useDocStore((state) => state.docs[tabId]);
+    const autosaveEnabled = useConfigStore(
+        (state) => state.config?.editor?.autosaveEnabled !== false,
+    );
 
     const status: FileTabStatus | null =
         meta === undefined
@@ -87,7 +91,8 @@ function AveFileTabItem({
                   ? "error"
                   : meta.phase === "opening" || meta.phase === "loading"
                     ? "loading"
-                    : meta.saveState === "pending" || meta.saveState === "writing"
+                    : (meta.saveState === "pending" || meta.saveState === "writing") &&
+                        !autosaveEnabled
                       ? "dirty"
                       : "clean";
 

@@ -113,6 +113,13 @@ export type AveConfirmDialogProps = AveConfirmDialogOptions & {
     overlay?: boolean;
 
     onResult: (confirmed: boolean) => void;
+
+    /**
+     * Called instead of {@link onResult} when the dialog is dismissed without
+     * choosing a button (the X, Escape, or the mask in overlay mode). Lets a
+     * caller tell "close" apart from the cancel button.
+     */
+    onDismiss?: () => void;
 };
 
 /**
@@ -139,6 +146,7 @@ function AveConfirmDialog({
     overlay = false,
     closing = false,
     onResult,
+    onDismiss,
 }: AveConfirmDialogProps) {
     const { t } = useTranslation();
     const titleId = useId();
@@ -169,12 +177,14 @@ function AveConfirmDialog({
             if (event.key !== "Escape") return;
 
             event.stopPropagation();
-            if (closable) onResult(false);
+            if (!closable) return;
+            if (onDismiss) onDismiss();
+            else onResult(false);
         };
 
         window.addEventListener("keydown", onKeyDown, true);
         return () => window.removeEventListener("keydown", onKeyDown, true);
-    }, [closable, onResult, overlay]);
+    }, [closable, onDismiss, onResult, overlay]);
 
     const cancelHighlighted = highlight === "cancel" || highlight === "both";
     const confirmHighlighted = highlight === "confirm" || highlight === "both";
@@ -196,7 +206,8 @@ function AveConfirmDialog({
                         aria-label={t("ave.confirm-dialog.close")}
                         icon={<AveIcon name={"close"} size={"small"} />}
                         onClick={() => {
-                            onResult(false);
+                            if (onDismiss) onDismiss();
+                            else onResult(false);
                         }}
                     />
                 </header>
@@ -263,7 +274,8 @@ function AveConfirmDialog({
                 // hit the mask, not one bubbling out of the card.
                 if (!closable) return;
                 if (event.target !== event.currentTarget) return;
-                onResult(false);
+                if (onDismiss) onDismiss();
+                else onResult(false);
             }}
         >
             {card}

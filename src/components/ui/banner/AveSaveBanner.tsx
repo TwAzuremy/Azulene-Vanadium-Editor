@@ -1,12 +1,10 @@
 import "./ave-save-banner.scss";
-import { useEffect, useRef, useState } from "react";
-import AveButton from "@ui/button/AveButton.tsx";
+import { useEffect, useState } from "react";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveText from "@ui/text/AveText.tsx";
 import { getCssVar } from "@lib/dom/css.ts";
 import { stringToMilliseconds } from "@lib/convert/time.ts";
 import { useEntered } from "@lib/dom/motion.ts";
-import { overwriteDocument, reloadDocument } from "@features/editor/session.ts";
 import type { DocMeta } from "@type/editor/doc.ts";
 
 type AveSaveBannerProps = {
@@ -14,10 +12,8 @@ type AveSaveBannerProps = {
 };
 
 /**
- * Non-blocking strip above the editor for states the status bar alone cannot
- * carry: a save conflict needs a decision, a failed save needs a retry.
- *
- * A conflict never overwrites anything by itself — both buttons are explicit.
+ * Non-blocking strip above the editor for a failed save, which needs retry.
+ * Save conflicts are handled by the conflict dialog instead of a banner.
  *
  * The strip is animated on both ends: it grows out of a 0-height row so the
  * editor below it slides rather than jumps, and it is kept mounted for one exit
@@ -25,17 +21,7 @@ type AveSaveBannerProps = {
  * because the parent renders this component unconditionally.
  */
 function AveSaveBanner({ meta }: AveSaveBannerProps) {
-    const active = meta.saveState === "conflict" || meta.saveState === "failed";
-
-    // The kind the banner is showing, remembered across the closing render so the
-    // copy does not swap out while the strip collapses.
-    const kindRef = useRef<"conflict" | "failed">(
-        meta.saveState === "conflict" ? "conflict" : "failed",
-    );
-
-    if (active) {
-        kindRef.current = meta.saveState === "conflict" ? "conflict" : "failed";
-    }
+    const active = meta.saveState === "failed";
 
     // Kept mounted through the collapse, then dropped; `null` again until the
     // next state change.
@@ -61,14 +47,9 @@ function AveSaveBanner({ meta }: AveSaveBannerProps) {
 
     if (!present) return null;
 
-    // Remembered so the closing frame keeps the copy it opened with: the state
-    // that ends the banner (saved, idle) must not swap the text mid-collapse.
-    const conflict = kindRef.current === "conflict";
-
     return (
         <div
             className={"ave-save-banner"}
-            data-kind={conflict ? "conflict" : "failed"}
             data-open={active && entered}
             // The closing frame fades the text while the row collapses; the two
             // run together so the strip never shows half-emptied content.
@@ -76,24 +57,9 @@ function AveSaveBanner({ meta }: AveSaveBannerProps) {
             role={"status"}
         >
             <div className={"ave-save-banner__inner"}>
-                <AveIcon name={conflict ? "warning" : "error"} size={"small"} />
-                <AveText tKey={conflict ? "ave.save.conflict.title" : "ave.save.failed.title"} />
-                {conflict ? (
-                    <>
-                        <AveButton
-                            text={<AveText tKey={"ave.save.conflict.overwrite"} />}
-                            size={"small"}
-                            onClick={() => void overwriteDocument(meta.path)}
-                        />
-                        <AveButton
-                            text={<AveText tKey={"ave.save.conflict.reload"} />}
-                            size={"small"}
-                            onClick={() => void reloadDocument(meta.path)}
-                        />
-                    </>
-                ) : (
-                    <span className={"ave-save-banner__message"}>{meta.error ?? ""}</span>
-                )}
+                <AveIcon name={"error"} size={"small"} />
+                <AveText tKey={"ave.save.failed.title"} />
+                <span className={"ave-save-banner__message"}>{meta.error ?? ""}</span>
             </div>
         </div>
     );

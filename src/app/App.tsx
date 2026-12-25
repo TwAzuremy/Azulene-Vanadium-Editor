@@ -101,8 +101,8 @@ function App() {
     // flush then, and again when the window is hidden behind another one.
     useEffect(() => {
         const flush = () => {
-            const onBlur = useConfigStore.getState().config?.editor?.autosaveOnBlur !== false;
-            if (!onBlur) return;
+            const editor = useConfigStore.getState().config?.editor;
+            if (editor?.autosaveEnabled === false || editor?.autosaveOnBlur === false) return;
             void flushAll().catch((error) => log.error("Failed to flush documents on blur", error));
         };
 

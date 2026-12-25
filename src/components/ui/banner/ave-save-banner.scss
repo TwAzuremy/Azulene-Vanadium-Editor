@@ -3,7 +3,7 @@
     grid-template-rows: 0fr;
 
     border-bottom: 1px solid var(--color-border);
-    background: var(--color-warning-subtle);
+    background: var(--color-error-subtle);
 
     font-size: var(--font-size-sm);
     color: var(--color-text-secondary);
@@ -21,12 +21,8 @@
         transition-timing-function: var(--ease-enter), var(--ease-standard);
     }
 
-    &[data-kind="failed"] {
-        background: var(--color-error-subtle);
-    }
-
     // Same 2px shake the failure toast uses; a failed save is the same bad news.
-    &[data-kind="failed"][data-open="true"] &__inner {
+    &[data-open="true"] &__inner {
         animation: ave-save-banner-shake 260ms var(--ease-standard) 1;
     }
 
