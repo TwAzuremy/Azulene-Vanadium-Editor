@@ -24,8 +24,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::ipc::{InvokeBody, Request};
 use tauri::State;
+use tauri::ipc::{InvokeBody, Request};
 use tauri_plugin_log::log;
 
 use crate::error::AppError;
@@ -218,7 +218,9 @@ const SAVE_ECHO_WINDOW: Duration = Duration::from_secs(2);
 
 impl IoState {
     fn sessions(&self) -> MutexGuard<'_, HashMap<String, SaveSessionState>> {
-        self.sessions.lock().unwrap_or_else(|poison| poison.into_inner())
+        self.sessions
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
     }
 
     /// Records that `path` was just written, so its folder is suppressed.
@@ -255,7 +257,10 @@ impl IoState {
             let folder = Path::new(folder);
 
             let writing = sessions.values().any(|session| {
-                session.path.parent().is_some_and(|parent| same_path(parent, folder))
+                session
+                    .path
+                    .parent()
+                    .is_some_and(|parent| same_path(parent, folder))
             });
 
             let just_saved = recent.iter().any(|(parent, saved_at)| {
@@ -271,7 +276,8 @@ impl IoState {
 fn same_path(left: &Path, right: &Path) -> bool {
     #[cfg(windows)]
     {
-        left.to_string_lossy().eq_ignore_ascii_case(&right.to_string_lossy())
+        left.to_string_lossy()
+            .eq_ignore_ascii_case(&right.to_string_lossy())
     }
 
     #[cfg(not(windows))]
@@ -345,7 +351,10 @@ fn eol_sample(head: &[u8], tail: &[u8], head_complete: bool) -> Vec<u8> {
     let mut sample = head.to_vec();
 
     if !head_complete {
-        if let Some(cut) = sample.iter().rposition(|byte| *byte == b'\n' || *byte == b'\r') {
+        if let Some(cut) = sample
+            .iter()
+            .rposition(|byte| *byte == b'\n' || *byte == b'\r')
+        {
             let mut end = cut + 1;
 
             if sample[cut] == b'\r' && end == sample.len() {
@@ -477,8 +486,7 @@ fn detect_encoding(head: &[u8]) -> (Encoding, String) {
         return with_label(Encoding::Utf8, "UTF-8");
     }
 
-    let mut detector =
-        chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+    let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
     detector.feed(head, true);
     let guessed = detector.guess(None, chardetng::Utf8Detection::Deny);
     let name = guessed.name();
@@ -527,7 +535,10 @@ fn looks_binary(head: &[u8], encoding: Encoding) -> bool {
 }
 
 fn eol_from_counts(crlf: usize, lf: usize, cr: usize) -> Eol {
-    let styles = [crlf > 0, lf > 0, cr > 0].iter().filter(|seen| **seen).count();
+    let styles = [crlf > 0, lf > 0, cr > 0]
+        .iter()
+        .filter(|seen| **seen)
+        .count();
 
     if styles > 1 {
         Eol::Mixed
@@ -876,17 +887,20 @@ pub async fn save_begin(
             tmp_path: tmp.display().to_string(),
         };
 
-        sessions.lock().unwrap_or_else(|poison| poison.into_inner()).insert(
-            session_id,
-            SaveSessionState {
-                path: target,
-                tmp,
-                file: Some(file),
-                written: 0,
-                force: options.force,
-                base,
-            },
-        );
+        sessions
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .insert(
+                session_id,
+                SaveSessionState {
+                    path: target,
+                    tmp,
+                    file: Some(file),
+                    written: 0,
+                    force: options.force,
+                    base,
+                },
+            );
 
         Ok(SaveBeginResult::Ready { session })
     })
@@ -944,9 +958,9 @@ pub fn save_chunk(
 
     let mut sessions = state.sessions();
 
-    let session = sessions.get_mut(&session_id).ok_or_else(|| {
-        AppError::Validation(format!("unknown save session: {session_id}"))
-    })?;
+    let session = sessions
+        .get_mut(&session_id)
+        .ok_or_else(|| AppError::Validation(format!("unknown save session: {session_id}")))?;
 
     if offset != session.written {
         return Err(AppError::Validation(format!(
@@ -1052,10 +1066,7 @@ fn commit_save(state: &IoState, session_id: &str) -> Result<SaveCommitResult, Ap
 /// is already gone is not an error: abort is idempotent.
 #[tauri::command]
 #[specta::specta]
-pub async fn save_abort(
-    session_id: String,
-    state: State<'_, IoState>,
-) -> Result<(), AppError> {
+pub async fn save_abort(session_id: String, state: State<'_, IoState>) -> Result<(), AppError> {
     let sessions = state.sessions.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -1320,10 +1331,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "azulene-io-{name}-{}",
-            std::process::id()
-        ));
+        let path = std::env::temp_dir().join(format!("azulene-io-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         path
@@ -1336,14 +1344,8 @@ mod tests {
         assert_eq!(detect_encoding(b"\xFE\xFF\0h\0i").0, Encoding::Utf16Be);
         assert_eq!(detect_encoding(b"plain text").0, Encoding::Utf8);
         assert_eq!(detect_encoding(&[0xff, 0xfe, 0x00]).0, Encoding::Utf16Le);
-        assert_eq!(
-            detect_encoding(b"\xFF\xFE\0\0h\0\0\0").0,
-            Encoding::Utf32Le
-        );
-        assert_eq!(
-            detect_encoding(b"\0\0\xFE\xFF\0\0\0h").0,
-            Encoding::Utf32Be
-        );
+        assert_eq!(detect_encoding(b"\xFF\xFE\0\0h\0\0\0").0, Encoding::Utf32Le);
+        assert_eq!(detect_encoding(b"\0\0\xFE\xFF\0\0\0h").0, Encoding::Utf32Be);
     }
 
     #[test]

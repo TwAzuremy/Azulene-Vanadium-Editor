@@ -60,7 +60,9 @@ pub fn import_background_image(fs: State<'_, FsState>, source: String) -> Result
     }
 
     let metadata = std::fs::metadata(&source).map_err(|error| {
-        AppError::Internal(format!("failed to inspect background image {source}: {error}"))
+        AppError::Internal(format!(
+            "failed to inspect background image {source}: {error}"
+        ))
     })?;
 
     if metadata.len() == 0 {
@@ -91,7 +93,10 @@ pub fn import_background_image(fs: State<'_, FsState>, source: String) -> Result
         let _ = fs.0.remove_user(&format!("{BACKGROUND_STEM}.{other}"));
     }
 
-    log::info!("background image imported: file = {file}, bytes = {}", bytes.len());
+    log::info!(
+        "background image imported: file = {file}, bytes = {}",
+        bytes.len()
+    );
     Ok(file)
 }
 
@@ -126,7 +131,10 @@ mod tests {
 
     #[test]
     fn extension_is_lower_cased() {
-        assert_eq!(extension_of("C:\\pics\\Cover.PNG"), Some(String::from("png")));
+        assert_eq!(
+            extension_of("C:\\pics\\Cover.PNG"),
+            Some(String::from("png"))
+        );
         assert_eq!(extension_of("/tmp/a.b.jpeg"), Some(String::from("jpeg")));
     }
 
