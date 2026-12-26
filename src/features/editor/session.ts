@@ -5,6 +5,7 @@ import { useConfigStore } from "@/stores/config.ts";
 import { useCaretStore } from "@/stores/caret.ts";
 import { useDocStore } from "@/stores/doc.ts";
 import { useFileTabStore } from "@/stores/fileTab.ts";
+import { useCloseGuardStore } from "@/stores/closeGuard.ts";
 import { isPathInside, isSamePath, rebasePath } from "@features/explorer/pathUtils.ts";
 import {
     getRuntime,
@@ -25,10 +26,6 @@ import {
     normalizeEol,
 } from "./codec.ts";
 import { saveDocument, type SaveOutcome } from "@features/autosave/saveDocument.ts";
-import {
-    saveConflictDialog,
-    type SaveConflictChoice,
-} from "@ui/confirm-dialog/saveConflictDialog.tsx";
 import type { DocMeta } from "@type/editor/doc.ts";
 import type { FsChanged } from "@type/explorer/fs.ts";
 import type { EditorConfig, Encoding, Eol } from "@/bindings.ts";
@@ -39,7 +36,6 @@ import type {
     SlotOptions,
 } from "@ui/editor/editorImplementation.ts";
 import { log } from "@/log/log.ts";
-import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 
 type TimerEntry = {
     debounce: ReturnType<typeof setTimeout> | null;
@@ -218,6 +214,11 @@ export function noteEdit(path: string): void {
     const meta = docs()[path];
     if (meta === undefined) return;
 
+    // A conflict is resolved explicitly by the banner (reload or overwrite).
+    // Editing while it is shown must not downgrade it to `pending`, because
+    // that would let the next autosave silently cover the disk changes.
+    if (meta.saveState === "conflict") return;
+
     if (meta.saveState !== "writing") {
         patch(path, { saveState: "pending" });
     }
@@ -368,10 +369,9 @@ export async function requestSave(path: string, retrying = false): Promise<SaveO
 async function persistSnapshot(path: string, snapshot: DocumentSnapshot): Promise<SaveOutcome> {
     const outcome = await saveDocument(path, { snapshot });
 
-    if (outcome === "conflict") {
-        await resolveSaveConflict(path);
-        return outcome;
-    }
+    // A conflict is a durable document state, not a prompt. The document stays
+    // in `conflict` and the banner offers reload/overwrite when it is active.
+    if (outcome === "conflict") return outcome;
 
     if (outcome === "saved" || outcome === "clean") {
         saveAttempts.delete(path);
@@ -408,56 +408,6 @@ async function persistSnapshot(path: string, snapshot: DocumentSnapshot): Promis
     }
 
     return outcome;
-}
-
-let conflictDialogQueue: Promise<unknown> = Promise.resolve();
-const conflictPrompts = new Map<string, Promise<void>>();
-
-function promptSaveConflict(): Promise<SaveConflictChoice> {
-    const result = conflictDialogQueue.then(() => saveConflictDialog());
-    conflictDialogQueue = result.then(
-        () => undefined,
-        () => undefined,
-    );
-    return result;
-}
-
-/**
- * Resolves a save conflict through the modal prompt. Concurrent saves for the
- * same document share one prompt; different documents are prompted in order
- * because the dialog store only renders one dialog at a time.
- */
-async function resolveSaveConflict(path: string): Promise<void> {
-    const existing = conflictPrompts.get(path);
-    if (existing !== undefined) return existing;
-
-    const task = (async () => {
-        try {
-            const choice = await promptSaveConflict();
-
-            if (choice === "reload") {
-                clearTimers(path);
-                saveAttempts.delete(path);
-                await reloadDocument(path);
-            } else if (choice === "overwrite") {
-                saveAttempts.delete(path);
-                await overwriteDocument(path);
-            } else {
-                const meta = docs()[path];
-                if (meta !== undefined) {
-                    patch(path, {
-                        saveState: isDirty(path) ? "pending" : "clean",
-                        error: null,
-                    });
-                }
-            }
-        } finally {
-            conflictPrompts.delete(path);
-        }
-    })();
-
-    conflictPrompts.set(path, task);
-    return task;
 }
 
 /**
@@ -656,25 +606,7 @@ function activateNow(path: string): void {
  * A document that cannot be saved stays open — losing edits silently is worse
  * than a tab that refuses to close.
  */
-export async function closeDocument(path: string): Promise<boolean> {
-    if (isDirty(path)) {
-        if (autosaveEnabled()) await requestSave(path);
-
-        if (isDirty(path)) {
-            const name = docs()[path]?.name ?? path;
-            const discard = await confirmDialog({
-                title: i18n.t("ave.doc.close.title"),
-                content: i18n.t("ave.doc.close.content", { name }),
-                confirmText: i18n.t("ave.doc.close.discard"),
-                highlight: "cancel",
-                danger: "confirm",
-                closable: false,
-            });
-
-            if (!discard) return false;
-        }
-    }
-
+function finishClose(path: string): void {
     clearTimers(path);
     saveAttempts.delete(path);
     handle?.releaseSlot(path);
@@ -684,17 +616,96 @@ export async function closeDocument(path: string): Promise<boolean> {
     useFileTabStore.getState().closeFileTab(path);
 
     if (activePath === path) activePath = null;
+    useCloseGuardStore.getState().remove(path);
+}
+
+/**
+ * Makes a blocked close visible: banners are rendered for the active document,
+ * so a dirty background tab must be brought forward before the user can act on
+ * its guard.
+ */
+function revealBlockedDocument(paths: readonly string[]): void {
+    const { tabs, activeTabId, activateFileTab } = useFileTabStore.getState();
+    const first = tabs.find((tab) => paths.some((path) => isSamePath(tab.path, path)));
+
+    if (first === undefined || first.id === activeTabId) return;
+    activateFileTab(first.id);
+}
+
+/**
+ * Closes a document when it can be closed without asking the user.
+ *
+ * Returns false when a dirty buffer is still waiting for a decision; callers
+ * decide how to collect and reveal those paths.
+ */
+async function closeWithoutGuard(path: string, force: boolean): Promise<boolean> {
+    if (isDirty(path) && !force) {
+        if (autosaveEnabled()) await requestSave(path);
+        if (isDirty(path)) return false;
+    }
+
+    finishClose(path);
+    return true;
+}
+
+/**
+ * Closes a tab without blocking on a dialog.
+ *
+ * A dirty document is saved first when autosave is enabled. If it is still
+ * dirty afterwards, the tab stays open and the content banner takes over the
+ * decision (save, overwrite, discard, or cancel). `force` is used only after
+ * the user explicitly confirmed discarding the buffer.
+ */
+export async function closeDocument(
+    path: string,
+    options: { force?: boolean } = {},
+): Promise<boolean> {
+    if (await closeWithoutGuard(path, options.force === true)) return true;
+
+    useCloseGuardStore.getState().add([path]);
+    revealBlockedDocument([path]);
+    return false;
+}
+
+/** Saves a guarded document and closes it only when no edits remain. */
+export async function saveAndCloseDocument(path: string): Promise<boolean> {
+    await requestSave(path);
+    if (isDirty(path)) {
+        useCloseGuardStore.getState().add([path]);
+        revealBlockedDocument([path]);
+        return false;
+    }
+    finishClose(path);
+    return true;
+}
+
+/** Overwrites disk from the guarded document, then closes it on success. */
+export async function overwriteAndCloseDocument(path: string): Promise<boolean> {
+    await overwriteDocument(path);
+    if (isDirty(path)) {
+        useCloseGuardStore.getState().add([path]);
+        revealBlockedDocument([path]);
+        return false;
+    }
+    finishClose(path);
     return true;
 }
 
 /**
  * Closes the given documents one by one, saving dirty ones first.
  *
- * Sequential rather than parallel: every close may wait for a save or ask
- * about unsaved edits, and several confirmation dialogs must not stack.
+ * Sequential rather than parallel: every close may wait for a save. Documents
+ * still dirty after that are collected into one non-modal close-guard request.
  */
 export async function closeDocuments(paths: readonly string[]): Promise<void> {
-    for (const path of paths) await closeDocument(path);
+    const blocked: string[] = [];
+    for (const path of paths) {
+        if (!(await closeWithoutGuard(path, false))) blocked.push(path);
+    }
+    if (blocked.length > 0) {
+        useCloseGuardStore.getState().add(blocked, blocked.length > 1);
+        revealBlockedDocument(blocked);
+    }
 }
 
 /**
@@ -723,6 +734,7 @@ export function forgetDocumentTree(path: string): void {
         saveAttempts.delete(docPath);
         slotOptions.delete(docPath);
         useDocStore.getState().forget(docPath);
+        useCloseGuardStore.getState().remove(docPath);
 
         if (activePath === docPath) activePath = null;
     }

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import AveFileTabBar from "@/components/common/file-tab/AveFileTabBar.tsx";
 import AveEditor from "@/components/ui/editor/AveEditor.tsx";
 import AveScrollContainer from "@/components/ui/scroll/AveScrollContainer.tsx";
-import AveSaveBanner from "@ui/banner/AveSaveBanner.tsx";
+import AveDocumentBanners from "./AveDocumentBanners.tsx";
 import LargeFileViewer from "@ui/editor/LargeFileViewer.tsx";
 import { useFileTabStore } from "@/stores/fileTab.ts";
 import { useDocStore } from "@/stores/doc.ts";
@@ -51,58 +51,55 @@ function AveContent() {
         if (ready) focusActiveDocument();
     }, [ready, activeTabId]);
 
-    if (activeTab === null) {
-        return (
-            <main className={"ave-content"}>
-                <AveFileTabBar />
-                <div className={"ave-content__empty"}>
-                    <EditorEmptyIll className={"ave-content__empty-icon"} />
-                    <p>{t("ave.content.empty")}</p>
-                </div>
-            </main>
-        );
-    }
-
     const failed = meta?.phase === "error";
     const large = meta?.mode === "large";
 
     return (
         <main className={"ave-content"}>
             <AveFileTabBar />
-            {meta !== void 0 && <AveSaveBanner meta={meta} />}
-            {failed ? (
+            {activeTab === null ? (
                 <div className={"ave-content__empty"}>
-                    <NotOpenIll className={"ave-content__empty-icon"} />
-                    <p>{meta.error ?? t("ave.doc.error.unknown")}</p>
-                    <AveButton
-                        className={"ave-content__retry"}
-                        onClick={() => void reloadDocument(activeTab.path)}
-                        text={<AveText tKey={"ave.tab.retry"} />}
-                        variant={"primary"}
-                    />
+                    <EditorEmptyIll className={"ave-content__empty-icon"} />
+                    <p>{t("ave.content.empty")}</p>
                 </div>
-            ) : large ? (
-                <LargeFileViewer path={activeTab.path} size={meta.size} />
             ) : (
-                <AveScrollContainer
-                    className={"ave-content__editor-scroll"}
-                    horizontal={false}
-                    fade={true}
-                >
-                    <div className={"ave-content__editor-wrap"}>
-                        <AveEditor
-                            onChangeVersion={noteEdit}
-                            onReady={attachEditorHandle}
-                            aria-label={activeTab.name}
-                            inert={!ready}
-                        />
-                        {!ready && (
-                            <div className={"ave-content__loading"} aria-live={"polite"}>
-                                {t("ave.save.status.loading")}
+                <>
+                    {meta !== void 0 && <AveDocumentBanners path={activeTab.path} meta={meta} />}
+                    {failed ? (
+                        <div className={"ave-content__empty"}>
+                            <NotOpenIll className={"ave-content__empty-icon"} />
+                            <p>{meta.error ?? t("ave.doc.error.unknown")}</p>
+                            <AveButton
+                                className={"ave-content__retry"}
+                                onClick={() => void reloadDocument(activeTab.path)}
+                                text={<AveText tKey={"ave.tab.retry"} />}
+                                variant={"primary"}
+                            />
+                        </div>
+                    ) : large ? (
+                        <LargeFileViewer path={activeTab.path} size={meta.size} />
+                    ) : (
+                        <AveScrollContainer
+                            className={"ave-content__editor-scroll"}
+                            horizontal={false}
+                            fade={true}
+                        >
+                            <div className={"ave-content__editor-wrap"}>
+                                <AveEditor
+                                    onChangeVersion={noteEdit}
+                                    onReady={attachEditorHandle}
+                                    aria-label={activeTab.name}
+                                    inert={!ready}
+                                />
+                                {!ready && (
+                                    <div className={"ave-content__loading"} aria-live={"polite"}>
+                                        {t("ave.save.status.loading")}
+                                    </div>
+                                )}
                             </div>
-                        )}
-                    </div>
-                </AveScrollContainer>
+                        </AveScrollContainer>
+                    )}
+                </>
             )}
         </main>
     );
