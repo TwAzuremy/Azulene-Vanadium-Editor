@@ -1,0 +1,217 @@
+.ave-banner {
+    --ave-banner-background: var(--color-info-subtle);
+    --ave-banner-accent: var(--color-info);
+
+    min-height: 0;
+    overflow: hidden;
+    flex: 0 0 auto;
+    // Draw the separator inside the box. A real border is the minimum size of
+    // the 0fr row and would leave a 1px line behind after the exit transition.
+    box-shadow: inset 0 -1px 0 var(--color-border);
+    background: var(--ave-banner-background);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm, 0.8125rem);
+    transform: translateY(-4px);
+    opacity: 0;
+    transition:
+        opacity var(--duration-overlay) ease,
+        transform var(--duration-overlay) ease;
+
+    &[data-entered="true"] {
+        opacity: 1;
+        transform: none;
+    }
+
+    &--error {
+        --ave-banner-background: var(--color-error-subtle);
+        --ave-banner-accent: var(--color-error);
+    }
+
+    &--warning {
+        --ave-banner-background: var(--color-warning-subtle);
+        --ave-banner-accent: var(--color-warning);
+    }
+
+    &--success {
+        --ave-banner-background: var(--color-success-subtle);
+        --ave-banner-accent: var(--color-success);
+    }
+
+    &__inner {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-width: 0;
+        min-height: 36px;
+        padding: var(--space-1) var(--space-4);
+    }
+
+    &--compact &__inner {
+        min-height: 32px;
+        padding: var(--space-1) var(--space-3);
+    }
+
+    &__text {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+
+    // Several layers share one grid cell while the text switches, so the row's
+    // height never depends on how far a line has slid. Only the text area is
+    // clipped — the icon and action buttons stay still.
+    &__copy {
+        display: grid;
+        align-items: center;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    &__copy-layer {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        grid-area: 1 / 1;
+        min-width: 0;
+        white-space: nowrap;
+    }
+
+    // Entering and leaving layers share one duration and easing so they stay
+    // edge to edge like a continuous strip: the new line pushes the old one
+    // out instead of moving independently over it.
+    &__copy-layer[data-direction="up"] {
+        animation: ave-banner-text-in-up var(--duration-overlay) var(--ease-standard) both;
+    }
+
+    &__copy-layer[data-direction="down"] {
+        animation: ave-banner-text-in-down var(--duration-overlay) var(--ease-standard) both;
+    }
+
+    &__copy-layer--leaving[data-direction="up"] {
+        animation-name: ave-banner-text-out-up;
+    }
+
+    &__copy-layer--leaving[data-direction="down"] {
+        animation-name: ave-banner-text-out-down;
+    }
+
+    &__text > .ave-icon {
+        flex: 0 0 auto;
+        color: var(--ave-banner-accent);
+    }
+
+    &__title {
+        flex: 0 0 auto;
+        color: var(--color-text-primary);
+        font-weight: 500;
+    }
+
+    &--error &__title,
+    &--error &__message {
+        color: var(--color-error);
+    }
+
+    &__message {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+
+    &__actions .ave-banner__action {
+        height: 24px;
+        padding-inline: var(--space-2);
+    }
+
+    &__actions .ave-banner__action--danger {
+        background: var(--color-error);
+        color: var(--color-surface);
+    }
+
+    &__actions .ave-banner__action--danger:hover:not(:disabled) {
+        background: var(--color-error);
+        filter: brightness(1.08);
+    }
+}
+
+.ave-banner__presence {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-rows: 0fr;
+    min-width: 0;
+    overflow: hidden;
+    transition: grid-template-rows var(--duration-overlay) var(--ease-exit);
+
+    &[data-open="true"] {
+        grid-template-rows: 1fr;
+        transition-timing-function: var(--ease-enter);
+    }
+
+    &[data-open="false"] .ave-banner {
+        pointer-events: none;
+    }
+}
+
+@keyframes ave-banner-text-in-up {
+    from {
+        transform: translateY(100%);
+    }
+
+    to {
+        transform: translateY(0);
+    }
+}
+
+@keyframes ave-banner-text-out-up {
+    from {
+        transform: translateY(0);
+    }
+
+    to {
+        transform: translateY(-100%);
+    }
+}
+
+@keyframes ave-banner-text-in-down {
+    from {
+        transform: translateY(-100%);
+    }
+
+    to {
+        transform: translateY(0);
+    }
+}
+
+@keyframes ave-banner-text-out-down {
+    from {
+        transform: translateY(0);
+    }
+
+    to {
+        transform: translateY(100%);
+    }
+}
+
+@media (max-width: 620px) {
+    .ave-banner__inner {
+        flex-wrap: wrap;
+        row-gap: var(--space-1);
+    }
+
+    .ave-banner__actions {
+        margin-left: auto;
+    }
+}
