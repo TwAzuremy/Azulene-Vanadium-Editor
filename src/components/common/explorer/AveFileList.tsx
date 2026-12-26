@@ -1,5 +1,5 @@
 import "./ave-file-list.scss";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -7,6 +7,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import AveTreeNode from "./AveTreeNode.tsx";
 import AveDragGhost from "./AveDragGhost.tsx";
 import AveText from "@ui/text/AveText.tsx";
+import AveBanner from "@ui/banner/AveBanner.tsx";
 import WorkspaceEmptyIll from "@illustrations/workspace-empty.svg?react";
 import SearchEmptyIll from "@illustrations/search-empty.svg?react";
 import type { FileEntry } from "@/types/explorer/fs.ts";
@@ -60,6 +61,21 @@ type AveFileListProps = {
     /** Opens the workspace picker, like the header's workspace control does. */
     onOpenWorkspace: () => void;
 };
+
+/** A single-file overwrite waiting for an inline explorer confirmation. */
+type PendingOverwrite =
+    | {
+          kind: "move";
+          source: string;
+          destination: string;
+          conflict: string;
+      }
+    | {
+          kind: "import";
+          destination: string;
+          paths: string[];
+          conflict: string;
+      };
 
 /**
  * Notification key for a name conflict, or `null` when the failure is something
@@ -124,11 +140,18 @@ function AveFileList({
     const draft = useCreateStore((state) => state.draft);
     const cancelCreate = useCreateStore((state) => state.cancelCreate);
     const { t } = useTranslation();
+    const [overwritePrompt, setOverwritePrompt] = useState<PendingOverwrite | null>(null);
 
     // Dropping on the blank area means "the workspace root"; the store marks it
     // with a `null` path so it cannot be confused with a row that is not hovered.
     const rootPath = useWorkspaceStore((state) => state.workspace?.path ?? null);
     const rootTarget = useDragStore((state) => state.target !== null && state.target.path === null);
+
+    // A prompt describes an operation in the previous workspace; it must not
+    // keep asking after a workspace switch.
+    useEffect(() => {
+        setOverwritePrompt(null);
+    }, [rootPath]);
 
     /**
      * Commits a rename and makes every surface follow the entry's new path.
@@ -271,6 +294,63 @@ function AveFileList({
     );
 
     /**
+     * Runs the single-file overwrite confirmed by the explorer banner.
+     *
+     * The prompt is cleared even on failure: the operation is over, and the
+     * normal error toast explains what went wrong without leaving a stale row.
+     */
+    const performOverwrite = useCallback(async (): Promise<void> => {
+        const pending = overwritePrompt;
+        if (pending === null) return;
+
+        try {
+            if (pending.kind === "move") {
+                const name = pending.source.split(/[\\/]/).at(-1) ?? pending.source;
+                const result = await fsApi.move(pending.source, pending.destination, true);
+
+                renameTabPath(pending.source, result.target, name);
+                renameDocumentTree(pending.source, result.target);
+
+                window.dispatchEvent(
+                    new CustomEvent("ave:entry-renamed", {
+                        detail: { from: pending.source, to: result.target },
+                    }),
+                );
+                window.dispatchEvent(
+                    new CustomEvent("ave:files-changed", {
+                        detail: { folders: result.folders },
+                    }),
+                );
+            } else {
+                const result = await fsApi.paste(
+                    pending.destination,
+                    true,
+                    pending.paths,
+                    false,
+                    true,
+                );
+
+                window.dispatchEvent(
+                    new CustomEvent("ave:files-changed", {
+                        detail: { folders: result.folders },
+                    }),
+                );
+            }
+        } catch (error) {
+            log.error("Failed to overwrite an explorer entry:", error);
+            notification.error(
+                t(
+                    pending.kind === "move"
+                        ? "ave.notification.move.failed"
+                        : "ave.notification.paste.failed",
+                ),
+            );
+        } finally {
+            setOverwritePrompt(null);
+        }
+    }, [overwritePrompt, renameTabPath, t]);
+
+    /**
      * Moves an entry into another folder, asking first about same-name files.
      *
      * The plan is read before anything is written: folders merge silently, so
@@ -289,11 +369,20 @@ function AveFileList({
                 // its own target, and nothing needs to change.
                 if (isSamePath(plan.target, source)) return;
 
+                if (plan.conflicts.length === 1) {
+                    setOverwritePrompt({
+                        kind: "move",
+                        source,
+                        destination,
+                        conflict: plan.conflicts[0],
+                    });
+                    return;
+                }
+
                 let overwrite = false;
 
-                if (plan.conflicts.length > 0) {
+                if (plan.conflicts.length > 1) {
                     overwrite = await confirmOverwrite(plan.conflicts);
-
                     if (!overwrite) return;
                 }
 
@@ -337,11 +426,20 @@ function AveFileList({
             try {
                 const plan = await fsApi.planPaste(destination, true, paths);
 
+                if (plan.conflicts.length === 1) {
+                    setOverwritePrompt({
+                        kind: "import",
+                        destination,
+                        paths,
+                        conflict: plan.conflicts[0],
+                    });
+                    return;
+                }
+
                 let overwrite = false;
 
-                if (plan.conflicts.length > 0) {
+                if (plan.conflicts.length > 1) {
                     overwrite = await confirmOverwrite(plan.conflicts);
-
                     if (!overwrite) return;
                 }
 
@@ -495,98 +593,135 @@ function AveFileList({
         [virtualizer],
     );
 
+    const overwriteName =
+        overwritePrompt === null
+            ? ""
+            : (overwritePrompt.conflict.split(/[\\/]/).at(-1) ?? overwritePrompt.conflict);
+
     return (
-        <AveScrollContainer
-            className="ave-file-list"
-            ref={scrollRef}
-            horizontal={false}
-            fade={true}
-        >
-            {/*
+        <>
+            {overwritePrompt !== null ? (
+                <AveBanner
+                    tone="warning"
+                    compact
+                    message={t("ave.confirm-dialog.overwrite.file", { name: overwriteName })}
+                    actions={[
+                        {
+                            id: "cancel-overwrite",
+                            label: t("ave.confirm-dialog.cancel"),
+                            onSelect: () => setOverwritePrompt(null),
+                        },
+                        {
+                            id: "confirm-overwrite",
+                            label: t("ave.confirm-dialog.overwrite.action"),
+                            variant: "danger",
+                            confirm: {
+                                message: t("ave.confirm-dialog.overwrite.single-confirm", {
+                                    name: overwriteName,
+                                }),
+                                confirmLabel: t("ave.confirm-dialog.overwrite.action"),
+                                cancelLabel: t("ave.confirm-dialog.cancel"),
+                            },
+                            onSelect: performOverwrite,
+                        },
+                    ]}
+                />
+            ) : null}
+            <AveScrollContainer
+                className="ave-file-list"
+                ref={scrollRef}
+                horizontal={false}
+                fade={true}
+            >
+                {/*
               Every branch is keyed: all three render a bare `<div>` in the same
               slot, so React would otherwise reuse one DOM node across states.
               `containerRef` writes the sizer's height as an inline style, and a
               reused node would carry that height into the empty placeholders.
             */}
-            {searchResults === null && !hasWorkspace ? (
-                <div
-                    key="workspace-empty"
-                    className="ave-file-list__empty"
-                    onClick={onOpenWorkspace}
-                >
-                    <WorkspaceEmptyIll className={"ave-file-list__empty-icon"} />
-                    <AveText tKey={"ave.explorer.file-list.workspace-empty"} canSelect={false} />
-                </div>
-            ) : searchResults !== null && searchResults.length === 0 ? (
-                // A query is running and matched nothing; styled by the search UI.
-                <div key="search-empty" className={"ave-file-list__search-empty"}>
-                    <SearchEmptyIll className={"ave-file-list__search-empty-icon"} />
-                    <AveText tKey={"ave.explorer.file-list.search-empty"} canSelect={false} />
-                </div>
-            ) : (
-                // `containerRef` owns the inner height; do not also render it.
-                <div
-                    key="rows"
-                    className="ave-file-list__inner"
-                    ref={virtualizer.containerRef}
-                    data-context-menu="enable"
-                    data-drop-target={rootTarget || void 0}
-                    onPointerDown={onPointerDown}
-                    // Dragging runs on pointer events; a native drag the webview
-                    // starts on its own (a selected name, a link) would cancel
-                    // them halfway through the gesture.
-                    onDragStart={(event) => event.preventDefault()}
-                >
-                    {virtualizer.getVirtualItems().map((virtualRow) => {
-                        const row = rows[virtualRow.index];
-                        const isDraft = draft !== null && isSamePath(draft.path, row.node.path);
+                {searchResults === null && !hasWorkspace ? (
+                    <div
+                        key="workspace-empty"
+                        className="ave-file-list__empty"
+                        onClick={onOpenWorkspace}
+                    >
+                        <WorkspaceEmptyIll className={"ave-file-list__empty-icon"} />
+                        <AveText
+                            tKey={"ave.explorer.file-list.workspace-empty"}
+                            canSelect={false}
+                        />
+                    </div>
+                ) : searchResults !== null && searchResults.length === 0 ? (
+                    // A query is running and matched nothing; styled by the search UI.
+                    <div key="search-empty" className={"ave-file-list__search-empty"}>
+                        <SearchEmptyIll className={"ave-file-list__search-empty-icon"} />
+                        <AveText tKey={"ave.explorer.file-list.search-empty"} canSelect={false} />
+                    </div>
+                ) : (
+                    // `containerRef` owns the inner height; do not also render it.
+                    <div
+                        key="rows"
+                        className="ave-file-list__inner"
+                        ref={virtualizer.containerRef}
+                        data-context-menu="enable"
+                        data-drop-target={rootTarget || void 0}
+                        onPointerDown={onPointerDown}
+                        // Dragging runs on pointer events; a native drag the webview
+                        // starts on its own (a selected name, a link) would cancel
+                        // them halfway through the gesture.
+                        onDragStart={(event) => event.preventDefault()}
+                    >
+                        {virtualizer.getVirtualItems().map((virtualRow) => {
+                            const row = rows[virtualRow.index];
+                            const isDraft = draft !== null && isSamePath(draft.path, row.node.path);
 
-                        return (
-                            <div
-                                key={virtualRow.key}
-                                className={
-                                    isDraft
-                                        ? "ave-file-list__row ave-file-list__row--draft"
-                                        : "ave-file-list__row"
-                                }
-                                data-key={String(virtualRow.key)}
-                                data-folder={row.node.isFolder ? "true" : void 0}
-                                ref={registerRow}
-                            >
-                                {/* Folders never open as tabs, so only a file can match the active tab. */}
-                                <AveTreeNode
-                                    node={row.node}
-                                    depth={row.depth}
-                                    isExpanded={folders.get(row.node.path)?.expanded ?? false}
-                                    active={
-                                        !row.node.isFolder &&
-                                        activeTabId !== null &&
-                                        isSamePath(row.node.path, activeTabId)
+                            return (
+                                <div
+                                    key={virtualRow.key}
+                                    className={
+                                        isDraft
+                                            ? "ave-file-list__row ave-file-list__row--draft"
+                                            : "ave-file-list__row"
                                     }
-                                    cut={cutPaths.some((cutPath) =>
-                                        isSamePath(cutPath, row.node.path),
-                                    )}
-                                    renaming={
-                                        renamingPath !== null &&
-                                        isSamePath(renamingPath, row.node.path)
-                                    }
-                                    creating={isDraft}
-                                    onRename={handleRename}
-                                    onRenameCancel={stopRename}
-                                    onCreate={handleCreate}
-                                    onCreateCancel={cancelCreate}
-                                    onToggle={onToggle}
-                                    onOpen={onOpenFile}
-                                />
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-            {/* Portaled to the body, so it follows the pointer across the whole
+                                    data-key={String(virtualRow.key)}
+                                    data-folder={row.node.isFolder ? "true" : void 0}
+                                    ref={registerRow}
+                                >
+                                    {/* Folders never open as tabs, so only a file can match the active tab. */}
+                                    <AveTreeNode
+                                        node={row.node}
+                                        depth={row.depth}
+                                        isExpanded={folders.get(row.node.path)?.expanded ?? false}
+                                        active={
+                                            !row.node.isFolder &&
+                                            activeTabId !== null &&
+                                            isSamePath(row.node.path, activeTabId)
+                                        }
+                                        cut={cutPaths.some((cutPath) =>
+                                            isSamePath(cutPath, row.node.path),
+                                        )}
+                                        renaming={
+                                            renamingPath !== null &&
+                                            isSamePath(renamingPath, row.node.path)
+                                        }
+                                        creating={isDraft}
+                                        onRename={handleRename}
+                                        onRenameCancel={stopRename}
+                                        onCreate={handleCreate}
+                                        onCreateCancel={cancelCreate}
+                                        onToggle={onToggle}
+                                        onOpen={onOpenFile}
+                                    />
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+                {/* Portaled to the body, so it follows the pointer across the whole
                 window instead of being clipped by the list. */}
-            <AveDragGhost />
-        </AveScrollContainer>
+                <AveDragGhost />
+            </AveScrollContainer>
+        </>
     );
 }
 
