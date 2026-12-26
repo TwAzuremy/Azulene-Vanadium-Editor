@@ -2,6 +2,7 @@ import type { KeymapConfig } from "@/bindings.ts";
 import { useConfigStore } from "@/stores/config.ts";
 import { useFileTabStore } from "@/stores/fileTab.ts";
 import { closeDocument, saveActiveDocument, toggleFind } from "@features/editor/session.ts";
+import { undoLastDeletion } from "@features/explorer/undoDelete.ts";
 
 /**
  * Modifier `KeyboardEvent.code` values. A binding stores these as ordinary
@@ -127,6 +128,29 @@ function consume(event: KeyboardEvent): void {
 }
 
 /**
+ * Whether the keyboard context is the explorer sidebar.
+ *
+ * Clicking a tree row focuses the sidebar itself (rows are not tab stops), so
+ * checking the active element covers both the sidebar and its inline inputs.
+ */
+function isSidebarFocused(): boolean {
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active.closest(".ave-sidebar") !== null;
+}
+
+/**
+ * Whether a Ctrl+Z belongs to an editable control rather than to the sidebar.
+ * Text undo in a rename/create field must keep working normally.
+ */
+function isEditable(element: Element | null): boolean {
+    if (!(element instanceof HTMLElement)) return false;
+    return (
+        element.isContentEditable ||
+        element.closest("input, textarea, select, [contenteditable='true']") !== null
+    );
+}
+
+/**
  * Installs the editor's window-level shortcuts.
  *
  * The handler runs in the capture phase so a focused CodeMirror view cannot
@@ -143,6 +167,22 @@ export function installShortcuts(): () => void {
         if (event.defaultPrevented) return;
 
         const keymap: KeymapConfig | undefined = useConfigStore.getState().config?.keymap;
+
+        // Delete undo is deliberately a sidebar-only gesture: while the editor
+        // or a field is focused, Ctrl+Z keeps its normal text-undo meaning.
+        if (
+            isSidebarFocused() &&
+            !isEditable(document.activeElement) &&
+            event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey &&
+            !event.metaKey &&
+            event.code === "KeyZ"
+        ) {
+            consume(event);
+            if (!event.repeat) void undoLastDeletion();
+            return;
+        }
 
         if (matchesBinding(event, keymap?.find)) {
             if (event.repeat) return;

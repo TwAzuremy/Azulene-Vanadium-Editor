@@ -245,11 +245,29 @@ function AveSidebar() {
     // the user toggles it.
 
     /**
+     * Makes a click on the sidebar (including a non-focusable tree row) give
+     * the keyboard context to the sidebar, so Ctrl+Z can undo a deletion.
+     * Interactive controls keep their own focus behaviour.
+     */
+    function focusSidebarFromPointer(event: React.PointerEvent<HTMLElement>) {
+        const target = event.target;
+
+        if (
+            target instanceof HTMLElement &&
+            target.closest("input, textarea, select, button, a, [contenteditable='true']")
+        ) {
+            return;
+        }
+
+        event.currentTarget.focus({ preventScroll: true });
+    }
+
+    /**
      * Opens the settings dialog.
      *
      * Uses the {@link dialog} facade rather than the hook — this is an event
      * handler, so there is nothing to subscribe to. The dialog resolves with no
-     * value: dismissal and a superseded dialog are both normal ends here.
+     * meaningful value; `close` is passed through so AveSettings can dismiss it.
      */
     async function openSettings() {
         log.debug("Opening the settings dialog.");
@@ -268,7 +286,7 @@ function AveSidebar() {
     }
 
     return (
-        <aside className={"ave-sidebar"}>
+        <aside className={"ave-sidebar"} tabIndex={-1} onPointerDown={focusSidebarFromPointer}>
             <header className={"ave-sidebar__title"}>
                 <img
                     className={"ave-sidebar__title-logo"}

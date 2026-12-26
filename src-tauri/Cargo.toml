@@ -52,6 +52,8 @@ chardetng = "1.0"
 # runtime; `regex` powers the whole-word and regex matching modes.
 libloading = "0.9.0"
 regex = "1"
+# Moving entries to the system recycle bin and restoring the most recent one.
+trash = "5"
 
 # Screen sampling reads the desktop pixel directly, so it needs the GDI and
 # cursor declarations rather than a capture plugin.

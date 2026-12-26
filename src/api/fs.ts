@@ -51,7 +51,12 @@ export const fsApi = {
         call(() => commands.movePath(source, destination, overwrite)),
 
     /** Moves an entry to the recycle bin without confirmation. */
-    remove: async (path: string): Promise<void> => {
-        await call(() => commands.deleteEntry(path));
+    remove: async (path: string, workspace: string): Promise<void> => {
+        await call(() => commands.deleteEntry(path, workspace));
+    },
+
+    /** Restores the most recent deletion from `workspace`, returning its old path. */
+    undoLastDeletion: async (workspace: string): Promise<string | null> => {
+        return call(() => commands.undoLastDelete(workspace));
     },
 };

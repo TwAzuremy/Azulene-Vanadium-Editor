@@ -201,6 +201,8 @@ pub fn run() {
             // Open save sessions and the sparse large-file line index, both
             // shared across commands.
             app.manage(commands::io::IoState::default());
+            // The most recent recycle-bin deletion per workspace, for Ctrl+Z.
+            app.manage(commands::fs::DeleteUndoState::default());
             // One watcher slot per process: opening another workspace replaces
             // the previous watch instead of accumulating handles.
             app.manage(commands::watch::WatcherState::default());

@@ -13,6 +13,14 @@
     border-radius: 0 24px 24px 0;
     box-shadow: 4px 0 8px 0 var(--color-shadow);
 
+    // The sidebar takes focus so Ctrl+Z can undo a file deletion. It is a
+    // keyboard context rather than a control, so it should not paint a focus
+    // ring around the whole panel.
+    &:focus,
+    &:focus-visible {
+        outline: none;
+    }
+
     // The layout background is translucent: frosted glass keeps the panel
     // readable. Armed only while the surface has an alpha channel, so an opaque
     // panel never pays for the blur.

@@ -12,7 +12,7 @@ mod clipboard;
 pub(crate) mod color_picker;
 mod config;
 mod drag;
-mod fs;
+pub(crate) mod fs;
 pub(crate) mod io;
 pub(crate) mod lang;
 mod search;
@@ -41,6 +41,7 @@ pub fn register_all(builder: Builder<Wry>) -> Builder<Wry> {
         fs::create_entry,
         fs::rename_entry,
         fs::delete_entry,
+        fs::undo_last_delete,
         io::stat_file,
         io::save_begin,
         io::save_commit,

@@ -17,7 +17,6 @@ import { useWorkspaceStore } from "@/stores/workspace.ts";
 import { notification } from "@/stores/notification.ts";
 import { log } from "@/log/log.ts";
 import { isSamePath, parentFolder } from "@features/explorer/pathUtils.ts";
-import { confirmDialog } from "@ui/confirm-dialog/confirmDialog.tsx";
 import type { ClipboardFiles } from "@/types/explorer/fs.ts";
 
 /**
@@ -240,40 +239,16 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
     }, [close, path, startRename]);
 
     /**
-     * Asks before deleting: the entry goes to the recycle bin, but a misclick on
-     * the menu must not move a folder out of the tree. The confirmation cannot be
-     * dismissed with Escape, the mask or the X — only by choosing a button.
+     * Moves the entry straight to the recycle bin. A mistaken delete is undone
+     * with Ctrl+Z while the sidebar is focused; no confirmation step is shown.
      */
     const remove = useCallback(async () => {
-        if (path === null) return;
+        if (path === null || workspacePath === null) return;
 
-        const name = path.split(/[\\/]/).at(-1) ?? path;
-        const deletingFolder = isFolder;
-
-        // The menu must not hover over the tree while the dialog is up.
         close();
 
-        const confirmed = await confirmDialog({
-            title: t("ave.confirm-dialog.delete.title"),
-            content: t(
-                deletingFolder
-                    ? "ave.confirm-dialog.delete.folder"
-                    : "ave.confirm-dialog.delete.file",
-                {
-                    name,
-                },
-            ),
-            icon: <AveIcon name={"clear"} />,
-            highlight: "cancel",
-            danger: "confirm",
-            closable: false,
-            confirmText: t("ave.context-menu.file.delete"),
-        });
-
-        if (!confirmed) return;
-
         try {
-            await fsApi.remove(path);
+            await fsApi.remove(path, workspacePath);
 
             // A deleted entry cannot stay open in a tab, and a cut mark for it
             // would describe an entry that no longer exists.
@@ -302,7 +277,7 @@ function AveFileMenu({ target, close }: AveFileMenuProps) {
             log.error(`Failed to delete ${path}:`, error);
             notification.error(t("ave.notification.delete.failed"));
         }
-    }, [clearCut, close, isFolder, path, removeFileTabPath, t]);
+    }, [clearCut, close, path, removeFileTabPath, t, workspacePath]);
 
     const canUseEntry = path !== null;
     const canCreate = workspacePath !== null;

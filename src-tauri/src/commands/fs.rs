@@ -5,7 +5,9 @@
 //! paths on the local machine. [`list_dir`] therefore uses [`std::fs`] directly
 //! and only validates that the requested path is absolute.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri_plugin_log::log;
@@ -1237,23 +1239,58 @@ fn create_entry_blocking(
     Ok(created)
 }
 
+/// The last entry deleted from each workspace, kept only in memory.
+///
+/// One slot per workspace is enough: Ctrl+Z deliberately restores only the
+/// most recent deletion, and only while that workspace is still the active one.
+#[derive(Clone, Default)]
+pub struct DeleteUndoState(Arc<Mutex<HashMap<PathBuf, trash::TrashItem>>>);
+
 /// Moves the entry at `path` to the recycle bin, without a confirmation prompt.
+///
+/// When `path` is inside `workspace`, the trash item is remembered so that the
+/// most recent deletion from that workspace can be restored with Ctrl+Z.
 ///
 /// # Errors
 /// [`AppError::Validation`] for a relative path or a filesystem root,
 /// [`AppError::NotFound`] when it does not exist, and [`AppError::Internal`]
-/// when the shell refuses the operation (a network share without a recycle bin,
-/// for example).
+/// when the platform refuses the recycle-bin operation (a network share without
+/// a recycle bin, for example).
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_entry(path: String) -> Result<(), AppError> {
-    tauri::async_runtime::spawn_blocking(move || delete_entry_blocking(path))
+pub async fn delete_entry(
+    path: String,
+    workspace: String,
+    state: tauri::State<'_, DeleteUndoState>,
+) -> Result<(), AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || delete_entry_blocking(path, &workspace, &state))
         .await
         .map_err(|error| AppError::Internal(format!("the delete task failed: {error}")))?
 }
 
+/// Restores the most recent entry deleted from `workspace`, if there is one.
+///
+/// Returns the restored absolute path. A different workspace has its own
+/// undo slot, so switching workspaces never restores a file from another one.
+#[tauri::command]
+#[specta::specta]
+pub async fn undo_last_delete(
+    workspace: String,
+    state: tauri::State<'_, DeleteUndoState>,
+) -> Result<Option<String>, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || undo_last_delete_blocking(&workspace, &state))
+        .await
+        .map_err(|error| AppError::Internal(format!("the undo task failed: {error}")))?
+}
+
 /// The blocking half of [`delete_entry`].
-fn delete_entry_blocking(path: String) -> Result<(), AppError> {
+fn delete_entry_blocking(
+    path: String,
+    workspace: &str,
+    state: &DeleteUndoState,
+) -> Result<(), AppError> {
     let target = PathBuf::from(&path);
 
     if !target.is_absolute() {
@@ -1273,97 +1310,131 @@ fn delete_entry_blocking(path: String) -> Result<(), AppError> {
         )));
     }
 
-    move_to_recycle_bin(&path)?;
+    let workspace_root = canonical_workspace(workspace).ok();
+    let canonical_target = std::fs::canonicalize(&target).ok();
+    let track_undo = workspace_root
+        .as_ref()
+        .zip(canonical_target.as_ref())
+        .is_some_and(|(root, target)| target.starts_with(root));
+
+    let before_ids: HashSet<std::ffi::OsString> = if track_undo {
+        trash::os_limited::list()
+            .map_err(|error| {
+                AppError::Internal(format!(
+                    "failed to read the recycle bin before deleting {path}: {error}"
+                ))
+            })?
+            .into_iter()
+            .map(|item| item.id)
+            .collect()
+    } else {
+        HashSet::new()
+    };
+
+    trash::delete(&target).map_err(|error| {
+        log::error!("delete_entry: failed to move {path:?} to the recycle bin: {error}");
+        AppError::Internal(format!("failed to move {path} to the recycle bin: {error}"))
+    })?;
     log::debug!("delete_entry: moved {path:?} to the recycle bin");
+
+    if let (Some(workspace_root), Some(canonical_target)) = (workspace_root, canonical_target) {
+        let new_item = trash::os_limited::list().ok().and_then(|items| {
+            let mut candidates: Vec<_> = items
+                .into_iter()
+                .filter(|item| !before_ids.contains(&item.id))
+                .collect();
+            if candidates.len() > 1 {
+                let wanted_name = target.file_name().map(std::ffi::OsStr::to_os_string);
+                let matching: Vec<_> = candidates
+                    .iter()
+                    .filter(|item| item.name == wanted_name.clone().unwrap_or_default())
+                    .cloned()
+                    .collect();
+                if matching.len() == 1 {
+                    candidates = matching;
+                }
+            }
+            candidates.pop()
+        });
+
+        match new_item {
+            Some(item)
+                if item.original_path() == target
+                    || same_path(&item.original_path(), &canonical_target) =>
+            {
+                let mut slots = state.0.lock().unwrap_or_else(|poison| poison.into_inner());
+                slots.insert(workspace_root, item);
+            }
+            _ => log::warn!(
+                "delete_entry: {path:?} was recycled, but the new trash item could not be recorded for undo"
+            ),
+        }
+    }
 
     Ok(())
 }
 
-/// Windows shell wrapper around `SHFileOperationW`.
-///
-/// The shell is what knows the recycle bin: `std::fs::remove_*` would delete
-/// permanently. `FOF_ALLOWUNDO` redirects the delete into the bin, and the other
-/// flags keep the operation silent — the menu action is the confirmation.
-#[cfg(target_os = "windows")]
-mod recycle {
-    use std::ffi::{OsStr, c_void};
-    use std::os::windows::ffi::OsStrExt;
-
-    use crate::error::AppError;
-
-    /// Mirrors `SHFILEOPSTRUCTW`; the field order and types must not change.
-    #[repr(C)]
-    struct ShFileOpStructW {
-        hwnd: *mut c_void,
-        w_func: u32,
-        p_from: *const u16,
-        p_to: *const u16,
-        f_flags: u16,
-        f_any_operations_aborted: i32,
-        h_name_mappings: *mut c_void,
-        lpsz_progress_title: *const u16,
+fn canonical_workspace(workspace: &str) -> Result<PathBuf, AppError> {
+    let root = PathBuf::from(workspace);
+    if !root.is_absolute() {
+        return Err(AppError::Validation(format!(
+            "workspace must be absolute: {workspace}"
+        )));
     }
+    std::fs::canonicalize(&root)
+        .map_err(|error| AppError::NotFound(format!("{workspace}: {error}")))
+}
 
-    #[link(name = "shell32")]
-    unsafe extern "system" {
-        fn SHFileOperationW(operation: *mut ShFileOpStructW) -> i32;
+fn same_path(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
     }
-
-    const FO_DELETE: u32 = 0x0003;
-    const FOF_SILENT: u16 = 0x0004;
-    const FOF_NOCONFIRMATION: u16 = 0x0010;
-    const FOF_ALLOWUNDO: u16 = 0x0040;
-    const FOF_NOERRORUI: u16 = 0x0400;
-
-    pub fn move_to_recycle_bin(path: &str) -> Result<(), AppError> {
-        // `pFrom` is a double-NUL-terminated list, even for a single entry.
-        let mut from: Vec<u16> = OsStr::new(path).encode_wide().collect();
-        from.push(0);
-        from.push(0);
-
-        let mut operation = ShFileOpStructW {
-            hwnd: std::ptr::null_mut(),
-            w_func: FO_DELETE,
-            p_from: from.as_ptr(),
-            p_to: std::ptr::null(),
-            f_flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
-            f_any_operations_aborted: 0,
-            h_name_mappings: std::ptr::null_mut(),
-            lpsz_progress_title: std::ptr::null(),
-        };
-
-        // SAFETY: `operation` is a fully initialised, correctly laid out
-        // SHFILEOPSTRUCTW whose `p_from` points at `from` for the whole call.
-        let result = unsafe { SHFileOperationW(&mut operation) };
-
-        if result != 0 {
-            return Err(AppError::Internal(format!(
-                "failed to move {path} to the recycle bin: win32 error {result}"
-            )));
+    #[cfg(target_os = "windows")]
+    {
+        fn comparable(path: &Path) -> String {
+            let value = path.to_string_lossy().to_lowercase();
+            value.strip_prefix(r"\\?\").unwrap_or(&value).to_string()
         }
-
-        if operation.f_any_operations_aborted != 0 {
-            return Err(AppError::Internal(format!(
-                "the recycle bin operation for {path} was aborted"
-            )));
-        }
-
-        Ok(())
+        comparable(left) == comparable(right)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
     }
 }
 
-#[cfg(not(target_os = "windows"))]
-mod recycle {
-    use crate::error::AppError;
+fn undo_last_delete_blocking(
+    workspace: &str,
+    state: &DeleteUndoState,
+) -> Result<Option<String>, AppError> {
+    let workspace_root = canonical_workspace(workspace)?;
+    let item = {
+        let mut slots = state.0.lock().unwrap_or_else(|poison| poison.into_inner());
+        slots.remove(&workspace_root)
+    };
+    let Some(item) = item else {
+        return Ok(None);
+    };
+    let original_path = item.original_path();
 
-    pub fn move_to_recycle_bin(_path: &str) -> Result<(), AppError> {
-        Err(AppError::Internal(
-            "deleting to the recycle bin is only implemented on Windows".into(),
-        ))
+    if let Err(error) = trash::os_limited::restore_all([item.clone()]) {
+        // Keep the undo slot on failure (for example a name collision) so the
+        // user can retry after freeing the original location.
+        let mut slots = state.0.lock().unwrap_or_else(|poison| poison.into_inner());
+        slots.insert(workspace_root, item);
+        log::error!(
+            "undo_last_delete: failed to restore {:?}: {error}",
+            original_path
+        );
+        return Err(AppError::Internal(format!(
+            "failed to restore {}: {error}",
+            original_path.display()
+        )));
     }
-}
 
-use recycle::move_to_recycle_bin;
+    log::debug!("undo_last_delete: restored {:?}", original_path);
+    Ok(Some(original_path.to_string_lossy().into_owned()))
+}
 
 #[cfg(test)]
 mod tests {
@@ -1819,10 +1890,49 @@ mod tests {
 
     #[test]
     fn rejects_deleting_a_relative_path() {
-        let err = delete_entry_blocking("relative/path".into())
+        let state = DeleteUndoState::default();
+        let err = delete_entry_blocking("relative/path".into(), "relative/workspace", &state)
             .expect_err("a relative path must be rejected");
 
         assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn recycles_and_restores_last_deleted_entry() {
+        let dir = temp_dir("undo-delete");
+        let file = dir.join("note.txt");
+        std::fs::write(&file, b"keep me").unwrap();
+        let workspace = dir.to_string_lossy().into_owned();
+        let state = DeleteUndoState::default();
+
+        delete_entry_blocking(file.to_string_lossy().into_owned(), &workspace, &state).unwrap();
+        assert!(!file.exists());
+
+        let restored = undo_last_delete_blocking(&workspace, &state)
+            .unwrap()
+            .expect("the recycled file must be restorable");
+        assert!(same_path(Path::new(&restored), &file), "{restored}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"keep me");
+        assert!(
+            undo_last_delete_blocking(&workspace, &state)
+                .unwrap()
+                .is_none()
+        );
+
+        let folder = dir.join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("child.txt"), b"inside").unwrap();
+        delete_entry_blocking(folder.to_string_lossy().into_owned(), &workspace, &state).unwrap();
+        assert!(!folder.exists());
+
+        let restored = undo_last_delete_blocking(&workspace, &state)
+            .unwrap()
+            .expect("the recycled folder must be restorable");
+        assert!(same_path(Path::new(&restored), &folder), "{restored}");
+        assert_eq!(std::fs::read(folder.join("child.txt")).unwrap(), b"inside");
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

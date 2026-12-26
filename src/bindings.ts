@@ -293,13 +293,23 @@ export const commands = {
 	/**
 	 *  Moves the entry at `path` to the recycle bin, without a confirmation prompt.
 	 * 
+	 *  When `path` is inside `workspace`, the trash item is remembered so that the
+	 *  most recent deletion from that workspace can be restored with Ctrl+Z.
+	 * 
 	 *  # Errors
 	 *  [`AppError::Validation`] for a relative path or a filesystem root,
 	 *  [`AppError::NotFound`] when it does not exist, and [`AppError::Internal`]
-	 *  when the shell refuses the operation (a network share without a recycle bin,
-	 *  for example).
+	 *  when the platform refuses the recycle-bin operation (a network share without
+	 *  a recycle bin, for example).
 	 */
-	deleteEntry: (path: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_entry", { path })),
+	deleteEntry: (path: string, workspace: string) => typedError<null, AppError>(__TAURI_INVOKE("delete_entry", { path, workspace })),
+	/**
+	 *  Restores the most recent entry deleted from `workspace`, if there is one.
+	 * 
+	 *  Returns the restored absolute path. A different workspace has its own
+	 *  undo slot, so switching workspaces never restores a file from another one.
+	 */
+	undoLastDelete: (workspace: string) => typedError<string | null, AppError>(__TAURI_INVOKE("undo_last_delete", { workspace })),
 	/**  Probes a file without transferring it. */
 	statFile: (path: string) => typedError<FileMeta, AppError>(__TAURI_INVOKE("stat_file", { path })),
 	/**
