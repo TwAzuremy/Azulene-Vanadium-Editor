@@ -8,8 +8,6 @@
  */
 
 import type { ColorOverrides, ConfigPatch, EditorConfig, KeymapConfig } from "@/bindings.ts";
-import type { TFunction } from "i18next";
-import type { AveConfirmDialogOptions } from "@ui/confirm-dialog/AveConfirmDialog.tsx";
 import type { ColorMode } from "@/features/theme/colors.ts";
 import i18n from "i18next";
 import { configApi } from "@api/config.ts";
@@ -167,22 +165,4 @@ export async function resetSettingsSection(section: SettingsSection): Promise<bo
 
     notification.success(i18n.t("ave.settings.reset.done"));
     return true;
-}
-
-/**
- * Prompt options shared by every page's "reset this page" action.
- *
- * Centralised so the four pages cannot drift apart: the dialog warns that only
- * this page changes, which is the difference between this action and General's
- * "reset all settings".
- */
-export function currentPageResetPrompt(t: TFunction): AveConfirmDialogOptions {
-    return {
-        title: t("ave.settings.reset.confirm-title"),
-        content: t("ave.settings.reset.confirm-content"),
-        confirmText: t("ave.settings.reset.action"),
-        highlight: "cancel",
-        danger: "confirm",
-        closable: false,
-    };
 }

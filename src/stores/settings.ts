@@ -17,7 +17,7 @@ type SettingsState = {
     /** Section selected in the dialog; also the tab restored on the next open. */
     activeTab: AveSettingsTabId;
 
-    /** Selects the section shown in the content area. */
+    /** Selects the section shown in the dialog. */
     setActiveTab: (tab: AveSettingsTabId) => void;
 };
 

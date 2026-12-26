@@ -13,7 +13,7 @@ import AveInput from "@ui/input/AveInput.tsx";
 import AveButton from "@ui/button/AveButton.tsx";
 import AveIcon from "@ui/icon/AveIcon.tsx";
 import AveSwitch from "@ui/switch/AveSwitch.tsx";
-import { useConfirmDialog } from "@ui/confirm-dialog/useConfirmDialog.tsx";
+import AveInlineConfirm from "@ui/inline-confirm/AveInlineConfirm.tsx";
 import { DEFAULT_LANG, isLangCode, SUPPORTED_LANGS } from "@/i18n/langs.ts";
 import { switchLang } from "@/i18n/index.ts";
 import { useConfigStore } from "@/stores/config.ts";
@@ -59,10 +59,7 @@ function AveSettingsGeneral() {
     const storedLanguage = config?.language;
     const update = useConfigStore((state) => state.update);
 
-    // Hosted by this page, not by the global dialog: this settings card is
-    // itself a dialog in the single-instance store, so `confirmDialog()` would
-    // replace it with the prompt instead of stacking over it.
-    const { confirm, element: confirmLayer } = useConfirmDialog();
+    const [confirmingReset, setConfirmingReset] = useState(false);
 
     const [pathDraft, setPathDraft] = useState(config?.startup_workspace_path ?? "");
     const storedPath = config?.startup_workspace_path ?? "";
@@ -190,22 +187,13 @@ function AveSettingsGeneral() {
      * to the running session.
      */
     async function resetAll(): Promise<void> {
-        const confirmed = await confirm({
-            title: t("ave.settings.general.reset.confirm-title"),
-            content: t("ave.settings.general.reset.confirm-content"),
-            confirmText: t("ave.settings.general.reset.action"),
-            highlight: "cancel",
-            danger: "confirm",
-            closable: false,
-        });
-        if (!confirmed) return;
-
         let reset: Awaited<ReturnType<typeof configApi.reset>>;
         try {
             reset = await configApi.reset();
         } catch (error) {
             log.error("Failed to reset the configuration:", error);
             notification.error(t("ave.notification.settings.save-failed"));
+            setConfirmingReset(false);
             return;
         }
 
@@ -223,6 +211,7 @@ function AveSettingsGeneral() {
         }
 
         notification.success(t("ave.settings.general.reset.done"));
+        setConfirmingReset(false);
     }
 
     return (
@@ -426,19 +415,35 @@ function AveSettingsGeneral() {
                     heading={<AveText tKey={"ave.settings.general.reset.all"} />}
                     subheading={<AveText tKey={"ave.settings.general.reset.all.description"} />}
                     control={
-                        <AveButton
-                            className={"reset-button"}
-                            icon={<AveIcon name={"reset"} size={"small"} />}
-                            text={<AveText tKey={"ave.settings.general.reset.action"} />}
-                            variant={"primary"}
-                            onClick={() => void resetAll()}
-                        />
+                        confirmingReset ? (
+                            <></>
+                        ) : (
+                            <AveButton
+                                className={"reset-button"}
+                                icon={<AveIcon name={"reset"} size={"small"} />}
+                                text={<AveText tKey={"ave.settings.general.reset.action"} />}
+                                variant={"primary"}
+                                onClick={() => setConfirmingReset(true)}
+                            />
+                        )
                     }
-                />
+                    expanded={confirmingReset}
+                >
+                    <AveInlineConfirm
+                        message={
+                            <>
+                                <strong>{t("ave.settings.general.reset.confirm-title")}</strong>{" "}
+                                {t("ave.settings.general.reset.confirm-content")}
+                            </>
+                        }
+                        confirmLabel={t("ave.settings.general.reset.action")}
+                        cancelLabel={t("ave.dialog.cancel")}
+                        danger
+                        onConfirm={resetAll}
+                        onCancel={() => setConfirmingReset(false)}
+                    />
+                </AveSettingsOption>
             </AveSettingsResetPanel>
-
-            {/* Global overlay (portalled to the body) while a prompt is open. */}
-            {confirmLayer}
         </div>
     );
 }
